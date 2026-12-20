@@ -2,7 +2,7 @@ include <clib>;
 
 include "init.cb";
 include "function_pointers.cb";
-
+include "constants.cb";
 module rutile {
 	import "function_pointers.cb";
 	import "init.cb";
