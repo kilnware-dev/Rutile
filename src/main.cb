@@ -1,0 +1,9 @@
+include <clib>;
+
+include "init.cb";
+
+module rutile {
+	namespace rt {
+		import "init.cb";
+	}
+}

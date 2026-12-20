@@ -1,0 +1,13 @@
+
+include <std>;
+import <std>;
+
+include <rutile>;
+import <rutile>;
+
+fn main(i32 argc, char** argv) -> i32 {
+
+	rt::init();
+
+	return 1;
+}

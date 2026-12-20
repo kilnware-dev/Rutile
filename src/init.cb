@@ -1,0 +1,17 @@
+
+import <clib>;
+
+
+export class not_found {}
+export class invalid {}
+export class incompatbile {}
+export class failure {}
+
+export fn init() -> void | failure | not_found | invalid | incompatbile {
+	// load the dll
+
+	// run the dlls init
+
+
+	clib::puts("hello rutile");
+}
