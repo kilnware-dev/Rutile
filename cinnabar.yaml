@@ -5,7 +5,7 @@ project:
 
 compiler: crucible
 
-default_target: 01-triangle
+default_target: 01_triangle
 
 output-directory: .build
 
@@ -40,6 +40,12 @@ targets:
   rutile:
     type: static
     entry: src/main.cb
-  01-triangle:
+  rt_opengl:
+    type: shared
+    entry: backends/rt-opengl/main.cb
+  rt_vulkan:
+    type: shared
+    entry: backends/rt-vulkan/main.cb
+  01_triangle:
     type: executable
     entry: examples/01-triangle/main.cb

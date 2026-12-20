@@ -1,9 +1,9 @@
 include <clib>;
 
 include "init.cb";
+include "function_pointers.cb";
 
 module rutile {
-	namespace rt {
-		import "init.cb";
-	}
+	import "function_pointers.cb";
+	import "init.cb";
 }

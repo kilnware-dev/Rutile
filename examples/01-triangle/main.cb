@@ -1,13 +1,27 @@
-
 include <std>;
 import <std>;
-
+include <clib>;
+import <clib>;
 include <rutile>;
 import <rutile>;
 
+
 fn main(i32 argc, char** argv) -> i32 {
+    std::lib backend("rt_opengl") ?? {
+        default:
+            clib::puts("Failed to load backend");
+            return 1;
+    };
 
-	rt::init();
 
-	return 1;
+    backend.get_address(@rtBackendName, "rt_backend_name") ?? {
+        case void: yield;
+        default:
+            clib::puts("Failed to resolve backend name");
+            return 1;
+    };
+
+    clib::puts(rtBackendName());
+
+    return 0;
 }
