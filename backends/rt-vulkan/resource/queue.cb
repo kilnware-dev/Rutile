@@ -1,0 +1,283 @@
+import <std::string_view>;
+import "resource/swapchain.cb";
+import "platform/main.cb";
+import <std::memory>;
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "resource/command_buffer.cb";
+import "vk/vulkan.cb";
+
+export extern "C" fn rtQueueCreate(rt_queue_capability capability) -> rt_queue {
+    return rtvk::queue_to_handle(rtvk::virtual_queue_create(rtvk::get_current_context(), capability));
+}
+
+export extern "C" fn rtQueueDestroy(rt_queue queue) -> void {
+    rtvk::virtual_queue_destroy(rtvk::queue_from_handle(queue));
+}
+
+export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer) -> rt_timepoint {
+    return rtvk::virtual_queue_submit(
+        rtvk::get_current_context(),
+        rtvk::queue_from_handle(queue),
+        rtvk::command_buffer_from_handle(command_buffer)
+    );
+}
+
+export extern "C" fn rtTimepointReached(rt_timepoint timepoint) -> bool {
+    return rtvk::timepoint_reached_public(rtvk::get_current_context(), timepoint);
+}
+
+export extern "C" fn rtTimepointWait(rt_timepoint timepoint) -> void {
+    rtvk::timepoint_wait_public(rtvk::get_current_context(), timepoint);
+}
+
+export extern "C" fn rtQueueWait(rt_queue queue, rt_timepoint timepoint) -> void {
+    rtvk::virtual_queue_wait(rtvk::get_current_context(), rtvk::queue_from_handle(queue), timepoint);
+}
+
+export extern "C" fn rtQueueFlush(rt_queue queue) -> rt_timepoint {
+    return rtvk::virtual_queue_flush(rtvk::get_current_context(), rtvk::queue_from_handle(queue));
+}
+
+namespace rtvk {
+
+    export class submitted_batch;
+
+    export class retired_upload_resource;
+
+    export class queue;
+
+    export class virtual_queue {
+        bool valid;
+
+        fn virtual_queue(mut this)
+            : this.valid = true {}
+    }
+
+    export fn queue_from_handle(rt_queue handle) -> mut rtvk::virtual_queue* {
+        return (mut rtvk::virtual_queue*)handle;
+    }
+
+    export fn queue_to_handle(mut rtvk::virtual_queue* handle) -> rt_queue {
+        return (rt_queue)handle;
+    }
+
+    export fn virtual_queue_create(
+        mut rtvk::context* ctx,
+        rt_queue_capability capability
+    ) -> mut rtvk::virtual_queue* {
+        clear_error();
+        if (ctx == nullptr || capability != rt_queue_capability::graphics) {
+            set_error(rt_error::feature_not_supported, std::string_view("only graphics queue supported"));
+            return nullptr;
+        }
+
+        mut rtvk::virtual_queue* q = (mut rtvk::virtual_queue*)allocate_storage(
+            #sizeof(rtvk::virtual_queue),
+            #alignof(rtvk::virtual_queue)
+        );
+        if (q == nullptr) {
+            set_error(rt_error::out_of_host_memory, std::string_view("queue"));
+            return nullptr;
+        }
+
+        discard new rtvk::virtual_queue() @ (q);
+
+        return q;
+    }
+
+    export fn virtual_queue_destroy(mut rtvk::virtual_queue* queue) -> void {
+        if (queue != nullptr) {
+            discard $*queue;
+            std::free(queue);
+        }
+    }
+
+    export fn virtual_queue_submit(
+        mut rtvk::context* ctx,
+        mut rtvk::virtual_queue* queue,
+        mut rtvk::command_buffer* cb
+    ) -> rt_timepoint {
+        if (error() != rt_error::success) {
+            return (rt_timepoint)0;
+        }
+
+        if (ctx == nullptr || cb == nullptr || queue == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("invalid queue submission"));
+            return (rt_timepoint)0;
+        }
+
+        mut rtvk::context& c = *ctx;
+        mut rtvk::command_buffer& data = *cb;
+        mut rtvk::lowered_command_buffer lowered;
+        command_buffer_lower(c, @data, @lowered);
+        if (error() != rt_error::success || lowered.command == nullptr) {
+            return (rt_timepoint)0;
+        }
+
+        mut rtvk::swapchain& s = *data.target;
+        mut vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eTransfer;
+
+        mut vk::SubmitInfo submit;
+        submit.waitSemaphoreCount = 1;
+        submit.pWaitSemaphores = &s.available;
+        submit.pWaitDstStageMask = &stage;
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &lowered.command;
+        submit.signalSemaphoreCount = 1;
+        submit.pSignalSemaphores = &s.finished[s.index];
+        if (!vk_check(vk::vkQueueSubmit(c.queue, 1, &submit, nullptr), std::string_view("queue submit"))) {
+            return (rt_timepoint)0;
+        }
+        // Serialized bootstrap path: actual completion before command storage is reused.
+        if (!vk_check(vk::vkQueueWaitIdle(c.queue), std::string_view("queue wait"))) {
+            return (rt_timepoint)0;
+        }
+
+        lowered_command_buffer_destroy(c, @lowered);
+        c.completed = c.completed + 1;
+        s.rendered = (rt_timepoint)c.completed;
+        s.submitted = true;
+        data.ready = false;
+        return s.rendered;
+    }
+
+    export fn timepoint_reached_public(mut rtvk::context* ctx, rt_timepoint timepoint) -> bool {
+        if (ctx == nullptr) {
+            return false;
+        }
+        rtvk::context& c = *ctx;
+        return (u64)timepoint <= c.completed;
+    }
+
+    export fn timepoint_wait_public(mut rtvk::context* ctx, rt_timepoint timepoint) -> void {
+        if (!timepoint_reached_public(ctx, timepoint)) {
+            set_error(rt_error::improper_usage, std::string_view("unknown timepoint"));
+        }
+    }
+
+    export fn virtual_queue_wait(
+        mut rtvk::context* ctx,
+        mut rtvk::virtual_queue* queue,
+        rt_timepoint timepoint
+    ) -> void {
+        timepoint_wait_public(ctx, timepoint);
+    }
+
+    export fn virtual_queue_flush(mut rtvk::context* ctx, mut rtvk::virtual_queue* queue) -> rt_timepoint {
+        if (ctx == nullptr || queue == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("invalid queue"));
+            return (rt_timepoint)0;
+        }
+        rtvk::context& c = *ctx;
+        return (rt_timepoint)c.completed;
+    }
+
+    export fn queue_create(
+        mut rtvk::context* ctx,
+        vk::Queue vk_queue,
+        vk::QueueFlags capabilities,
+        rt_queue_capability capability,
+        u32 family_index,
+        u32 queue_index
+    ) -> mut rtvk::queue*;
+
+    export fn queue_destroy(mut rtvk::context* ctx, mut rtvk::queue* queue) -> void;
+
+    export fn queue_init(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue,
+        vk::Queue vk_queue,
+        vk::QueueFlags capabilities,
+        rt_queue_capability capability,
+        u32 family_index,
+        u32 queue_index
+    ) -> void;
+
+    export fn queue_finish(mut rtvk::queue* queue) -> void;
+
+    export fn queue_query(mut rtvk::context* ctx, rt_queue_capability capability) -> mut rtvk::queue*;
+
+    export fn queue_create_lowered_command_buffer(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue
+    ) -> mut rtvk::lowered_command_buffer*;
+
+    export fn queue_query_present(mut rtvk::context* ctx, vk::SurfaceKHR surface) -> mut rtvk::queue*;
+
+    export fn queue_wait_stage(mut rtvk::queue* queue) -> vk::PipelineStageFlags;
+
+    export fn queue_completed_value(mut rtvk::context* ctx, mut rtvk::queue* queue) -> u64;
+
+    export fn queue_collect_to_value(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue,
+        u64 completed_value
+    ) -> void;
+
+    export fn queue_lock_pair(mut rtvk::queue* first, mut rtvk::queue* second) -> void;
+
+    export fn queue_unlock_pair(mut rtvk::queue* first, mut rtvk::queue* second) -> void;
+
+    export fn queue_submit(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue,
+        mut rtvk::command_buffer* command_buffer,
+        mut rt_timepoint** wait_timepoints,
+        mut usize* wait_count,
+        mut usize* wait_capacity
+    ) -> rt_timepoint;
+
+    export fn queue_submit_lowered(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue,
+        mut rtvk::lowered_command_buffer* lowered,
+        mut rt_timepoint* wait_timepoints,
+        usize wait_count
+    ) -> rt_timepoint;
+
+    export fn queue_flush(mut rtvk::context* ctx, mut rtvk::queue* queue) -> rt_timepoint;
+
+    export fn queue_flush_locked(mut rtvk::context* ctx, mut rtvk::queue* queue) -> rt_timepoint;
+
+    export fn queue_submit_immediate(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue,
+        vk::CommandBuffer command_buffer
+    ) -> rt_timepoint;
+
+    export fn queue_submit_immediate_locked(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue,
+        vk::CommandBuffer command_buffer
+    ) -> rt_timepoint;
+
+    export fn queue_signal(mut rtvk::context* ctx, mut rtvk::queue* queue) -> rt_timepoint;
+
+    export fn queue_wait_binary(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue,
+        vk::Semaphore semaphore
+    ) -> rt_timepoint;
+
+    export fn queue_signal_binary_on_next_flush(mut rtvk::queue* queue, vk::Semaphore semaphore) -> bool;
+
+    export fn queue_signal_binary_after_timepoint(
+        mut rtvk::queue* queue,
+        u64 wait_value,
+        vk::Semaphore semaphore
+    ) -> rt_timepoint;
+
+    export fn queue_retire_upload_resources(
+        mut rtvk::context* ctx,
+        mut rtvk::queue* queue,
+        bool command,
+        bool staging
+    ) -> void;
+
+    export fn timepoint_wait(mut rtvk::context* ctx, rt_timepoint timepoint) -> void;
+
+    export fn timepoint_reached(mut rtvk::context* ctx, rt_timepoint timepoint) -> bool;
+
+}

@@ -1,27 +1,83 @@
-include <std>;
-import <std>;
 include <clib>;
-import <clib>;
 include <rutile>;
+include <rutile_ext_glfw>;
+import <clib>;
 import <rutile>;
+import <rutile_ext_glfw>;
 
+fn render_window(mut GLFWwindow* window) -> i32 {
+    if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) { clib::puts("Failed to load backend"); return 1; }
+    mut char*[1] features;
+    features[0] = "RT_FEATURE_PRESENTATION";
+    rtInit(&features[0], 1);
+    if (rtError() != rt_error::success) { clib::puts(rtErrorMessage()); rt::Unload(); return 1; }
+
+    get_proc resolver = &getGlfwProc;
+    if (!rt::rtLoad_EXT_GLFW() || !rtInit_EXT_GLFW(resolver)) {
+        clib::puts("GLFW extension unavailable"); rtExit(); rt::rtUnload_EXT_GLFW(); rt::Unload(); return 1;
+    }
+    rt_swapchain swapchain = rtSwapchainCreate();
+    if (swapchain == nullptr) { clib::puts(rtErrorMessage()); rtExit(); rt::rtUnload_EXT_GLFW(); rt::Unload(); return 1; }
+
+
+    rtSwapchainBindGLFW(swapchain, window);
+    if (rtError() != rt_error::success) {
+        clib::puts(rtErrorMessage()); rtSwapchainDestroy(swapchain); rtExit(); rt::rtUnload_EXT_GLFW(); rt::Unload(); return 1;
+    }
+    
+    rt_queue queue = rtQueueCreate(rt_queue_capability::graphics);
+    rt_command_buffer cb = rtCommandBufferCreate();
+    mut i32 status = 0;
+    mut i32 last_width = 0; mut i32 last_height = 0;
+    if (queue == nullptr || cb == nullptr) { status = 1; }
+    
+    while (true) {
+        glfwPollEvents();
+        mut i32 width = 0;
+        mut i32 height = 0;
+    
+        glfwGetFramebufferSize(window, &width, &height);
+        if (width <= 0 || height <= 0) { continue; }
+        if (width != last_width || height != last_height) {
+            rtSwapchainResize(swapchain, (u32)width, (u32)height);
+            if (rtError() != rt_error::success) { clib::puts(rtErrorMessage()); status = 1; break; }
+            last_width = width; last_height = height;
+        }
+        
+        var image = rtSwapchainAcquire(swapchain);
+        if (rtError() != rt_error::success) { clib::puts(rtErrorMessage()); status = 1; break; }
+        if (image.framebuffer == nullptr) { last_width = 0; last_height = 0; continue; }
+        
+        rtCommandBufferBegin(cb, rt_command_buffer_mode::command_buffer_primary);
+        rtCmdBeginRendering(cb, image.framebuffer);
+        rtCmdClearColor(cb, nullptr, 0.1, 0.3, 0.65, 1.0);
+        rtCmdClear(cb, rt_clear_flag::color);
+        rtCmdEndRendering(cb);
+        rtCommandBufferEnd(cb);
+        
+        var rendered = rtQueueSubmit(queue, cb);
+        if (rtError() != rt_error::success) { clib::puts(rtErrorMessage()); status = 1; break; }
+        
+        rtSwapchainPresent(swapchain, rendered);
+        if (rtError() != rt_error::success) { clib::puts(rtErrorMessage()); status = 1; break; }
+        
+    }
+    rtCommandBufferDestroy(cb);
+    rtQueueDestroy(queue);
+    rtSwapchainDestroy(swapchain);
+    rtExit();
+    rt::rtUnload_EXT_GLFW();
+    rt::Unload();
+    return status;
+}
 
 fn main(i32 argc, char** argv) -> i32 {
-    std::lib backend("rt_opengl") ?? {
-        default:
-            clib::puts("Failed to load backend");
-            return 1;
-    };
-
-
-    backend.get_address(@rtBackendName, "rt_backend_name") ?? {
-        case void: yield;
-        default:
-            clib::puts("Failed to resolve backend name");
-            return 1;
-    };
-
-    clib::puts(rtBackendName());
-
-    return 0;
+    if (glfwInit() == 0) { clib::puts("Failed to initialize GLFW"); return 1; }
+    glfwWindowHint(139265, 0);
+    mut GLFWwindow* window = glfwCreateWindow(1280, 720, "Rutile", nullptr, nullptr);
+    if (window == nullptr) { glfwTerminate(); return 1; }
+    var status = render_window(window);
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    return status;
 }

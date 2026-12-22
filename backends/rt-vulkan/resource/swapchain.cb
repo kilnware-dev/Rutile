@@ -1,0 +1,567 @@
+import <std::string_view>;
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "extensions/glfw/main.cb";
+import "vk/vulkan.cb";
+import "platform/main.cb";
+import <std::memory>;
+import <std::error>;
+import <std::bytes>;
+
+export extern "C" fn rtSwapchainCreate() -> rt_swapchain {
+    return rtvk::swapchain_to_handle(rtvk::swapchain_create(rtvk::get_current_context()));
+}
+
+export extern "C" fn rtSwapchainDestroy(rt_swapchain swapchain) -> void {
+    rtvk::swapchain_destroy(rtvk::get_current_context(), rtvk::swapchain_from_handle(swapchain));
+}
+
+export extern "C" fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) -> void {
+    discard rtvk::swapchain_resize(
+        rtvk::get_current_context(),
+        rtvk::swapchain_from_handle(swapchain),
+        width,
+        height
+    );
+}
+
+export extern "C" fn rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result {
+    return rtvk::swapchain_acquire(rtvk::get_current_context(), rtvk::swapchain_from_handle(swapchain));
+}
+
+export extern "C" fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) -> void {
+    rtvk::swapchain_present(rtvk::get_current_context(), rtvk::swapchain_from_handle(swapchain), rendered);
+}
+
+export extern "C" fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) -> void {
+    rtvk::swapchain_bind_glfw(rtvk::get_current_context(), rtvk::swapchain_from_handle(swapchain), window);
+}
+
+namespace rtvk {
+
+    export class swapchain {
+        vk::SurfaceKHR surface;
+        vk::SwapchainKHR chain;
+        mut vk::Image* images;
+        mut vk::Semaphore* finished;
+        u32 count;
+        u32 index;
+        vk::Semaphore available;
+        vk::CommandPool pool;
+        vk::CommandBuffer command;
+        u32 width;
+        u32 height;
+        bool acquired;
+        bool submitted;
+        rt_timepoint rendered;
+        mut rtvk::context* owner;
+
+        fn swapchain(mut this) = default;
+
+        fn swapchain(mut this, mut rtvk::context* ctx)
+            : this.owner = ctx {}
+
+        fn release_generation(this) -> void {
+            mut rtvk::context* ctx = this.owner;
+            rtvk::context& c = *ctx;
+            if (c.device == nullptr) {
+                return;
+            }
+
+            discard vk::vkDeviceWaitIdle(c.device);
+            if (this.pool != nullptr) {
+                vk::vkDestroyCommandPool(c.device, this.pool, nullptr);
+            }
+
+            if (this.available != nullptr) {
+                vk::vkDestroySemaphore(c.device, this.available, nullptr);
+            }
+
+            mut vk::Semaphore* finished = this.finished;
+            if (finished != nullptr) {
+                for (u32 i = 0; i < this.count; ++i) {
+                    if (finished[i] != nullptr) {
+                        vk::vkDestroySemaphore(c.device, finished[i], nullptr);
+                    }
+                }
+
+                std::free(finished);
+            }
+
+            if (this.images != nullptr) {
+                std::free(this.images);
+            }
+
+            if (this.chain != nullptr) {
+                vk::vkDestroySwapchainKHR(c.device, this.chain, nullptr);
+            }
+        }
+
+        fn ~swapchain(this) {
+            mut rtvk::context* ctx = this.owner;
+            if (ctx == nullptr) {
+                return;
+            }
+
+            this.release_generation();
+
+            if (this.surface != nullptr) {
+                vk::vkDestroySurfaceKHR(ctx->instance, this.surface, nullptr);
+            }
+
+            ctx->swapchain_live = false;
+        }
+    }
+
+    export class swapchain_generation;
+
+    export class swapchain_image;
+
+    export fn swapchain_from_handle(rt_swapchain handle) -> mut rtvk::swapchain* {
+        return (mut rtvk::swapchain*)handle;
+    }
+
+    export fn swapchain_to_handle(mut rtvk::swapchain* handle) -> rt_swapchain {
+        return (rt_swapchain)handle;
+    }
+
+    fn finish_generation(mut rtvk::swapchain* sc) -> void {
+        mut rtvk::swapchain& s = *sc;
+        s.release_generation();
+
+        s.pool = nullptr;
+        s.available = nullptr;
+        s.finished = nullptr;
+        s.images = nullptr;
+        s.chain = nullptr;
+        s.count = 0;
+        s.acquired = false;
+        s.submitted = false;
+    }
+
+    fn clamp_extent(u32 value, u32 minimum, u32 maximum) -> u32 {
+        if (value < minimum) {
+            return minimum;
+        }
+
+        if (value > maximum) {
+            return maximum;
+        }
+
+        return value;
+    }
+
+    fn build_generation(mut rtvk::context* ctx, mut rtvk::swapchain* sc, u32 width, u32 height) -> bool {
+        rtvk::context& c = *ctx;
+        mut rtvk::swapchain& s = *sc;
+        if (width == 0 || height == 0) {
+            return false;
+        }
+
+        mut vk::SurfaceCapabilitiesKHR caps;
+        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR(c.physical, s.surface, &caps), std::string_view("surface capabilities"))) {
+            return false;
+        }
+
+        if ((caps.supportedUsageFlags & (u32)vk::ImageUsageFlagBits::eTransferDst) == 0) {
+            set_error(rt_error::feature_not_supported, std::string_view("swapchain transfer destination unsupported"));
+            return false;
+        }
+
+        mut u32 count = 0;
+        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(c.physical, s.surface, &count, nullptr), std::string_view("surface formats"))) {
+            return false;
+        }
+
+        if (count == 0) {
+            set_error(rt_error::unsupported_platform, std::string_view("no surface formats"));
+            return false;
+        }
+
+        mut vk::SurfaceFormatKHR* formats = (mut vk::SurfaceFormatKHR*)allocate_storage(
+            (usize)count * #sizeof(vk::SurfaceFormatKHR),
+            #alignof(vk::SurfaceFormatKHR)
+        );
+        if (formats == nullptr) {
+            set_error(rt_error::out_of_host_memory, std::string_view("surface formats"));
+            return false;
+        }
+
+        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(c.physical, s.surface, &count, formats), std::string_view("surface formats")) || count == 0) {
+            std::free(formats);
+            return false;
+        }
+
+        mut vk::Format format = formats[0].format;
+        mut vk::ColorSpaceKHR colorspace = formats[0].colorSpace;
+        // The single undefined format case lets the application select a format.
+        if (format == vk::Format::eUndefined) {
+            format = vk::Format::eB8G8R8A8Unorm;
+        }
+
+        for (u32 i = 0; i < count; ++i) {
+            if (formats[i].format == vk::Format::eB8G8R8A8Unorm && formats[i].colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear) {
+                format = formats[i].format;
+                colorspace = formats[i].colorSpace;
+                break;
+            }
+        }
+
+        std::free(formats);
+
+        mut vk::SwapchainCreateInfoKHR info;
+        info.surface = s.surface;
+        info.minImageCount = caps.minImageCount + 1;
+        if (caps.maxImageCount != 0 && info.minImageCount > caps.maxImageCount) {
+            info.minImageCount = caps.maxImageCount;
+        }
+
+        info.imageFormat = format;
+        info.imageColorSpace = colorspace;
+        mut vk::Extent2D& extent = info.imageExtent;
+        vk::Extent2D& current_extent = caps.currentExtent;
+        vk::Extent2D& min_extent = caps.minImageExtent;
+        vk::Extent2D& max_extent = caps.maxImageExtent;
+        extent.width = current_extent.width;
+        extent.height = current_extent.height;
+        if (current_extent.width == u32::max) {
+            extent.width = clamp_extent(width, min_extent.width, max_extent.width);
+            extent.height = clamp_extent(height, min_extent.height, max_extent.height);
+        }
+
+        if (extent.width == 0 || extent.height == 0) {
+            return false;
+        }
+
+        info.imageArrayLayers = 1;
+        info.imageUsage = (u32)vk::ImageUsageFlagBits::eTransferDst;
+        info.imageSharingMode = vk::SharingMode::eExclusive;
+        info.preTransform = caps.currentTransform;
+        mut u32 alpha = 1;
+        while ((caps.supportedCompositeAlpha & alpha) == 0 && alpha < 8) {
+            alpha = alpha << 1;
+        }
+
+        if ((caps.supportedCompositeAlpha & alpha) == 0) {
+            set_error(rt_error::unsupported_platform, std::string_view("surface alpha mode"));
+            return false;
+        }
+
+        info.compositeAlpha = (vk::CompositeAlphaFlagBitsKHR)alpha;
+        info.presentMode = vk::PresentModeKHR::eFifo;
+        info.clipped = 1;
+        if (!vk_check(vk::vkCreateSwapchainKHR(c.device, &info, nullptr, &s.chain), std::string_view("create swapchain"))) {
+            return false;
+        }
+
+        s.width = extent.width;
+        s.height = extent.height;
+        if (!vk_check(vk::vkGetSwapchainImagesKHR(c.device, s.chain, &s.count, nullptr), std::string_view("swapchain images")) || s.count == 0) {
+            return false;
+        }
+
+        mut vk::Image* images = (mut vk::Image*)allocate_storage(
+            (usize)s.count * #sizeof(vk::Image),
+            #alignof(vk::Image)
+        );
+        s.images = images;
+        if (images == nullptr) {
+            set_error(rt_error::out_of_host_memory, std::string_view("swapchain images"));
+            return false;
+        }
+
+        if (!vk_check(vk::vkGetSwapchainImagesKHR(c.device, s.chain, &s.count, images), std::string_view("swapchain images"))) {
+            return false;
+        }
+
+        s.finished = (mut vk::Semaphore*)allocate_storage(
+            (usize)s.count * #sizeof(vk::Semaphore),
+            #alignof(vk::Semaphore)
+        );
+        if (s.finished == nullptr) {
+            set_error(rt_error::out_of_host_memory, std::string_view("present semaphores"));
+            return false;
+        }
+
+        std::bytes::zero(s.finished, (usize)s.count * #sizeof(vk::Semaphore));
+
+        mut vk::SemaphoreCreateInfo sem;
+        if (!vk_check(vk::vkCreateSemaphore(c.device, &sem, nullptr, &s.available), std::string_view("acquire semaphore"))) {
+            return false;
+        }
+
+        for (u32 i = 0; i < s.count; ++i) {
+            if (!vk_check(vk::vkCreateSemaphore(c.device, &sem, nullptr, &s.finished[i]), std::string_view("present semaphore"))) {
+                return false;
+            }
+        }
+
+        mut vk::CommandPoolCreateInfo pool;
+        pool.queueFamilyIndex = c.family;
+        if (!vk_check(vk::vkCreateCommandPool(c.device, &pool, nullptr, &s.pool), std::string_view("command pool"))) {
+            return false;
+        }
+
+        mut vk::CommandBufferAllocateInfo alloc;
+        alloc.commandPool = s.pool;
+        alloc.level = vk::CommandBufferLevel::ePrimary;
+        alloc.commandBufferCount = 1;
+        return vk_check(vk::vkAllocateCommandBuffers(c.device, &alloc, &s.command), std::string_view("command buffer"));
+    }
+
+    export fn swapchain_create(mut rtvk::context* ctx) -> mut rtvk::swapchain* {
+        clear_error();
+        if (ctx == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("initialize backend first"));
+            return nullptr;
+        }
+
+        mut rtvk::context& c = *ctx;
+        if (!c.presentation || c.swapchain_live) {
+            set_error(rt_error::improper_usage, std::string_view("one presentation swapchain supported"));
+            return nullptr;
+        }
+
+        mut rtvk::swapchain* sc = (mut rtvk::swapchain*)allocate_storage(
+            #sizeof(rtvk::swapchain),
+            #alignof(rtvk::swapchain)
+        );
+        if (ctx == nullptr || sc == nullptr) {
+            set_error(rt_error::out_of_host_memory, std::string_view("swapchain"));
+            return nullptr;
+        }
+
+        discard new rtvk::swapchain(ctx) @ (sc);
+
+        c.swapchain_live = true;
+        return sc;
+    }
+
+    export fn swapchain_destroy(mut rtvk::context* ctx, mut rtvk::swapchain* sc) -> void {
+        if (sc == nullptr) {
+            return;
+        }
+
+        discard $*sc;
+        std::free(sc);
+    }
+
+    export fn swapchain_resize(
+        mut rtvk::context* ctx,
+        mut rtvk::swapchain* sc,
+        u32 width,
+        u32 height
+    ) -> bool {
+        clear_error();
+        if (ctx == nullptr || sc == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null swapchain"));
+            return false;
+        }
+        rtvk::swapchain& s = *sc;
+        if (s.surface == nullptr || s.acquired) {
+            set_error(rt_error::improper_usage, std::string_view("bind surface and finish frame before resize"));
+            return false;
+        }
+
+        if (width == 0 || height == 0) {
+            return true;
+        }
+
+        finish_generation(sc);
+        if (!build_generation(ctx, sc, width, height)) {
+            finish_generation(sc);
+            return false;
+        }
+
+        return true;
+    }
+
+    export fn swapchain_acquire(
+        mut rtvk::context* ctx,
+        mut rtvk::swapchain* sc
+    ) -> rt_swapchain_acquire_result {
+        clear_error();
+        mut rt_swapchain_acquire_result result;
+        result.framebuffer = nullptr;
+        result.timepoint = (rt_timepoint)0;
+        if (ctx == nullptr || sc == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null swapchain"));
+            return result;
+        }
+        rtvk::context& c = *ctx;
+        mut rtvk::swapchain& s = *sc;
+        if (s.acquired || s.surface == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("swapchain not bound or already acquired"));
+            return result;
+        }
+
+        if (s.chain == nullptr) {
+            return result;
+        }
+
+        vk::Result code = vk::vkAcquireNextImageKHR(c.device, s.chain, u64::max, s.available, nullptr, &s.index);
+        if (code == vk::Result::eErrorOutOfDateKHR) {
+            return result;
+        }
+
+        if (code != vk::Result::eSuboptimalKHR && !vk_check(code, std::string_view("acquire swapchain image"))) {
+            return result;
+        }
+
+        s.acquired = true;
+        s.submitted = false;
+        result.framebuffer = (rt_framebuffer)sc;
+        result.timepoint = (rt_timepoint)c.completed;
+        return result;
+    }
+
+    export fn swapchain_present(
+        mut rtvk::context* ctx,
+        mut rtvk::swapchain* sc,
+        rt_timepoint rendered
+    ) -> void {
+        clear_error();
+        if (ctx == nullptr || sc == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null swapchain"));
+            return;
+        }
+        rtvk::context& c = *ctx;
+        mut rtvk::swapchain& s = *sc;
+        if (!s.acquired || !s.submitted || rendered != s.rendered) {
+            set_error(rt_error::improper_usage, std::string_view("present requires submitted frame"));
+            return;
+        }
+
+        mut vk::PresentInfoKHR info;
+        info.waitSemaphoreCount = 1;
+        info.pWaitSemaphores = &s.finished[s.index];
+        info.swapchainCount = 1;
+        info.pSwapchains = &s.chain;
+        info.pImageIndices = &s.index;
+        vk::Result code = vk::vkQueuePresentKHR(c.queue, &info);
+        s.acquired = false;
+        s.submitted = false;
+        if (code != vk::Result::eSuboptimalKHR && code != vk::Result::eErrorOutOfDateKHR) {
+            discard vk_check(code, std::string_view("present"));
+        }
+    }
+
+    export fn swapchain_bind_glfw(
+        mut rtvk::context* ctx,
+        mut rtvk::swapchain* sc,
+        mut GLFWwindow* window
+    ) -> void {
+        clear_error();
+        if (ctx == nullptr || sc == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null swapchain"));
+            return;
+        }
+
+        mut rtvk::swapchain& s = *sc;
+        if (s.surface != nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("swapchain already bound"));
+            return;
+        }
+
+        s.surface = create_glfw_surface(ctx, window);
+        if (s.surface == nullptr) {
+            return;
+        }
+
+        mut rtvk::context& c = *ctx;
+
+        mut bool device_ready = true;
+        context_device(@c, s.surface) ?? {
+            case rtvk::queue_cannot_present: {
+                device_ready = false;
+                set_error(rt_error::unsupported_platform, std::string_view("existing queue cannot present"));
+            }
+            case rtvk::no_physical_device: {
+                device_ready = false;
+                set_error(rt_error::initialization_failed, std::string_view("no Vulkan device"));
+            }
+            case rtvk::no_present_queue: {
+                device_ready = false;
+                set_error(rt_error::unsupported_platform, std::string_view("no graphics/present queue"));
+            }
+            case rtvk::device_functions_unavailable: {
+                device_ready = false;
+                set_error(rt_error::initialization_failed, std::string_view("Vulkan device functions unavailable"));
+            }
+            case std::allocation_failure: {
+                device_ready = false;
+                set_error(rt_error::out_of_host_memory, std::string_view("device or queue family list"));
+            }
+            case std::overflow: {
+                device_ready = false;
+                set_error(rt_error::out_of_host_memory, std::string_view("device or queue family list too large"));
+            }
+            case std::out_of_range: {
+                device_ready = false;
+                set_error(rt_error::platform_failure, std::string_view("invalid device or queue family index"));
+            }
+            case rtvk::device_lost failure: {
+                device_ready = false;
+                report_error(failure);
+            }
+            case rtvk::out_of_host_memory failure: {
+                device_ready = false;
+                report_error(failure);
+            }
+            case rtvk::out_of_device_memory failure: {
+                device_ready = false;
+                report_error(failure);
+            }
+            case rtvk::surface_lost failure: {
+                device_ready = false;
+                report_error(failure);
+            }
+            case rtvk::vulkan_failure failure: {
+                device_ready = false;
+                report_error(failure);
+            }
+        };
+
+        if (!device_ready) {
+            vk::vkDestroySurfaceKHR(c.instance, s.surface, nullptr);
+            s.surface = nullptr;
+            return;
+        }
+
+        mut i32 width = 0;
+        mut i32 height = 0;
+        glfw_get_framebuffer_size(window, &width, &height);
+        if (width > 0 && height > 0) {
+            discard swapchain_resize(ctx, sc, (u32)width, (u32)height);
+        }
+    }
+
+    export fn swapchain_generation_build(
+        mut rtvk::context* ctx,
+        vk::SurfaceKHR surface,
+        u32 width,
+        u32 height,
+        vk::SwapchainKHR old_swapchain,
+        mut rtvk::swapchain* old_owner
+    ) -> mut rtvk::swapchain_generation*;
+
+    export fn swapchain_image_init(mut rtvk::context* ctx, mut rtvk::swapchain_image* image) -> void;
+
+    export fn swapchain_image_finish(mut rtvk::swapchain_image* image) -> void;
+
+    export fn swapchain_generation_finish(mut rtvk::swapchain_generation* generation) -> void;
+
+    export fn swapchain_init_from_surface(
+        mut rtvk::context* ctx,
+        mut rtvk::swapchain* swapchain,
+        vk::SurfaceKHR surface,
+        u32 width,
+        u32 height
+    ) -> void;
+
+    export fn swapchain_init(mut rtvk::context* ctx, mut rtvk::swapchain* resource) -> void;
+
+    export fn swapchain_finish(mut rtvk::swapchain* resource) -> void;
+
+}

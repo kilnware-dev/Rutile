@@ -1,0 +1,226 @@
+import <std::string_view>;
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "vk/vulkan.cb";
+
+export extern "C" fn rtProgramCreate() -> rt_program {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramCreate not implemented"));
+    return nullptr;
+}
+
+export extern "C" fn rtProgramDestroy(rt_program program) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramDestroy not implemented"));
+}
+
+export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramSetLayout not implemented"));
+}
+
+export extern "C" fn rtProgramSetSource(
+    rt_program program,
+    char* entry_point,
+    u08* program_bytes,
+    usize program_byte_size
+) -> void {
+    if (entry_point == nullptr) {
+        rtvk::set_error(rt_error::improper_usage, std::string_view("null shader entry point"));
+        return;
+    }
+    rtvk::program_source(rtvk::get_current_context(), (mut rtvk::program*)program,
+        std::string_view(entry_point), program_bytes, program_byte_size);
+}
+
+export extern "C" fn rtProgramSetRasterState(
+    rt_program program,
+    rt_cull_mode cull_mode,
+    rt_front_face front_face,
+    rt_fill_mode fill_mode
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramSetRasterState not implemented"));
+}
+
+export extern "C" fn rtProgramSetBlendState(
+    rt_program program,
+    bool enabled,
+    rt_blend_factor src_color,
+    rt_blend_factor dst_color,
+    rt_blend_op color_op,
+    rt_blend_factor src_alpha,
+    rt_blend_factor dst_alpha,
+    rt_blend_op alpha_op
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramSetBlendState not implemented"));
+}
+
+export extern "C" fn rtProgramFinalize(rt_program program) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramFinalize not implemented"));
+}
+
+export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location {
+    if (name == nullptr) {
+        rtvk::set_error(rt_error::improper_usage, std::string_view("null program location name"));
+        return nullptr;
+    }
+    return rtvk::program_uniform_location((mut rtvk::program*)program, std::string_view(name));
+}
+
+export extern "C" fn rtProgramInputLocation(
+    rt_program program,
+    rt_vertex_attribute* attributes,
+    usize attribute_count
+) -> rt_location {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramInputLocation not implemented"));
+    return nullptr;
+}
+
+export extern "C" fn rtProgramOutputLocation(rt_program program, char* name) -> rt_location {
+    if (name == nullptr) {
+        rtvk::set_error(rt_error::improper_usage, std::string_view("null program location name"));
+        return nullptr;
+    }
+    return rtvk::program_output_location((mut rtvk::program*)program, std::string_view(name));
+}
+
+namespace rtvk {
+
+    export enum class program_descriptor_kind : i32 {
+        buffer = 0,
+        storage_buffer = 1,
+        texture = 2,
+        storage_texture = 3,
+        sampler = 4,
+    };
+
+    export enum class program_data_kind : i32 {
+        uniform = 0,
+        storage = 1,
+    };
+
+    export class program_input_mapping;
+
+    export class program_output_mapping;
+
+    export class program_descriptor_mapping;
+
+    export class program_data_mapping;
+
+    export class program_shader;
+
+    export class graphics_pipeline_variant;
+
+    export class program;
+
+    export fn program_prepare(
+        mut rtvk::context* ctx,
+        mut rtvk::program* program,
+        vk::Format* color_formats,
+        u32 color_format_count,
+        vk::Format depth_format,
+        vk::Format stencil_format,
+        vk::SampleCountFlagBits rasterization_samples
+    ) -> vk::Pipeline;
+
+    export fn program_layout(
+        mut rtvk::context* ctx,
+        mut rtvk::program* program,
+        rt_vertex_layout* layout
+    ) -> void;
+
+    export fn program_source(
+        mut rtvk::context* ctx,
+        mut rtvk::program* program,
+        std::string_view entry_point,
+        u08* program_bytes,
+        usize program_byte_size
+    ) -> void {
+        set_error(rt_error::feature_not_supported, std::string_view("Program source compilation not implemented"));
+    }
+
+    export fn program_raster_state(
+        mut rtvk::context* ctx,
+        mut rtvk::program* program,
+        rt_cull_mode cull_mode,
+        rt_front_face front_face,
+        rt_fill_mode fill_mode
+    ) -> void;
+
+    export fn program_blend_state(
+        mut rtvk::context* ctx,
+        mut rtvk::program* program,
+        bool enabled,
+        rt_blend_factor src_color,
+        rt_blend_factor dst_color,
+        rt_blend_op color_op,
+        rt_blend_factor src_alpha,
+        rt_blend_factor dst_alpha,
+        rt_blend_op alpha_op
+    ) -> void;
+
+    export fn program_finalize(mut rtvk::context* ctx, mut rtvk::program* program) -> void;
+
+    export fn program_uniform_location(mut rtvk::program* program, std::string_view name) -> rt_location {
+        set_error(rt_error::feature_not_supported, std::string_view("Program uniform locations not implemented"));
+        return nullptr;
+    }
+
+    export fn program_input_location(
+        mut rtvk::program* program,
+        rt_vertex_attribute* attributes,
+        usize attribute_count
+    ) -> rt_location;
+
+    export fn program_output_location(mut rtvk::program* program, std::string_view name) -> rt_location {
+        set_error(rt_error::feature_not_supported, std::string_view("Program output locations not implemented"));
+        return nullptr;
+    }
+
+    export fn program_find_location(mut rtvk::program* program, std::string_view name) -> mut rt_location_t*;
+
+    export fn rtvk::program_input_mapping(
+        mut rtvk::program* program,
+        rt_location_t* location
+    ) -> mut rtvk::program_input_mapping*;
+
+    export fn rtvk::program_output_mapping(
+        mut rtvk::program* program,
+        rt_location_t* location
+    ) -> mut rtvk::program_output_mapping*;
+
+    export fn rtvk::program_descriptor_mapping(
+        mut rtvk::program* program,
+        rt_location_t* location
+    ) -> mut rtvk::program_descriptor_mapping*;
+
+    export fn rtvk::program_data_mapping(
+        mut rtvk::program* program,
+        rt_location_t* location
+    ) -> mut rtvk::program_data_mapping*;
+
+    export fn location_program(rt_location_t* location) -> mut rtvk::program*;
+
+    export fn program_add_location(mut rtvk::program* program, std::string_view name) -> mut rt_location_t*;
+
+    export fn program_descriptor_is_first(rtvk::program* program, u32 address) -> bool;
+
+    export fn program_descriptor_type(rtvk::program_descriptor_kind kind) -> vk::DescriptorType;
+
+    export fn program_clear_locations(mut rtvk::program* program) -> void;
+
+    export fn program_destroy_pipeline(mut rtvk::context* ctx, mut rtvk::program* program) -> void;
+
+    export fn program_destroy_pipeline_layout(mut rtvk::context* ctx, mut rtvk::program* program) -> void;
+
+    export fn program_from_handle(rt_program handle) -> mut rtvk::program*;
+
+    export fn program_to_handle(mut rtvk::program* handle) -> rt_program;
+
+    export fn program_create(mut rtvk::context* ctx) -> mut rtvk::program*;
+
+    export fn program_destroy(mut rtvk::context* ctx, mut rtvk::program* resource) -> void;
+
+    export fn program_init(mut rtvk::context* ctx, mut rtvk::program* resource) -> void;
+
+    export fn program_finish(mut rtvk::program* resource) -> void;
+
+}

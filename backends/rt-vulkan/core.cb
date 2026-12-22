@@ -1,0 +1,69 @@
+import "context/main.cb";
+import "error.cb";
+import "rutile.cb";
+import "vk/vulkan.cb";
+import <clib>;
+import <std::string_view>;
+
+export extern "C" fn rtInit(char** features, usize feature_count) -> void {
+    mut rtvk::context_flags flags;
+    if (feature_count != 0 && features == nullptr) {
+        rtvk::set_error(rt_error::improper_usage, std::string_view("null features"));
+        return;
+    }
+
+    std::string_view presentation("RT_FEATURE_PRESENTATION", 23);
+    for (usize i = 0; i < feature_count; ++i) {
+        if (features[i] == nullptr) {
+            rtvk::set_error(rt_error::unsupported_feature, std::string_view("null initialization feature"));
+            return;
+        }
+
+        std::string_view feature(features[i], clib::strlen(features[i]));
+        if (!feature.equals(presentation)) {
+            rtvk::set_error(rt_error::unsupported_feature, std::string_view("unsupported initialization feature"));
+            return;
+        }
+        flags.presentation = true;
+    }
+
+    rtvk::init(flags);
+}
+
+export extern "C" fn rtExit() -> void {
+    rtvk::exit();
+}
+
+export extern "C" fn rtVersion() -> u64 {
+    return rtvk::version();
+}
+
+export extern "C" fn rtSettingSet(char* name, char* value) -> void {
+    if (name == nullptr || value == nullptr) {
+        rtvk::set_error(rt_error::improper_usage, std::string_view("null setting name or value"));
+        return;
+    }
+
+    std::string_view setting_name(name, clib::strlen(name));
+    std::string_view setting_value(value, clib::strlen(value));
+    rtvk::setting_set(setting_name, setting_value);
+}
+
+export extern "C" fn rtGetName() -> char* {
+    std::string_view name = rtvk::backend_name();
+    return name.data();
+}
+
+namespace rtvk {
+    export fn version() -> u64 { return 0; }
+
+    export fn backend_name() -> std::string_view {
+        return std::string_view("rt-vulkan");
+    }
+
+    export fn setting_set(std::string_view& name, std::string_view& value) -> void {
+        set_error(rt_error::feature_not_supported, std::string_view("Settings not implemented"));
+    }
+
+    export fn format_to_vk(rt_format format) -> vk::Format;
+}

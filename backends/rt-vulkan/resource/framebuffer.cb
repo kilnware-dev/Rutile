@@ -1,0 +1,77 @@
+import <std::string_view>;
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "resource/texture.cb";
+
+export extern "C" fn rtFramebufferCreate() -> rt_framebuffer {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferCreate not implemented"));
+    return nullptr;
+}
+
+export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferDestroy not implemented"));
+}
+
+export extern "C" fn rtFramebufferColorView(
+    rt_framebuffer framebuffer,
+    rt_location location
+) -> rt_texture_view {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferColorView not implemented"));
+    return nullptr;
+}
+
+export extern "C" fn rtFramebufferSetColorView(
+    rt_framebuffer framebuffer,
+    rt_texture_view view,
+    rt_location location
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferSetColorView not implemented"));
+}
+
+export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferSetDepthView not implemented"));
+}
+
+export extern "C" fn rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferSetStencilView not implemented"));
+}
+
+namespace rtvk {
+
+    export class framebuffer;
+
+    export fn framebuffer_color_view(mut rtvk::framebuffer* framebuffer, u32 slot) -> mut rtvk::texture_view*;
+
+    export fn framebuffer_set_color_view(
+        mut rtvk::context* ctx,
+        mut rtvk::framebuffer* framebuffer,
+        u32 slot,
+        mut rtvk::texture_view* view
+    ) -> void;
+
+    export fn framebuffer_set_depth_view(
+        mut rtvk::context* ctx,
+        mut rtvk::framebuffer* framebuffer,
+        mut rtvk::texture_view* view
+    ) -> void;
+
+    export fn framebuffer_set_stencil_view(
+        mut rtvk::context* ctx,
+        mut rtvk::framebuffer* framebuffer,
+        mut rtvk::texture_view* view
+    ) -> void;
+
+    export fn framebuffer_from_handle(rt_framebuffer handle) -> mut rtvk::framebuffer*;
+
+    export fn framebuffer_to_handle(mut rtvk::framebuffer* handle) -> rt_framebuffer;
+
+    export fn framebuffer_create(mut rtvk::context* ctx) -> mut rtvk::framebuffer*;
+
+    export fn framebuffer_destroy(mut rtvk::context* ctx, mut rtvk::framebuffer* resource) -> void;
+
+    export fn framebuffer_init(mut rtvk::context* ctx, mut rtvk::framebuffer* resource) -> void;
+
+    export fn framebuffer_finish(mut rtvk::framebuffer* resource) -> void;
+
+}

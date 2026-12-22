@@ -1,0 +1,207 @@
+import "rutile.cb";
+import "vk/vulkan.cb";
+import <std::string>;
+import <std::string_view>;
+import <std::error>;
+
+export extern "C" fn rtSetOutput(rt_output output, mut void* user_data) -> void {
+    rtvk::set_output(output, user_data);
+}
+
+export extern "C" fn rtError() -> rt_error {
+    return rtvk::error();
+}
+
+export extern "C" fn rtErrorMessage() -> char* {
+    std::string_view message = rtvk::error_message();
+    return message.data();
+}
+
+export extern "C" fn rtClearError() -> void {
+    rtvk::clear_error();
+}
+
+namespace rtvk {
+    export class loader_unavailable {}
+    export class instance_functions_unavailable {}
+    export class device_functions_unavailable {}
+    export class no_physical_device {}
+    export class no_present_queue {}
+    export class queue_cannot_present {}
+
+    // Operations are borrowed static descriptions, not allocated error strings.
+    export class device_lost {
+        std::string_view operation;
+        fn device_lost(mut this, std::string_view operation)
+            : this.operation = operation {}
+    }
+
+    export class out_of_host_memory {
+        std::string_view operation;
+        fn out_of_host_memory(mut this, std::string_view operation)
+            : this.operation = operation {}
+    }
+
+    export class out_of_device_memory {
+        std::string_view operation;
+        fn out_of_device_memory(mut this, std::string_view operation)
+            : this.operation = operation {}
+    }
+
+    export class surface_lost {
+        std::string_view operation;
+        fn surface_lost(mut this, std::string_view operation)
+            : this.operation = operation {}
+    }
+
+    export class vulkan_failure {
+        std::string_view operation;
+        vk::Result result;
+        fn vulkan_failure(mut this, vk::Result result, std::string_view operation)
+            : this.operation = operation, this.result = result {}
+    }
+
+    thread_local mut rt_error current_error = rt_error::success;
+    thread_local mut std::string error_msg;
+    thread_local mut bool message_unavailable = false;
+    mut rt_output output_callback = nullptr;
+    mut void* output_data = nullptr;
+
+    export fn set_output(rt_output output, mut void* user_data) -> void {
+        output_callback = output;
+        output_data = user_data;
+    }
+
+    export fn error() -> rt_error {
+        return current_error;
+    }
+
+    export fn error_message() -> std::string_view {
+        if (message_unavailable) {
+            return std::string_view("Error message unavailable: host memory exhausted");
+        }
+
+        return std::string_view(error_msg);
+    }
+
+    export fn clear_error() -> void {
+        current_error = rt_error::success;
+        message_unavailable = false;
+        @error_msg.clear();
+    }
+
+    export fn set_error(rt_error code, std::string_view message, std::string_view operation) -> void {
+        current_error = code;
+        message_unavailable = false;
+        @error_msg.assign(message.data(), message.size()) ?? {
+            case void: yield;
+            default: { message_unavailable = true; }
+        };
+
+        if (!message_unavailable && !operation.empty()) {
+            std::string_view separator(": ", 2);
+            @error_msg.append(separator.data(), separator.size()) ?? {
+                case void: yield;
+                default: { message_unavailable = true; }
+            };
+            if (!message_unavailable) {
+                @error_msg.append(operation.data(), operation.size()) ?? {
+                    case void: yield;
+                    default: { message_unavailable = true; }
+                };
+            }
+        }
+
+        if (output_callback != nullptr) {
+            std::string_view stored = error_message();
+            output_callback(stored.data(), output_data);
+        }
+    }
+
+    export fn set_error(rt_error code, std::string_view message) -> void {
+        set_error(code, message, std::string_view());
+    }
+
+    export fn error_from_vk(vk::Result result) -> rt_error {
+        if (result == vk::Result::eSuccess) { return rt_error::success; }
+        if (result == vk::Result::eErrorOutOfHostMemory) { return rt_error::out_of_host_memory; }
+        if (result == vk::Result::eErrorOutOfDeviceMemory) { return rt_error::out_of_device_memory; }
+        if (result == vk::Result::eErrorDeviceLost) { return rt_error::device_lost; }
+        if (result == vk::Result::eErrorInitializationFailed) { return rt_error::initialization_failed; }
+        if (result == vk::Result::eErrorLayerNotPresent) { return rt_error::layer_not_present; }
+        if (result == vk::Result::eErrorExtensionNotPresent) { return rt_error::extension_not_present; }
+        if (result == vk::Result::eErrorIncompatibleDriver) { return rt_error::incompatible_driver; }
+        if (result == vk::Result::eErrorFeatureNotPresent) { return rt_error::unsupported_feature; }
+        if (result == vk::Result::eErrorFormatNotSupported) { return rt_error::feature_not_supported; }
+        if (result == vk::Result::eErrorSurfaceLostKHR) { return rt_error::platform_failure; }
+        return rt_error::platform_failure;
+    }
+
+    export fn check_result(vk::Result result, std::string_view operation)
+        ! rtvk::device_lost | rtvk::out_of_host_memory | rtvk::out_of_device_memory | rtvk::surface_lost | rtvk::vulkan_failure {
+        if (result == vk::Result::eSuccess) { return; }
+        if (result == vk::Result::eErrorDeviceLost) { raise rtvk::device_lost(operation); }
+        if (result == vk::Result::eErrorOutOfHostMemory) { raise rtvk::out_of_host_memory(operation); }
+        if (result == vk::Result::eErrorOutOfDeviceMemory) { raise rtvk::out_of_device_memory(operation); }
+        if (result == vk::Result::eErrorSurfaceLostKHR) { raise rtvk::surface_lost(operation); }
+        raise rtvk::vulkan_failure(result, operation);
+    }
+
+    export fn report_error(rtvk::device_lost& failure) -> void {
+        set_error(rt_error::device_lost, std::string_view("Vulkan device lost"), failure.operation);
+    }
+
+    export fn report_error(rtvk::out_of_host_memory& failure) -> void {
+        set_error(rt_error::out_of_host_memory, std::string_view("Vulkan host memory exhausted"), failure.operation);
+    }
+
+    export fn report_error(rtvk::out_of_device_memory& failure) -> void {
+        set_error(rt_error::out_of_device_memory, std::string_view("Vulkan device memory exhausted"), failure.operation);
+    }
+
+    export fn report_error(rtvk::surface_lost& failure) -> void {
+        set_error(rt_error::platform_failure, std::string_view("Vulkan surface lost"), failure.operation);
+    }
+
+    fn vk_error_description(vk::Result result) -> std::string_view {
+        if (result == vk::Result::eErrorInitializationFailed) { return std::string_view("Vulkan initialization failed"); }
+        if (result == vk::Result::eErrorIncompatibleDriver) { return std::string_view("Incompatible Vulkan driver"); }
+        if (result == vk::Result::eErrorExtensionNotPresent) { return std::string_view("Required Vulkan extension unavailable"); }
+        if (result == vk::Result::eErrorLayerNotPresent) { return std::string_view("Required Vulkan layer unavailable"); }
+        if (result == vk::Result::eErrorFeatureNotPresent) { return std::string_view("Required Vulkan feature unavailable"); }
+        return std::string_view("Vulkan operation failed");
+    }
+
+    export fn report_error(rtvk::vulkan_failure& failure) -> void {
+        std::string_view description = vk_error_description(failure.result);
+        set_error(error_from_vk(failure.result), description, failure.operation);
+    }
+
+    // Legacy resource paths use a boolean; all Vulkan failures share the same
+    // typed classification and C ABI translation.
+    export fn vk_check(vk::Result result, std::string_view operation) -> bool {
+        check_result(result, operation) ?? {
+            case rtvk::device_lost failure: {
+                report_error(failure);
+                return false;
+            }
+            case rtvk::out_of_host_memory failure: {
+                report_error(failure);
+                return false;
+            }
+            case rtvk::out_of_device_memory failure: {
+                report_error(failure);
+                return false;
+            }
+            case rtvk::surface_lost failure: {
+                report_error(failure);
+                return false;
+            }
+            case rtvk::vulkan_failure failure: {
+                report_error(failure);
+                return false;
+            }
+        };
+        return true;
+    }
+}

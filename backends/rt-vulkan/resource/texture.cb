@@ -1,0 +1,212 @@
+import <std::string_view>;
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "vk/vulkan.cb";
+
+export extern "C" fn rtTextureCreate() -> rt_texture {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureCreate not implemented"));
+    return nullptr;
+}
+
+export extern "C" fn rtTextureDestroy(rt_texture texture) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureDestroy not implemented"));
+}
+
+export extern "C" fn rtTextureSetStorage(
+    rt_texture texture,
+    rt_texture_type type,
+    rt_format format,
+    rt_extent_3d extent,
+    usize mip_count
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureSetStorage not implemented"));
+}
+
+export extern "C" fn rtTextureViewCreate() -> rt_texture_view {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewCreate not implemented"));
+    return nullptr;
+}
+
+export extern "C" fn rtTextureViewDestroy(rt_texture_view texture_view) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewDestroy not implemented"));
+}
+
+export extern "C" fn rtTextureViewExtent(rt_texture_view texture_view) -> rt_extent_3d {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewExtent not implemented"));
+    mut rt_extent_3d result;
+    result.width = 0;
+    result.height = 0;
+    result.depth = 0;
+    return result;
+}
+
+export extern "C" fn rtTextureViewSetTexture(
+    rt_texture_view texture_view,
+    rt_texture texture,
+    rt_texture_subresource_range range
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetTexture not implemented"));
+}
+
+export extern "C" fn rtTextureViewSetFilter(
+    rt_texture_view texture_view,
+    rt_filter mag_filter,
+    rt_filter min_filter,
+    rt_mip_filter mip_filter
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetFilter not implemented"));
+}
+
+export extern "C" fn rtTextureViewSetAddress(
+    rt_texture_view texture_view,
+    rt_address_mode address_u,
+    rt_address_mode address_v,
+    rt_address_mode address_w
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetAddress not implemented"));
+}
+
+export extern "C" fn rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetAnisotropy not implemented"));
+}
+
+export extern "C" fn rtTextureViewSetLod(
+    rt_texture_view texture_view,
+    f32 min_lod,
+    f32 max_lod,
+    f32 lod_bias
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetLod not implemented"));
+}
+
+export extern "C" fn rtTextureViewRead(
+    rt_texture_view texture_view,
+    rt_texture_range range,
+    mut u08* data,
+    usize data_size
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewRead not implemented"));
+}
+
+namespace rtvk {
+
+    export class image_base;
+
+    export class texture;
+
+    export class texture_write {
+        mut rtvk::texture* source;
+        mut rtvk::texture* target;
+    }
+
+    export class texture_view;
+
+    export fn texture_view_create_for_texture(
+        mut rtvk::context* ctx,
+        mut rtvk::texture* texture
+    ) -> mut rtvk::texture_view*;
+
+    export fn texture_view_bind(
+        mut rtvk::context* ctx,
+        mut rtvk::texture_view* view,
+        mut rtvk::texture* texture
+    ) -> void;
+
+    export fn texture_view_bind_image(
+        mut rtvk::context* ctx,
+        mut rtvk::texture_view* view,
+        mut rtvk::image_base* image
+    ) -> void;
+
+    export fn image_view_create(mut rtvk::context* ctx, rtvk::image_base* image) -> vk::ImageView;
+
+    export fn texture_resize(
+        mut rtvk::context* ctx,
+        mut rtvk::texture* texture,
+        rt_texture_type type,
+        rt_format format,
+        rt_extent_3d extent,
+        usize mip_count
+    ) -> void;
+
+    export fn texture_active_node(mut rtvk::texture* texture) -> mut rtvk::texture*;
+
+    export fn texture_node_create(mut rtvk::context* ctx) -> mut rtvk::texture*;
+
+    export fn texture_node_clone(mut rtvk::context* ctx, rtvk::texture* source) -> mut rtvk::texture*;
+
+    export fn texture_write_begin(mut rtvk::context* ctx, mut rtvk::texture* texture) -> rtvk::texture_write;
+
+    export fn texture_write_commit(mut rtvk::texture* texture, mut rtvk::texture_write* write) -> void;
+
+    export fn texture_write_cancel(mut rtvk::texture* texture, mut rtvk::texture_write* write) -> void;
+
+    export fn view_width(rtvk::texture_view* view) -> u32;
+
+    export fn view_height(rtvk::texture_view* view) -> u32;
+
+    export fn view_format(rtvk::texture_view* view) -> vk::Format;
+
+    export fn view_layout(rtvk::texture_view* view) -> vk::ImageLayout;
+
+    export fn image_transition_layout(
+        vk::CommandBuffer command_buffer,
+        mut rtvk::image_base* image,
+        vk::ImageLayout layout
+    ) -> void;
+
+    export fn texture_view_filter(
+        mut rtvk::texture_view* texture_view,
+        rt_filter mag_filter,
+        rt_filter min_filter,
+        rt_mip_filter mip_filter
+    ) -> void;
+
+    export fn texture_view_address(
+        mut rtvk::texture_view* texture_view,
+        rt_address_mode address_u,
+        rt_address_mode address_v,
+        rt_address_mode address_w
+    ) -> void;
+
+    export fn texture_view_anisotropy(mut rtvk::texture_view* texture_view, usize max_anisotropy) -> void;
+
+    export fn texture_view_lod(
+        mut rtvk::texture_view* texture_view,
+        f32 min_lod,
+        f32 max_lod,
+        f32 lod_bias
+    ) -> void;
+
+    export fn texture_format_aspect(vk::Format format) -> vk::ImageAspectFlags;
+
+    export fn texture_recycle_node(mut rtvk::texture* texture, mut rtvk::texture* node) -> void;
+
+    export fn texture_collect_nodes(mut rtvk::texture* texture) -> void;
+
+    export fn texture_from_handle(rt_texture handle) -> mut rtvk::texture*;
+
+    export fn texture_to_handle(mut rtvk::texture* handle) -> rt_texture;
+
+    export fn texture_create(mut rtvk::context* ctx) -> mut rtvk::texture*;
+
+    export fn texture_destroy(mut rtvk::context* ctx, mut rtvk::texture* resource) -> void;
+
+    export fn texture_init(mut rtvk::context* ctx, mut rtvk::texture* resource) -> void;
+
+    export fn texture_finish(mut rtvk::texture* resource) -> void;
+
+    export fn texture_view_from_handle(rt_texture_view handle) -> mut rtvk::texture_view*;
+
+    export fn texture_view_to_handle(mut rtvk::texture_view* handle) -> rt_texture_view;
+
+    export fn texture_view_create(mut rtvk::context* ctx) -> mut rtvk::texture_view*;
+
+    export fn texture_view_destroy(mut rtvk::context* ctx, mut rtvk::texture_view* resource) -> void;
+
+    export fn texture_view_init(mut rtvk::context* ctx, mut rtvk::texture_view* resource) -> void;
+
+    export fn texture_view_finish(mut rtvk::texture_view* resource) -> void;
+
+}

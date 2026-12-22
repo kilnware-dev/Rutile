@@ -1,0 +1,235 @@
+import "vk/vulkan.cb";
+import <windows>;
+
+// Float member view of VkClearColorValue (four f32s, passed by pointer).
+
+namespace rtvk {
+
+    export class clear_color {
+        f32 r;
+        f32 g;
+        f32 b;
+        f32 a;
+    }
+
+    export using pfn_clear_color_image = (extern "system" fn(vk::CommandBuffer, vk::Image, vk::ImageLayout, rtvk::clear_color*, u32, vk::ImageSubresourceRange*) -> void)*;
+
+    export extern "system" dynamic fn vkCmdClearColorImage(
+        vk::CommandBuffer command_buffer,
+        vk::Image image,
+        vk::ImageLayout layout,
+        rtvk::clear_color* color,
+        u32 range_count,
+        vk::ImageSubresourceRange* ranges
+    ) -> void;
+
+    mut win32::HMODULE vulkan_module = nullptr;
+
+    export fn load_vulkan() -> bool {
+        vulkan_module = win32::LoadLibraryExA(
+            "vulkan-1.dll",
+            nullptr,
+            win32::LoadLibraryFlags::LOAD_LIBRARY_SEARCH_SYSTEM32
+        );
+        if (vulkan_module == nullptr) {
+            return false;
+        }
+
+        vk::vkGetInstanceProcAddr = (vk::PFN_GetInstanceProcAddr)win32::GetProcAddress(vulkan_module, "vkGetInstanceProcAddr");
+        if (vk::vkGetInstanceProcAddr == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateInstance = (vk::PFN_CreateInstance)vk::vkGetInstanceProcAddr(nullptr, "vkCreateInstance");
+        return vk::vkCreateInstance != nullptr;
+    }
+
+    export fn load_instance(vk::Instance instance, bool presentation) -> bool {
+        vk::vkDestroyInstance = (vk::PFN_DestroyInstance)vk::vkGetInstanceProcAddr(instance, "vkDestroyInstance");
+        if (vk::vkDestroyInstance == nullptr) {
+            return false;
+        }
+
+        vk::vkEnumeratePhysicalDevices = (vk::PFN_EnumeratePhysicalDevices)vk::vkGetInstanceProcAddr(instance, "vkEnumeratePhysicalDevices");
+        if (vk::vkEnumeratePhysicalDevices == nullptr) {
+            return false;
+        }
+
+        vk::vkGetPhysicalDeviceQueueFamilyProperties = (vk::PFN_GetPhysicalDeviceQueueFamilyProperties)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceQueueFamilyProperties");
+        if (vk::vkGetPhysicalDeviceQueueFamilyProperties == nullptr) {
+            return false;
+        }
+
+        vk::vkGetPhysicalDeviceSurfaceSupportKHR = (vk::PFN_GetPhysicalDeviceSurfaceSupportKHR)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceSurfaceSupportKHR");
+        if (presentation && vk::vkGetPhysicalDeviceSurfaceSupportKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR = (vk::PFN_GetPhysicalDeviceSurfaceCapabilitiesKHR)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+        if (presentation && vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkGetPhysicalDeviceSurfaceFormatsKHR = (vk::PFN_GetPhysicalDeviceSurfaceFormatsKHR)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceSurfaceFormatsKHR");
+        if (presentation && vk::vkGetPhysicalDeviceSurfaceFormatsKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroySurfaceKHR = (vk::PFN_DestroySurfaceKHR)vk::vkGetInstanceProcAddr(instance, "vkDestroySurfaceKHR");
+        if (presentation && vk::vkDestroySurfaceKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateDevice = (vk::PFN_CreateDevice)vk::vkGetInstanceProcAddr(instance, "vkCreateDevice");
+        if (vk::vkCreateDevice == nullptr) {
+            return false;
+        }
+
+        vk::vkGetDeviceProcAddr = (vk::PFN_GetDeviceProcAddr)vk::vkGetInstanceProcAddr(instance, "vkGetDeviceProcAddr");
+        if (vk::vkGetDeviceProcAddr == nullptr) {
+            return false;
+        }
+
+        return true;
+    }
+
+    export fn load_device(vk::Device device) -> bool {
+        vk::vkDestroyDevice = (vk::PFN_DestroyDevice)vk::vkGetDeviceProcAddr(device, "vkDestroyDevice");
+        if (vk::vkDestroyDevice == nullptr) {
+            return false;
+        }
+
+        vk::vkGetDeviceQueue = (vk::PFN_GetDeviceQueue)vk::vkGetDeviceProcAddr(device, "vkGetDeviceQueue");
+        if (vk::vkGetDeviceQueue == nullptr) {
+            return false;
+        }
+
+        vk::vkDeviceWaitIdle = (vk::PFN_DeviceWaitIdle)vk::vkGetDeviceProcAddr(device, "vkDeviceWaitIdle");
+        if (vk::vkDeviceWaitIdle == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateSwapchainKHR = (vk::PFN_CreateSwapchainKHR)vk::vkGetDeviceProcAddr(device, "vkCreateSwapchainKHR");
+        if (vk::vkCreateSwapchainKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroySwapchainKHR = (vk::PFN_DestroySwapchainKHR)vk::vkGetDeviceProcAddr(device, "vkDestroySwapchainKHR");
+        if (vk::vkDestroySwapchainKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkGetSwapchainImagesKHR = (vk::PFN_GetSwapchainImagesKHR)vk::vkGetDeviceProcAddr(device, "vkGetSwapchainImagesKHR");
+        if (vk::vkGetSwapchainImagesKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkAcquireNextImageKHR = (vk::PFN_AcquireNextImageKHR)vk::vkGetDeviceProcAddr(device, "vkAcquireNextImageKHR");
+        if (vk::vkAcquireNextImageKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkQueuePresentKHR = (vk::PFN_QueuePresentKHR)vk::vkGetDeviceProcAddr(device, "vkQueuePresentKHR");
+        if (vk::vkQueuePresentKHR == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateSemaphore = (vk::PFN_CreateSemaphore)vk::vkGetDeviceProcAddr(device, "vkCreateSemaphore");
+        if (vk::vkCreateSemaphore == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroySemaphore = (vk::PFN_DestroySemaphore)vk::vkGetDeviceProcAddr(device, "vkDestroySemaphore");
+        if (vk::vkDestroySemaphore == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateCommandPool = (vk::PFN_CreateCommandPool)vk::vkGetDeviceProcAddr(device, "vkCreateCommandPool");
+        if (vk::vkCreateCommandPool == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyCommandPool = (vk::PFN_DestroyCommandPool)vk::vkGetDeviceProcAddr(device, "vkDestroyCommandPool");
+        if (vk::vkDestroyCommandPool == nullptr) {
+            return false;
+        }
+
+        vk::vkAllocateCommandBuffers = (vk::PFN_AllocateCommandBuffers)vk::vkGetDeviceProcAddr(device, "vkAllocateCommandBuffers");
+        if (vk::vkAllocateCommandBuffers == nullptr) {
+            return false;
+        }
+
+        vk::vkResetCommandPool = (vk::PFN_ResetCommandPool)vk::vkGetDeviceProcAddr(device, "vkResetCommandPool");
+        if (vk::vkResetCommandPool == nullptr) {
+            return false;
+        }
+
+        vk::vkBeginCommandBuffer = (vk::PFN_BeginCommandBuffer)vk::vkGetDeviceProcAddr(device, "vkBeginCommandBuffer");
+        if (vk::vkBeginCommandBuffer == nullptr) {
+            return false;
+        }
+
+        vk::vkEndCommandBuffer = (vk::PFN_EndCommandBuffer)vk::vkGetDeviceProcAddr(device, "vkEndCommandBuffer");
+        if (vk::vkEndCommandBuffer == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdPipelineBarrier = (vk::PFN_CmdPipelineBarrier)vk::vkGetDeviceProcAddr(device, "vkCmdPipelineBarrier");
+        if (vk::vkCmdPipelineBarrier == nullptr) {
+            return false;
+        }
+
+        vk::vkQueueSubmit = (vk::PFN_QueueSubmit)vk::vkGetDeviceProcAddr(device, "vkQueueSubmit");
+        if (vk::vkQueueSubmit == nullptr) {
+            return false;
+        }
+
+        vk::vkQueueWaitIdle = (vk::PFN_QueueWaitIdle)vk::vkGetDeviceProcAddr(device, "vkQueueWaitIdle");
+        if (vk::vkQueueWaitIdle == nullptr) {
+            return false;
+        }
+
+        vkCmdClearColorImage = (rtvk::pfn_clear_color_image)vk::vkGetDeviceProcAddr(device, "vkCmdClearColorImage");
+        return vkCmdClearColorImage != nullptr;
+    }
+
+    export fn unload_vulkan() -> void {
+        if (vulkan_module != nullptr) {
+            discard win32::FreeLibrary(vulkan_module);
+            vulkan_module = nullptr;
+        }
+
+        vk::vkGetInstanceProcAddr = nullptr;
+        vk::vkCreateInstance = nullptr;
+        vk::vkDestroyInstance = nullptr;
+        vk::vkEnumeratePhysicalDevices = nullptr;
+        vk::vkGetPhysicalDeviceQueueFamilyProperties = nullptr;
+        vk::vkGetPhysicalDeviceSurfaceSupportKHR = nullptr;
+        vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR = nullptr;
+        vk::vkGetPhysicalDeviceSurfaceFormatsKHR = nullptr;
+        vk::vkDestroySurfaceKHR = nullptr;
+        vk::vkCreateDevice = nullptr;
+        vk::vkGetDeviceProcAddr = nullptr;
+        vk::vkDestroyDevice = nullptr;
+        vk::vkGetDeviceQueue = nullptr;
+        vk::vkDeviceWaitIdle = nullptr;
+        vk::vkCreateSwapchainKHR = nullptr;
+        vk::vkDestroySwapchainKHR = nullptr;
+        vk::vkGetSwapchainImagesKHR = nullptr;
+        vk::vkAcquireNextImageKHR = nullptr;
+        vk::vkQueuePresentKHR = nullptr;
+        vk::vkCreateSemaphore = nullptr;
+        vk::vkDestroySemaphore = nullptr;
+        vk::vkCreateCommandPool = nullptr;
+        vk::vkDestroyCommandPool = nullptr;
+        vk::vkAllocateCommandBuffers = nullptr;
+        vk::vkResetCommandPool = nullptr;
+        vk::vkBeginCommandBuffer = nullptr;
+        vk::vkEndCommandBuffer = nullptr;
+        vk::vkCmdPipelineBarrier = nullptr;
+        vk::vkQueueSubmit = nullptr;
+        vk::vkQueueWaitIdle = nullptr;
+        vkCmdClearColorImage = nullptr;
+    }
+
+}

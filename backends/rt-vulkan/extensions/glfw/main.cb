@@ -1,0 +1,67 @@
+import <std::string_view>;
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "vk/vulkan.cb";
+export import "api/glfw.cb";
+
+export extern "C" fn rtInit_EXT_GLFW(get_proc resolver) -> bool {
+    return rtvk::init_glfw(resolver);
+}
+
+namespace rtvk {
+
+    extern "C" dynamic fn create_surface(
+        vk::Instance instance,
+        mut GLFWwindow* window,
+        vk::AllocationCallbacks* allocator,
+        mut vk::SurfaceKHR* surface
+    ) -> vk::Result;
+
+    extern "C" dynamic fn framebuffer_size(
+        mut GLFWwindow* window,
+        mut i32* width,
+        mut i32* height
+    ) -> void;
+
+    export fn init_glfw(get_proc resolver) -> bool {
+        clear_error();
+        create_surface = nullptr;
+        framebuffer_size = nullptr;
+        if (resolver == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null GLFW resolver"));
+            return false;
+        }
+
+        create_surface = ((extern "C" fn(vk::Instance, mut GLFWwindow*, vk::AllocationCallbacks*, mut vk::SurfaceKHR*) -> vk::Result)*)resolver("glfwCreateWindowSurface");
+        framebuffer_size = ((extern "C" fn(mut GLFWwindow*, mut i32*, mut i32*) -> void)*)resolver("glfwGetFramebufferSize");
+        if (create_surface == nullptr || framebuffer_size == nullptr) {
+            create_surface = nullptr;
+            framebuffer_size = nullptr;
+            set_error(rt_error::unsupported_platform, std::string_view("GLFW resolver missing required functions"));
+            return false;
+        }
+
+        return true;
+    }
+
+    export fn create_glfw_surface(mut rtvk::context* ctx, mut GLFWwindow* window) -> vk::SurfaceKHR {
+        if (ctx == nullptr || create_surface == nullptr || window == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("initialize GLFW extension first"));
+            return nullptr;
+        }
+
+        mut vk::SurfaceKHR surface = nullptr;
+        rtvk::context& c = *ctx;
+        if (!vk_check(create_surface(c.instance, window, nullptr, &surface), std::string_view("glfwCreateWindowSurface"))) {
+            return nullptr;
+        }
+
+        return surface;
+    }
+
+    export fn glfw_get_framebuffer_size(mut GLFWwindow* window, mut i32* width, mut i32* height) -> void {
+        framebuffer_size(window, width, height);
+    }
+
+}

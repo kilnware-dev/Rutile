@@ -1,0 +1,10 @@
+include "buffer.cb";
+include "command_buffer.cb";
+include "framebuffer.cb";
+include "program.cb";
+include "queue.cb";
+include "resource.cb";
+include "sampler.cb";
+include "swapchain.cb";
+include "swapchain_build.cb";
+include "texture.cb";

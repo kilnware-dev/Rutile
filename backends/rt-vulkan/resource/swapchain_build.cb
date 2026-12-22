@@ -1,0 +1,16 @@
+import "context/main.cb";
+import "error.cb";
+import "resource/swapchain.cb";
+
+namespace rtvk {
+
+    export class swapchain_build;
+
+    export fn swapchain_begin_build(
+        mut rtvk::context* ctx,
+        mut rtvk::swapchain* swapchain
+    ) -> mut rtvk::swapchain_build*;
+
+    export fn swapchain_finish_build(mut rtvk::swapchain_build* build) -> mut rtvk::swapchain_generation*;
+
+}

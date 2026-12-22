@@ -1,0 +1,68 @@
+import <std::string_view>;
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "vk/vulkan.cb";
+
+export extern "C" fn rtSamplerCreate() -> rt_sampler {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerCreate not implemented"));
+    return nullptr;
+}
+
+export extern "C" fn rtSamplerDestroy(rt_sampler sampler) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerDestroy not implemented"));
+}
+
+export extern "C" fn rtSamplerSetFilter(
+    rt_sampler sampler,
+    rt_filter mag_filter,
+    rt_filter min_filter,
+    rt_mip_filter mip_filter
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerSetFilter not implemented"));
+}
+
+export extern "C" fn rtSamplerSetAddress(
+    rt_sampler sampler,
+    rt_address_mode address_u,
+    rt_address_mode address_v,
+    rt_address_mode address_w
+) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerSetAddress not implemented"));
+}
+
+export extern "C" fn rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerSetAnisotropy not implemented"));
+}
+
+export extern "C" fn rtSamplerSetLod(rt_sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {
+    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerSetLod not implemented"));
+}
+
+namespace rtvk {
+
+    export class sampler;
+
+    export fn sampler_active_node(mut rtvk::sampler* sampler) -> mut rtvk::sampler*;
+
+    export fn sampler_node_create(mut rtvk::context* ctx, rtvk::sampler* settings) -> mut rtvk::sampler*;
+
+    export fn sampler_rebuild(mut rtvk::sampler* sampler) -> bool;
+
+    export fn sampler_collect_nodes(mut rtvk::sampler* sampler) -> void;
+
+    export fn sampler_address_mode(rt_address_mode mode) -> vk::SamplerAddressMode;
+
+    export fn sampler_from_handle(rt_sampler handle) -> mut rtvk::sampler*;
+
+    export fn sampler_to_handle(mut rtvk::sampler* handle) -> rt_sampler;
+
+    export fn sampler_create(mut rtvk::context* ctx) -> mut rtvk::sampler*;
+
+    export fn sampler_destroy(mut rtvk::context* ctx, mut rtvk::sampler* resource) -> void;
+
+    export fn sampler_init(mut rtvk::context* ctx, mut rtvk::sampler* resource) -> void;
+
+    export fn sampler_finish(mut rtvk::sampler* resource) -> void;
+
+}

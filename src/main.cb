@@ -1,9 +1,11 @@
 include <clib>;
+include <std>;
+include "api/constants.cb";
+include "interface/core.cb";
+include "interface/lifetime.cb";
 
-include "init.cb";
-include "function_pointers.cb";
-include "constants.cb";
 module rutile {
-	import "function_pointers.cb";
-	import "init.cb";
+    import "api/constants.cb";
+    import "interface/core.cb";
+    import "interface/lifetime.cb";
 }

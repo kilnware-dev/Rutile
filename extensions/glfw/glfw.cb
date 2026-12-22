@@ -1,0 +1,24 @@
+import <rutile>;
+export import "api/glfw.cb";
+
+export extern "C" dynamic fn rtInit_EXT_GLFW(get_proc resolver) -> bool;
+export extern "C" dynamic fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) -> void;
+
+export namespace rt {
+    export fn rtLoad_EXT_GLFW() -> bool {
+        rtInit_EXT_GLFW = ((extern "C" fn(get_proc) -> bool)*)GetProcAddress("rtInit_EXT_GLFW");
+        rtSwapchainBindGLFW = ((extern "C" fn(rt_swapchain, mut GLFWwindow*) -> void)*)GetProcAddress("rtSwapchainBindGLFW");
+
+        if (rtInit_EXT_GLFW == nullptr || rtSwapchainBindGLFW == nullptr) {
+            rtUnload_EXT_GLFW();
+            return false;
+        }
+
+        return true;
+    }
+
+    export fn rtUnload_EXT_GLFW() -> void {
+        rtInit_EXT_GLFW = nullptr;
+        rtSwapchainBindGLFW = nullptr;
+    }
+}

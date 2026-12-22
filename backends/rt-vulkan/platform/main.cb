@@ -1,0 +1,6 @@
+concept Windows { typename std::platform::Windows; }
+
+meta if (Windows) {
+    include "platform/windows/main.cb";
+    export import "platform/windows/main.cb";
+}

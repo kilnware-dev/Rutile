@@ -1,0 +1,265 @@
+Vulkan 1.4.372
+Core declarations: 3022
+Core commands: 744
+Omitted declarations: 260
+
+AHardwareBuffer: external or opaque base type
+ANativeWindow: external or opaque base type
+CAMetalLayer: external or opaque base type
+IOSurfaceRef: external or opaque base type
+MTLBuffer_id: external or opaque base type
+MTLCommandQueue_id: external or opaque base type
+MTLDevice_id: external or opaque base type
+MTLSharedEvent_id: external or opaque base type
+MTLTexture_id: external or opaque base type
+OHNativeWindow: external or opaque base type
+OH_NativeBuffer: external or opaque base type
+VKAPI_NODISCARD: external header or preprocessor declaration
+VK_API_VERSION: external header or preprocessor declaration
+VK_API_VERSION_1_0: external header or preprocessor declaration
+VK_API_VERSION_1_1: external header or preprocessor declaration
+VK_API_VERSION_1_2: external header or preprocessor declaration
+VK_API_VERSION_1_3: external header or preprocessor declaration
+VK_API_VERSION_1_4: external header or preprocessor declaration
+VK_API_VERSION_MAJOR: external header or preprocessor declaration
+VK_API_VERSION_MINOR: external header or preprocessor declaration
+VK_API_VERSION_PATCH: external header or preprocessor declaration
+VK_API_VERSION_VARIANT: external header or preprocessor declaration
+VK_DEFINE_HANDLE: external header or preprocessor declaration
+VK_DEFINE_NON_DISPATCHABLE_HANDLE: external header or preprocessor declaration
+VK_HEADER_VERSION: external header or preprocessor declaration
+VK_HEADER_VERSION_COMPLETE: external header or preprocessor declaration
+VK_MAKE_API_VERSION: external header or preprocessor declaration
+VK_MAKE_VERSION: external header or preprocessor declaration
+VK_NULL_HANDLE: external header or preprocessor declaration
+VK_USE_64_BIT_PTR_DEFINES: external header or preprocessor declaration
+VK_VERSION_MAJOR: external header or preprocessor declaration
+VK_VERSION_MINOR: external header or preprocessor declaration
+VK_VERSION_PATCH: external header or preprocessor declaration
+VkAccelerationStructureBuildGeometryInfoKHR: unavailable dependencies: VkDeviceOrHostAddressKHR
+VkAccelerationStructureDenseGeometryFormatTrianglesDataAMDX: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAccelerationStructureGeometryAabbsDataKHR: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAccelerationStructureGeometryDataKHR: untagged union layout not implemented in supplied compiler
+VkAccelerationStructureGeometryInstancesDataKHR: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAccelerationStructureGeometryKHR: unavailable dependencies: VkAccelerationStructureGeometryDataKHR
+VkAccelerationStructureGeometryLinearSweptSpheresDataNV: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAccelerationStructureGeometryMotionTrianglesDataNV: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAccelerationStructureGeometrySpheresDataNV: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAccelerationStructureGeometryTrianglesDataKHR: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAccelerationStructureInstanceKHR: uint32_t                                                instanceCustomIndex:24
+VkAccelerationStructureInstanceNV: unavailable dependencies: VkAccelerationStructureInstanceKHR
+VkAccelerationStructureMatrixMotionInstanceNV: uint32_t                                                instanceCustomIndex:24
+VkAccelerationStructureMotionInstanceDataNV: untagged union layout not implemented in supplied compiler
+VkAccelerationStructureMotionInstanceNV: unavailable dependencies: VkAccelerationStructureMotionInstanceDataNV
+VkAccelerationStructureSRTMotionInstanceNV: uint32_t                                                instanceCustomIndex:24
+VkAccelerationStructureTrianglesDisplacementMicromapNV: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAccelerationStructureTrianglesOpacityMicromapEXT: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkAndroidSurfaceCreateInfoKHR: unavailable dependencies: ANativeWindow
+VkBufferCollectionCreateInfoFUCHSIA: unavailable dependencies: zx_handle_t
+VkClearAttachment: unavailable dependencies: VkClearValue
+VkClearColorValue: untagged union layout not implemented in supplied compiler
+VkClearValue: untagged union layout not implemented in supplied compiler
+VkClusterAccelerationStructureBuildTriangleClusterInfoNV: uint32_t                                       triangleCount:9
+VkClusterAccelerationStructureBuildTriangleClusterTemplateInfoNV: uint32_t                                       triangleCount:9
+VkClusterAccelerationStructureCommandsInfoNV: unavailable dependencies: VkClusterAccelerationStructureInputInfoNV
+VkClusterAccelerationStructureGeometryIndexAndGeometryFlagsNV: uint32_t                           geometryIndex:24
+VkClusterAccelerationStructureInputInfoNV: unavailable dependencies: VkClusterAccelerationStructureOpInputNV
+VkClusterAccelerationStructureInstantiateClusterInfoNV: uint32_t                                       geometryIndexOffset:24
+VkClusterAccelerationStructureOpInputNV: untagged union layout not implemented in supplied compiler
+VkConvertCooperativeVectorMatrixInfoEXT: unavailable dependencies: VkDeviceOrHostAddressConstKHR, VkDeviceOrHostAddressKHR
+VkConvertCooperativeVectorMatrixInfoNV: unavailable dependencies: VkConvertCooperativeVectorMatrixInfoEXT
+VkCopyAccelerationStructureToMemoryInfoKHR: unavailable dependencies: VkDeviceOrHostAddressKHR
+VkCopyMemoryToAccelerationStructureInfoKHR: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkCopyMemoryToMicromapInfoEXT: unavailable dependencies: VkDeviceOrHostAddressConstKHR
+VkCopyMicromapToMemoryInfoEXT: unavailable dependencies: VkDeviceOrHostAddressKHR
+VkDescriptorDataEXT: untagged union layout not implemented in supplied compiler
+VkDescriptorGetInfoEXT: unavailable dependencies: VkDescriptorDataEXT
+VkDescriptorMappingSourceDataEXT: untagged union layout not implemented in supplied compiler
+VkDescriptorSetAndBindingMappingEXT: unavailable dependencies: VkDescriptorMappingSourceDataEXT
+VkDeviceOrHostAddressConstAMDX: untagged union layout not implemented in supplied compiler
+VkDeviceOrHostAddressConstKHR: untagged union layout not implemented in supplied compiler
+VkDeviceOrHostAddressKHR: untagged union layout not implemented in supplied compiler
+VkDirectFBSurfaceCreateInfoEXT: unavailable dependencies: IDirectFB, IDirectFBSurface
+VkDispatchGraphCountInfoAMDX: unavailable dependencies: VkDeviceOrHostAddressConstAMDX
+VkDispatchGraphInfoAMDX: unavailable dependencies: VkDeviceOrHostAddressConstAMDX
+VkExportFenceWin32HandleInfoKHR: unavailable dependencies: DWORD, LPCWSTR, SECURITY_ATTRIBUTES
+VkExportMemoryWin32HandleInfoKHR: unavailable dependencies: DWORD, LPCWSTR, SECURITY_ATTRIBUTES
+VkExportMemoryWin32HandleInfoNV: unavailable dependencies: DWORD, SECURITY_ATTRIBUTES
+VkExportMetalBufferInfoEXT: unavailable dependencies: MTLBuffer_id
+VkExportMetalCommandQueueInfoEXT: unavailable dependencies: MTLCommandQueue_id
+VkExportMetalDeviceInfoEXT: unavailable dependencies: MTLDevice_id
+VkExportMetalIOSurfaceInfoEXT: unavailable dependencies: IOSurfaceRef
+VkExportMetalSharedEventInfoEXT: unavailable dependencies: MTLSharedEvent_id
+VkExportMetalTextureInfoEXT: unavailable dependencies: MTLTexture_id
+VkExportSemaphoreWin32HandleInfoKHR: unavailable dependencies: DWORD, LPCWSTR, SECURITY_ATTRIBUTES
+VkImagePipeSurfaceCreateInfoFUCHSIA: unavailable dependencies: zx_handle_t
+VkImportAndroidHardwareBufferInfoANDROID: unavailable dependencies: AHardwareBuffer
+VkImportFenceWin32HandleInfoKHR: unavailable dependencies: HANDLE, LPCWSTR
+VkImportMemoryWin32HandleInfoKHR: unavailable dependencies: HANDLE, LPCWSTR
+VkImportMemoryWin32HandleInfoNV: unavailable dependencies: HANDLE
+VkImportMemoryZirconHandleInfoFUCHSIA: unavailable dependencies: zx_handle_t
+VkImportMetalBufferInfoEXT: unavailable dependencies: MTLBuffer_id
+VkImportMetalIOSurfaceInfoEXT: unavailable dependencies: IOSurfaceRef
+VkImportMetalSharedEventInfoEXT: unavailable dependencies: MTLSharedEvent_id
+VkImportMetalTextureInfoEXT: unavailable dependencies: MTLTexture_id
+VkImportNativeBufferInfoOHOS: unavailable dependencies: OH_NativeBuffer
+VkImportScreenBufferInfoQNX: unavailable dependencies: _screen_buffer
+VkImportSemaphoreWin32HandleInfoKHR: unavailable dependencies: HANDLE, LPCWSTR
+VkImportSemaphoreZirconHandleInfoFUCHSIA: unavailable dependencies: zx_handle_t
+VkIndirectCommandsLayoutCreateInfoEXT: unavailable dependencies: VkIndirectCommandsLayoutTokenEXT
+VkIndirectCommandsLayoutTokenEXT: unavailable dependencies: VkIndirectCommandsTokenDataEXT
+VkIndirectCommandsTokenDataEXT: untagged union layout not implemented in supplied compiler
+VkIndirectExecutionSetCreateInfoEXT: unavailable dependencies: VkIndirectExecutionSetInfoEXT
+VkIndirectExecutionSetInfoEXT: untagged union layout not implemented in supplied compiler
+VkInternalHandleNV: external or opaque base type
+VkMetalSurfaceCreateInfoEXT: unavailable dependencies: CAMetalLayer
+VkMicromapBuildInfoEXT: unavailable dependencies: VkDeviceOrHostAddressConstKHR, VkDeviceOrHostAddressKHR
+VkPerformanceCounterResultKHR: untagged union layout not implemented in supplied compiler
+VkPerformanceValueDataINTEL: untagged union layout not implemented in supplied compiler
+VkPerformanceValueINTEL: unavailable dependencies: VkPerformanceValueDataINTEL
+VkPipelineExecutableStatisticKHR: unavailable dependencies: VkPipelineExecutableStatisticValueKHR
+VkPipelineExecutableStatisticValueKHR: untagged union layout not implemented in supplied compiler
+VkPresentFrameTokenGGP: unavailable dependencies: GgpFrameToken
+VkRenderPassBeginInfo: unavailable dependencies: VkClearValue
+VkRenderingAttachmentInfo: unavailable dependencies: VkClearValue
+VkRenderingAttachmentInfoKHR: unavailable dependencies: VkRenderingAttachmentInfo
+VkRenderingInfo: unavailable dependencies: VkRenderingAttachmentInfo
+VkRenderingInfoKHR: unavailable dependencies: VkRenderingInfo
+VkResourceDescriptorDataEXT: untagged union layout not implemented in supplied compiler
+VkResourceDescriptorInfoEXT: unavailable dependencies: VkResourceDescriptorDataEXT
+VkSamplerCustomBorderColorCreateInfoEXT: unavailable dependencies: VkClearColorValue
+VkScreenSurfaceCreateInfoQNX: unavailable dependencies: _screen_context, _screen_window
+VkShaderDescriptorSetAndBindingMappingInfoEXT: unavailable dependencies: VkDescriptorSetAndBindingMappingEXT
+VkStreamDescriptorSurfaceCreateInfoGGP: unavailable dependencies: GgpStreamDescriptor
+VkSurfaceCreateInfoOHOS: unavailable dependencies: OHNativeWindow
+VkSurfaceFullScreenExclusiveWin32InfoEXT: unavailable dependencies: HMONITOR
+VkUbmSurfaceCreateInfoSEC: unavailable dependencies: ubm_device, ubm_surface
+VkVideoDecodeAV1CapabilitiesKHR: unavailable dependencies: StdVideoAV1Level
+VkVideoDecodeAV1DpbSlotInfoKHR: unavailable dependencies: StdVideoDecodeAV1ReferenceInfo
+VkVideoDecodeAV1InlineSessionParametersInfoKHR: unavailable dependencies: StdVideoAV1SequenceHeader
+VkVideoDecodeAV1PictureInfoKHR: unavailable dependencies: StdVideoDecodeAV1PictureInfo
+VkVideoDecodeAV1ProfileInfoKHR: unavailable dependencies: StdVideoAV1Profile
+VkVideoDecodeAV1SessionParametersCreateInfoKHR: unavailable dependencies: StdVideoAV1SequenceHeader
+VkVideoDecodeH264CapabilitiesKHR: unavailable dependencies: StdVideoH264LevelIdc
+VkVideoDecodeH264DpbSlotInfoKHR: unavailable dependencies: StdVideoDecodeH264ReferenceInfo
+VkVideoDecodeH264InlineSessionParametersInfoKHR: unavailable dependencies: StdVideoH264PictureParameterSet, StdVideoH264SequenceParameterSet
+VkVideoDecodeH264PictureInfoKHR: unavailable dependencies: StdVideoDecodeH264PictureInfo
+VkVideoDecodeH264ProfileInfoKHR: unavailable dependencies: StdVideoH264ProfileIdc
+VkVideoDecodeH264SessionParametersAddInfoKHR: unavailable dependencies: StdVideoH264PictureParameterSet, StdVideoH264SequenceParameterSet
+VkVideoDecodeH264SessionParametersCreateInfoKHR: unavailable dependencies: VkVideoDecodeH264SessionParametersAddInfoKHR
+VkVideoDecodeH265CapabilitiesKHR: unavailable dependencies: StdVideoH265LevelIdc
+VkVideoDecodeH265DpbSlotInfoKHR: unavailable dependencies: StdVideoDecodeH265ReferenceInfo
+VkVideoDecodeH265InlineSessionParametersInfoKHR: unavailable dependencies: StdVideoH265PictureParameterSet, StdVideoH265SequenceParameterSet, StdVideoH265VideoParameterSet
+VkVideoDecodeH265PictureInfoKHR: unavailable dependencies: StdVideoDecodeH265PictureInfo
+VkVideoDecodeH265ProfileInfoKHR: unavailable dependencies: StdVideoH265ProfileIdc
+VkVideoDecodeH265SessionParametersAddInfoKHR: unavailable dependencies: StdVideoH265PictureParameterSet, StdVideoH265SequenceParameterSet, StdVideoH265VideoParameterSet
+VkVideoDecodeH265SessionParametersCreateInfoKHR: unavailable dependencies: VkVideoDecodeH265SessionParametersAddInfoKHR
+VkVideoDecodeVP9CapabilitiesKHR: unavailable dependencies: StdVideoVP9Level
+VkVideoDecodeVP9PictureInfoKHR: unavailable dependencies: StdVideoDecodeVP9PictureInfo
+VkVideoDecodeVP9ProfileInfoKHR: unavailable dependencies: StdVideoVP9Profile
+VkVideoEncodeAV1CapabilitiesKHR: unavailable dependencies: StdVideoAV1Level
+VkVideoEncodeAV1DpbSlotInfoKHR: unavailable dependencies: StdVideoEncodeAV1ReferenceInfo
+VkVideoEncodeAV1PictureInfoKHR: unavailable dependencies: StdVideoEncodeAV1PictureInfo
+VkVideoEncodeAV1ProfileInfoKHR: unavailable dependencies: StdVideoAV1Profile
+VkVideoEncodeAV1SessionCreateInfoKHR: unavailable dependencies: StdVideoAV1Level
+VkVideoEncodeAV1SessionParametersCreateInfoKHR: unavailable dependencies: StdVideoAV1SequenceHeader, StdVideoEncodeAV1DecoderModelInfo, StdVideoEncodeAV1OperatingPointInfo
+VkVideoEncodeH264CapabilitiesKHR: unavailable dependencies: StdVideoH264LevelIdc
+VkVideoEncodeH264DpbSlotInfoKHR: unavailable dependencies: StdVideoEncodeH264ReferenceInfo
+VkVideoEncodeH264NaluSliceInfoKHR: unavailable dependencies: StdVideoEncodeH264SliceHeader
+VkVideoEncodeH264PictureInfoKHR: unavailable dependencies: StdVideoEncodeH264PictureInfo, VkVideoEncodeH264NaluSliceInfoKHR
+VkVideoEncodeH264ProfileInfoKHR: unavailable dependencies: StdVideoH264ProfileIdc
+VkVideoEncodeH264SessionCreateInfoKHR: unavailable dependencies: StdVideoH264LevelIdc
+VkVideoEncodeH264SessionParametersAddInfoKHR: unavailable dependencies: StdVideoH264PictureParameterSet, StdVideoH264SequenceParameterSet
+VkVideoEncodeH264SessionParametersCreateInfoKHR: unavailable dependencies: VkVideoEncodeH264SessionParametersAddInfoKHR
+VkVideoEncodeH265CapabilitiesKHR: unavailable dependencies: StdVideoH265LevelIdc
+VkVideoEncodeH265DpbSlotInfoKHR: unavailable dependencies: StdVideoEncodeH265ReferenceInfo
+VkVideoEncodeH265NaluSliceSegmentInfoKHR: unavailable dependencies: StdVideoEncodeH265SliceSegmentHeader
+VkVideoEncodeH265PictureInfoKHR: unavailable dependencies: StdVideoEncodeH265PictureInfo, VkVideoEncodeH265NaluSliceSegmentInfoKHR
+VkVideoEncodeH265ProfileInfoKHR: unavailable dependencies: StdVideoH265ProfileIdc
+VkVideoEncodeH265SessionCreateInfoKHR: unavailable dependencies: StdVideoH265LevelIdc
+VkVideoEncodeH265SessionParametersAddInfoKHR: unavailable dependencies: StdVideoH265PictureParameterSet, StdVideoH265SequenceParameterSet, StdVideoH265VideoParameterSet
+VkVideoEncodeH265SessionParametersCreateInfoKHR: unavailable dependencies: VkVideoEncodeH265SessionParametersAddInfoKHR
+VkWaylandSurfaceCreateInfoKHR: unavailable dependencies: wl_display, wl_surface
+VkWin32SurfaceCreateInfoKHR: unavailable dependencies: HINSTANCE, HWND
+VkXcbSurfaceCreateInfoKHR: unavailable dependencies: xcb_connection_t, xcb_window_t
+VkXlibSurfaceCreateInfoKHR: unavailable dependencies: Display, Window
+vkAcquireXlibDisplayEXT: unavailable dependencies: Display
+vkBuildAccelerationStructuresKHR: unavailable dependencies: VkAccelerationStructureBuildGeometryInfoKHR
+vkBuildMicromapsEXT: unavailable dependencies: VkMicromapBuildInfoEXT
+vkCmdBeginRenderPass: unavailable dependencies: VkRenderPassBeginInfo
+vkCmdBeginRenderPass2: unavailable dependencies: VkRenderPassBeginInfo
+vkCmdBeginRenderPass2KHR: unavailable dependencies: VkRenderPassBeginInfo
+vkCmdBeginRendering: unavailable dependencies: VkRenderingInfo
+vkCmdBeginRenderingKHR: unavailable dependencies: VkRenderingInfo
+vkCmdBuildAccelerationStructuresIndirectKHR: unavailable dependencies: VkAccelerationStructureBuildGeometryInfoKHR
+vkCmdBuildAccelerationStructuresKHR: unavailable dependencies: VkAccelerationStructureBuildGeometryInfoKHR
+vkCmdBuildClusterAccelerationStructureIndirectNV: unavailable dependencies: VkClusterAccelerationStructureCommandsInfoNV
+vkCmdBuildMicromapsEXT: unavailable dependencies: VkMicromapBuildInfoEXT
+vkCmdClearAttachments: unavailable dependencies: VkClearAttachment
+vkCmdClearColorImage: unavailable dependencies: VkClearColorValue
+vkCmdConvertCooperativeVectorMatrixEXT: unavailable dependencies: VkConvertCooperativeVectorMatrixInfoEXT
+vkCmdConvertCooperativeVectorMatrixNV: unavailable dependencies: VkConvertCooperativeVectorMatrixInfoEXT
+vkCmdCopyAccelerationStructureToMemoryKHR: unavailable dependencies: VkCopyAccelerationStructureToMemoryInfoKHR
+vkCmdCopyMemoryToAccelerationStructureKHR: unavailable dependencies: VkCopyMemoryToAccelerationStructureInfoKHR
+vkCmdCopyMemoryToMicromapEXT: unavailable dependencies: VkCopyMemoryToMicromapInfoEXT
+vkCmdCopyMicromapToMemoryEXT: unavailable dependencies: VkCopyMicromapToMemoryInfoEXT
+vkCmdDispatchGraphAMDX: unavailable dependencies: VkDispatchGraphCountInfoAMDX
+vkCmdDispatchGraphIndirectAMDX: unavailable dependencies: VkDispatchGraphCountInfoAMDX
+vkConvertCooperativeVectorMatrixEXT: unavailable dependencies: VkConvertCooperativeVectorMatrixInfoEXT
+vkConvertCooperativeVectorMatrixNV: unavailable dependencies: VkConvertCooperativeVectorMatrixInfoEXT
+vkCopyAccelerationStructureToMemoryKHR: unavailable dependencies: VkCopyAccelerationStructureToMemoryInfoKHR
+vkCopyMemoryToAccelerationStructureKHR: unavailable dependencies: VkCopyMemoryToAccelerationStructureInfoKHR
+vkCopyMemoryToMicromapEXT: unavailable dependencies: VkCopyMemoryToMicromapInfoEXT
+vkCopyMicromapToMemoryEXT: unavailable dependencies: VkCopyMicromapToMemoryInfoEXT
+vkCreateAndroidSurfaceKHR: unavailable dependencies: VkAndroidSurfaceCreateInfoKHR
+vkCreateBufferCollectionFUCHSIA: unavailable dependencies: VkBufferCollectionCreateInfoFUCHSIA
+vkCreateDirectFBSurfaceEXT: unavailable dependencies: VkDirectFBSurfaceCreateInfoEXT
+vkCreateImagePipeSurfaceFUCHSIA: unavailable dependencies: VkImagePipeSurfaceCreateInfoFUCHSIA
+vkCreateIndirectCommandsLayoutEXT: unavailable dependencies: VkIndirectCommandsLayoutCreateInfoEXT
+vkCreateIndirectExecutionSetEXT: unavailable dependencies: VkIndirectExecutionSetCreateInfoEXT
+vkCreateMetalSurfaceEXT: unavailable dependencies: VkMetalSurfaceCreateInfoEXT
+vkCreateScreenSurfaceQNX: unavailable dependencies: VkScreenSurfaceCreateInfoQNX
+vkCreateStreamDescriptorSurfaceGGP: unavailable dependencies: VkStreamDescriptorSurfaceCreateInfoGGP
+vkCreateSurfaceOHOS: unavailable dependencies: VkSurfaceCreateInfoOHOS
+vkCreateUbmSurfaceSEC: unavailable dependencies: VkUbmSurfaceCreateInfoSEC
+vkCreateWaylandSurfaceKHR: unavailable dependencies: VkWaylandSurfaceCreateInfoKHR
+vkCreateWin32SurfaceKHR: unavailable dependencies: VkWin32SurfaceCreateInfoKHR
+vkCreateXcbSurfaceKHR: unavailable dependencies: VkXcbSurfaceCreateInfoKHR
+vkCreateXlibSurfaceKHR: unavailable dependencies: VkXlibSurfaceCreateInfoKHR
+vkGetAccelerationStructureBuildSizesKHR: unavailable dependencies: VkAccelerationStructureBuildGeometryInfoKHR
+vkGetAndroidHardwareBufferPropertiesANDROID: unavailable dependencies: AHardwareBuffer
+vkGetClusterAccelerationStructureBuildSizesNV: unavailable dependencies: VkClusterAccelerationStructureInputInfoNV
+vkGetCommandBufferInternalHandleNV: unavailable dependencies: VkInternalHandleNV
+vkGetDescriptorEXT: unavailable dependencies: VkDescriptorGetInfoEXT
+vkGetDeviceInternalHandleNV: unavailable dependencies: VkInternalHandleNV
+vkGetDynamicRenderingTilePropertiesQCOM: unavailable dependencies: VkRenderingInfo
+vkGetFenceWin32HandleKHR: unavailable dependencies: HANDLE
+vkGetMemoryAndroidHardwareBufferANDROID: unavailable dependencies: AHardwareBuffer
+vkGetMemoryNativeBufferOHOS: unavailable dependencies: OH_NativeBuffer
+vkGetMemoryWin32HandleKHR: unavailable dependencies: HANDLE
+vkGetMemoryWin32HandleNV: unavailable dependencies: HANDLE
+vkGetMemoryWin32HandlePropertiesKHR: unavailable dependencies: HANDLE
+vkGetMemoryZirconHandleFUCHSIA: unavailable dependencies: zx_handle_t
+vkGetMemoryZirconHandlePropertiesFUCHSIA: unavailable dependencies: zx_handle_t
+vkGetMicromapBuildSizesEXT: unavailable dependencies: VkMicromapBuildInfoEXT
+vkGetNativeBufferPropertiesOHOS: unavailable dependencies: OH_NativeBuffer
+vkGetPerformanceParameterINTEL: unavailable dependencies: VkPerformanceValueINTEL
+vkGetPhysicalDeviceDirectFBPresentationSupportEXT: unavailable dependencies: IDirectFB
+vkGetPhysicalDeviceInternalHandleNV: unavailable dependencies: VkInternalHandleNV
+vkGetPhysicalDeviceScreenPresentationSupportQNX: unavailable dependencies: _screen_window
+vkGetPhysicalDeviceUbmPresentationSupportSEC: unavailable dependencies: ubm_device
+vkGetPhysicalDeviceWaylandPresentationSupportKHR: unavailable dependencies: wl_display
+vkGetPhysicalDeviceXcbPresentationSupportKHR: unavailable dependencies: xcb_connection_t, xcb_visualid_t
+vkGetPhysicalDeviceXlibPresentationSupportKHR: unavailable dependencies: Display, VisualID
+vkGetPipelineExecutableStatisticsKHR: unavailable dependencies: VkPipelineExecutableStatisticKHR
+vkGetQueueInternalHandleNV: unavailable dependencies: VkInternalHandleNV
+vkGetRandROutputDisplayEXT: unavailable dependencies: Display, RROutput
+vkGetScreenBufferPropertiesQNX: unavailable dependencies: _screen_buffer
+vkGetSemaphoreWin32HandleKHR: unavailable dependencies: HANDLE
+vkGetSemaphoreZirconHandleFUCHSIA: unavailable dependencies: zx_handle_t
+vkImportFenceWin32HandleKHR: unavailable dependencies: VkImportFenceWin32HandleInfoKHR
+vkImportSemaphoreWin32HandleKHR: unavailable dependencies: VkImportSemaphoreWin32HandleInfoKHR
+vkImportSemaphoreZirconHandleFUCHSIA: unavailable dependencies: VkImportSemaphoreZirconHandleInfoFUCHSIA
+vkRegisterCustomBorderColorEXT: unavailable dependencies: VkSamplerCustomBorderColorCreateInfoEXT
+vkWriteResourceDescriptorsEXT: unavailable dependencies: VkResourceDescriptorInfoEXT
+vk_platform: external header or preprocessor declaration

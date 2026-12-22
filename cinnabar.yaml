@@ -35,17 +35,32 @@ profiles:
 providers:
   - type: directory
     path: ../libs
-
+  - type: directory
+    path: C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64
 targets:
   rutile:
     type: static
     entry: src/main.cb
+    source-paths:
+      - src
+      - .
+  rutile_ext_glfw:
+    type: static
+    entry: extensions/glfw/main.cb
+    source-paths:
+      - extensions/glfw
+      - .
   rt_opengl:
     type: shared
     entry: backends/rt-opengl/main.cb
   rt_vulkan:
     type: shared
     entry: backends/rt-vulkan/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
   01_triangle:
     type: executable
     entry: examples/01-triangle/main.cb
+    source-paths:
+      - .

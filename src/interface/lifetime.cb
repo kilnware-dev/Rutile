@@ -1,0 +1,264 @@
+import "api/constants.cb";
+import "core.cb";
+import <std::lib>;
+import <std::memory>;
+import <std::error>;
+mut std::lib* backend_library = nullptr;
+mut u64 backend_generation = 0;
+
+export namespace rt {
+	using command_buffer = rt_command_buffer_t;
+	using queue = rt_queue_t;
+	using framebuffer = rt_framebuffer_t;
+	using program = rt_program_t;
+	using buffer = rt_buffer_t;
+	using texture = rt_texture_t;
+	using texture_view = rt_texture_view_t;
+	using sampler = rt_sampler_t;
+	using location = rt_location_t;
+
+	class device_lost {}
+
+
+    export fn LoadDevelopment(char* backend) -> rt_error {
+        if (backend_library != nullptr) { return rt_error::already_initialized; }
+        std::lib library(backend) ?? {
+            case std::allocation_failure: return rt_error::out_of_host_memory;
+            default: return rt_error::no_backend;
+        };
+        mut void* allocation = nullptr;
+        std::malloc(#sizeof(std::lib), #alignof(std::lib)) ?? {
+            case mut void* storage: { allocation = storage; }
+            default: return rt_error::out_of_host_memory;
+        };
+        mut std::lib* storage = (mut std::lib*)allocation;
+        discard new std::lib($library) @ (storage);
+        backend_library = storage;
+        resolve_core(@rtInit, "rtInit");
+        resolve_core(@rtSettingSet, "rtSettingSet");
+        resolve_core(@rtExit, "rtExit");
+        resolve_core(@rtVersion, "rtVersion");
+        resolve_core(@rtSetOutput, "rtSetOutput");
+        resolve_core(@rtError, "rtError");
+        resolve_core(@rtErrorMessage, "rtErrorMessage");
+        resolve_core(@rtClearError, "rtClearError");
+        resolve_core(@rtGetName, "rtGetName");
+        resolve_core(@rtCommandBufferCreate, "rtCommandBufferCreate");
+        resolve_core(@rtCommandBufferDestroy, "rtCommandBufferDestroy");
+        resolve_core(@rtCommandBufferReset, "rtCommandBufferReset");
+        resolve_core(@rtCommandBufferBegin, "rtCommandBufferBegin");
+        resolve_core(@rtCommandBufferEnd, "rtCommandBufferEnd");
+        resolve_core(@rtCmdExecute, "rtCmdExecute");
+        resolve_core(@rtCmdBeginRendering, "rtCmdBeginRendering");
+        resolve_core(@rtCmdEndRendering, "rtCmdEndRendering");
+        resolve_core(@rtCmdClearColor, "rtCmdClearColor");
+        resolve_core(@rtCmdClearDepth, "rtCmdClearDepth");
+        resolve_core(@rtCmdClearStencil, "rtCmdClearStencil");
+        resolve_core(@rtCmdSetViewport, "rtCmdSetViewport");
+        resolve_core(@rtCmdSetScissor, "rtCmdSetScissor");
+        resolve_core(@rtCmdUseProgram, "rtCmdUseProgram");
+        resolve_core(@rtCmdSetUniformData, "rtCmdSetUniformData");
+        resolve_core(@rtCmdSetStorageData, "rtCmdSetStorageData");
+        resolve_core(@rtCmdBindBuffer, "rtCmdBindBuffer");
+        resolve_core(@rtCmdBindTexture, "rtCmdBindTexture");
+        resolve_core(@rtCmdBindSampler, "rtCmdBindSampler");
+        resolve_core(@rtCmdSetVertexBuffer, "rtCmdSetVertexBuffer");
+        resolve_core(@rtCmdSetIndexBuffer, "rtCmdSetIndexBuffer");
+        resolve_core(@rtCmdDraw, "rtCmdDraw");
+        resolve_core(@rtCmdDrawInstanced, "rtCmdDrawInstanced");
+        resolve_core(@rtCmdDrawIndexed, "rtCmdDrawIndexed");
+        resolve_core(@rtCmdDrawIndexedInstanced, "rtCmdDrawIndexedInstanced");
+        resolve_core(@rtCmdDispatch, "rtCmdDispatch");
+        resolve_core(@rtQueueCreate, "rtQueueCreate");
+        resolve_core(@rtQueueDestroy, "rtQueueDestroy");
+        resolve_core(@rtQueueWait, "rtQueueWait");
+        resolve_core(@rtQueueSubmit, "rtQueueSubmit");
+        resolve_core(@rtQueueFlush, "rtQueueFlush");
+        resolve_core(@rtTimepointWait, "rtTimepointWait");
+        resolve_core(@rtTimepointReached, "rtTimepointReached");
+        resolve_core(@rtFramebufferCreate, "rtFramebufferCreate");
+        resolve_core(@rtFramebufferDestroy, "rtFramebufferDestroy");
+        resolve_core(@rtFramebufferColorView, "rtFramebufferColorView");
+        resolve_core(@rtFramebufferSetColorView, "rtFramebufferSetColorView");
+        resolve_core(@rtFramebufferSetDepthView, "rtFramebufferSetDepthView");
+        resolve_core(@rtFramebufferSetStencilView, "rtFramebufferSetStencilView");
+        resolve_core(@rtProgramCreate, "rtProgramCreate");
+        resolve_core(@rtProgramDestroy, "rtProgramDestroy");
+        resolve_core(@rtProgramSetLayout, "rtProgramSetLayout");
+        resolve_core(@rtProgramSetSource, "rtProgramSetSource");
+        resolve_core(@rtProgramSetRasterState, "rtProgramSetRasterState");
+        resolve_core(@rtProgramSetBlendState, "rtProgramSetBlendState");
+        resolve_core(@rtProgramFinalize, "rtProgramFinalize");
+        resolve_core(@rtProgramUniformLocation, "rtProgramUniformLocation");
+        resolve_core(@rtProgramInputLocation, "rtProgramInputLocation");
+        resolve_core(@rtProgramOutputLocation, "rtProgramOutputLocation");
+        resolve_core(@rtBufferCreate, "rtBufferCreate");
+        resolve_core(@rtBufferDestroy, "rtBufferDestroy");
+        resolve_core(@rtBufferSetStorage, "rtBufferSetStorage");
+        resolve_core(@rtBufferRead, "rtBufferRead");
+        resolve_core(@rtBufferMap, "rtBufferMap");
+        resolve_core(@rtBufferUnmap, "rtBufferUnmap");
+        resolve_core(@rtCmdBufferData, "rtCmdBufferData");
+        resolve_core(@rtCmdBufferCopy, "rtCmdBufferCopy");
+        resolve_core(@rtCmdBufferCopyToTexture, "rtCmdBufferCopyToTexture");
+        resolve_core(@rtCmdBufferBarrier, "rtCmdBufferBarrier");
+        resolve_core(@rtTextureCreate, "rtTextureCreate");
+        resolve_core(@rtTextureDestroy, "rtTextureDestroy");
+        resolve_core(@rtTextureSetStorage, "rtTextureSetStorage");
+        resolve_core(@rtCmdTextureData, "rtCmdTextureData");
+        resolve_core(@rtCmdTextureCopy, "rtCmdTextureCopy");
+        resolve_core(@rtCmdTextureCopyToBuffer, "rtCmdTextureCopyToBuffer");
+        resolve_core(@rtCmdTextureBarrier, "rtCmdTextureBarrier");
+        resolve_core(@rtTextureViewCreate, "rtTextureViewCreate");
+        resolve_core(@rtTextureViewDestroy, "rtTextureViewDestroy");
+        resolve_core(@rtTextureViewExtent, "rtTextureViewExtent");
+        resolve_core(@rtTextureViewSetTexture, "rtTextureViewSetTexture");
+        resolve_core(@rtTextureViewRead, "rtTextureViewRead");
+        resolve_core(@rtSamplerCreate, "rtSamplerCreate");
+        resolve_core(@rtSamplerDestroy, "rtSamplerDestroy");
+        resolve_core(@rtSamplerSetFilter, "rtSamplerSetFilter");
+        resolve_core(@rtSamplerSetAddress, "rtSamplerSetAddress");
+        resolve_core(@rtSamplerSetAnisotropy, "rtSamplerSetAnisotropy");
+        resolve_core(@rtSamplerSetLod, "rtSamplerSetLod");
+        resolve_core(@rtCommandBufferContinue, "rtCommandBufferContinue");
+        resolve_core(@rtCommandBufferContinueRendering, "rtCommandBufferContinueRendering");
+        resolve_core(@rtCmdClear, "rtCmdClear");
+        resolve_core(@rtSwapchainCreate, "rtSwapchainCreate");
+        resolve_core(@rtSwapchainDestroy, "rtSwapchainDestroy");
+        resolve_core(@rtSwapchainResize, "rtSwapchainResize");
+        resolve_core(@rtSwapchainAcquire, "rtSwapchainAcquire");
+        resolve_core(@rtSwapchainPresent, "rtSwapchainPresent");
+        resolve_core(@rtTextureViewSetFilter, "rtTextureViewSetFilter");
+        resolve_core(@rtTextureViewSetAddress, "rtTextureViewSetAddress");
+        resolve_core(@rtTextureViewSetAnisotropy, "rtTextureViewSetAnisotropy");
+        resolve_core(@rtTextureViewSetLod, "rtTextureViewSetLod");
+        return rt_error::success;
+    }
+    export fn Unload() -> void {
+        if (backend_library == nullptr) { return; }
+        release_backend();
+    }
+    export fn Loaded() -> bool { return backend_library != nullptr; }
+    export fn BackendGeneration() -> u64 { return backend_generation; }
+
+    template<typename proc_t>
+    fn resolve_core(mut proc_t*& output, char* name) -> void {
+        std::lib& library = *backend_library;
+        library.get_address(@output, name) ?? { default: return; };
+    }
+    fn clear_core_functions() -> void {
+        rtInit = nullptr;
+        rtSettingSet = nullptr;
+        rtExit = nullptr;
+        rtVersion = nullptr;
+        rtSetOutput = nullptr;
+        rtError = nullptr;
+        rtErrorMessage = nullptr;
+        rtClearError = nullptr;
+        rtGetName = nullptr;
+        rtCommandBufferCreate = nullptr;
+        rtCommandBufferDestroy = nullptr;
+        rtCommandBufferReset = nullptr;
+        rtCommandBufferBegin = nullptr;
+        rtCommandBufferEnd = nullptr;
+        rtCmdExecute = nullptr;
+        rtCmdBeginRendering = nullptr;
+        rtCmdEndRendering = nullptr;
+        rtCmdClearColor = nullptr;
+        rtCmdClearDepth = nullptr;
+        rtCmdClearStencil = nullptr;
+        rtCmdSetViewport = nullptr;
+        rtCmdSetScissor = nullptr;
+        rtCmdUseProgram = nullptr;
+        rtCmdSetUniformData = nullptr;
+        rtCmdSetStorageData = nullptr;
+        rtCmdBindBuffer = nullptr;
+        rtCmdBindTexture = nullptr;
+        rtCmdBindSampler = nullptr;
+        rtCmdSetVertexBuffer = nullptr;
+        rtCmdSetIndexBuffer = nullptr;
+        rtCmdDraw = nullptr;
+        rtCmdDrawInstanced = nullptr;
+        rtCmdDrawIndexed = nullptr;
+        rtCmdDrawIndexedInstanced = nullptr;
+        rtCmdDispatch = nullptr;
+        rtQueueCreate = nullptr;
+        rtQueueDestroy = nullptr;
+        rtQueueWait = nullptr;
+        rtQueueSubmit = nullptr;
+        rtQueueFlush = nullptr;
+        rtTimepointWait = nullptr;
+        rtTimepointReached = nullptr;
+        rtFramebufferCreate = nullptr;
+        rtFramebufferDestroy = nullptr;
+        rtFramebufferColorView = nullptr;
+        rtFramebufferSetColorView = nullptr;
+        rtFramebufferSetDepthView = nullptr;
+        rtFramebufferSetStencilView = nullptr;
+        rtProgramCreate = nullptr;
+        rtProgramDestroy = nullptr;
+        rtProgramSetLayout = nullptr;
+        rtProgramSetSource = nullptr;
+        rtProgramSetRasterState = nullptr;
+        rtProgramSetBlendState = nullptr;
+        rtProgramFinalize = nullptr;
+        rtProgramUniformLocation = nullptr;
+        rtProgramInputLocation = nullptr;
+        rtProgramOutputLocation = nullptr;
+        rtBufferCreate = nullptr;
+        rtBufferDestroy = nullptr;
+        rtBufferSetStorage = nullptr;
+        rtBufferRead = nullptr;
+        rtBufferMap = nullptr;
+        rtBufferUnmap = nullptr;
+        rtCmdBufferData = nullptr;
+        rtCmdBufferCopy = nullptr;
+        rtCmdBufferCopyToTexture = nullptr;
+        rtCmdBufferBarrier = nullptr;
+        rtTextureCreate = nullptr;
+        rtTextureDestroy = nullptr;
+        rtTextureSetStorage = nullptr;
+        rtCmdTextureData = nullptr;
+        rtCmdTextureCopy = nullptr;
+        rtCmdTextureCopyToBuffer = nullptr;
+        rtCmdTextureBarrier = nullptr;
+        rtTextureViewCreate = nullptr;
+        rtTextureViewDestroy = nullptr;
+        rtTextureViewExtent = nullptr;
+        rtTextureViewSetTexture = nullptr;
+        rtTextureViewRead = nullptr;
+        rtSamplerCreate = nullptr;
+        rtSamplerDestroy = nullptr;
+        rtSamplerSetFilter = nullptr;
+        rtSamplerSetAddress = nullptr;
+        rtSamplerSetAnisotropy = nullptr;
+        rtSamplerSetLod = nullptr;
+        rtCommandBufferContinue = nullptr;
+        rtCommandBufferContinueRendering = nullptr;
+        rtCmdClear = nullptr;
+        rtSwapchainCreate = nullptr;
+        rtSwapchainDestroy = nullptr;
+        rtSwapchainResize = nullptr;
+        rtSwapchainAcquire = nullptr;
+        rtSwapchainPresent = nullptr;
+        rtTextureViewSetFilter = nullptr;
+        rtTextureViewSetAddress = nullptr;
+        rtTextureViewSetAnisotropy = nullptr;
+        rtTextureViewSetLod = nullptr;
+    }
+    fn release_backend() -> void {
+        ++backend_generation;
+        clear_core_functions();
+        discard $*backend_library;
+        std::free(backend_library);
+        backend_library = nullptr;
+    }
+
+    // Resolve against the currently loaded backend, without exposing its handle.
+    export fn GetProcAddress(char* name) -> rt_proc_t {
+        if (backend_library == nullptr || name == nullptr) { return nullptr; }
+        mut (extern "C" fn() -> void)* address = nullptr;
+        resolve_core(@address, name);
+        return (rt_proc_t)address;
+    }
+}

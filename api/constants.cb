@@ -1,0 +1,381 @@
+// Errors
+
+export enum class rt_error : i32 {
+    success = 0,
+    out_of_host_memory = 1,
+    out_of_device_memory = 2,
+    improper_usage = 3,
+    platform_failure = 4,
+    device_lost = 5,
+    already_initialized = 6,
+    unsupported_platform = 7,
+    no_backend = 8,
+    unsupported_feature = 9,
+    initialization_failed = 10,
+    layer_not_present = 11,
+    extension_not_present = 12,
+    incompatible_driver = 13,
+    shader_compilation_failed = 14,
+    shader_link_failed = 15,
+    feature_not_supported = 16,
+};
+
+
+// Formats
+
+export enum class rt_format : i32 {
+    unknown = 0,
+
+    r8_unorm = 1,
+    rg8_unorm = 2,
+    rgb8_unorm = 3,
+    rgba8_unorm = 4,
+
+    r16_unorm = 5,
+    rg16_unorm = 6,
+    rgb16_unorm = 7,
+    rgba16_unorm = 8,
+
+    r16_sfloat = 9,
+    rg16_sfloat = 10,
+    rgb16_sfloat = 11,
+    rgba16_sfloat = 12,
+
+    r32_sfloat = 13,
+    rg32_sfloat = 14,
+    rgb32_sfloat = 15,
+    rgba32_sfloat = 16,
+
+    r8_sint = 17,
+    rg8_sint = 18,
+    rgb8_sint = 19,
+    rgba8_sint = 20,
+
+    r16_sint = 21,
+    rg16_sint = 22,
+    rgb16_sint = 23,
+    rgba16_sint = 24,
+
+    r32_sint = 25,
+    rg32_sint = 26,
+    rgb32_sint = 27,
+    rgba32_sint = 28,
+
+    r8_uint = 29,
+    rg8_uint = 30,
+    rgb8_uint = 31,
+    rgba8_uint = 32,
+
+    r16_uint = 33,
+    rg16_uint = 34,
+    rgb16_uint = 35,
+    rgba16_uint = 36,
+
+    r32_uint = 37,
+    rg32_uint = 38,
+    rgb32_uint = 39,
+    rgba32_uint = 40,
+
+    d16_unorm = 41,
+    d32_sfloat = 42,
+    s8_uint = 43,
+    d24_unorm_s8_uint = 44,
+    d32_sfloat_s8_uint = 45,
+};
+
+export enum class rt_format_usage : i32 {
+    none = 0x00,
+    sampled = 0x01,
+    color_attachment = 0x02,
+    depth_attachment = 0x04,
+    storage = 0x08,
+    transfer_src = 0x10,
+    transfer_dst = 0x20,
+};
+
+
+// Memory
+
+export enum class rt_memory_type : i32 {
+    host_memory = 1,
+    device_memory = 2,
+};
+
+
+// Command buffers
+
+export enum class rt_command_buffer_mode : i32 {
+    command_buffer_primary = 0,
+    command_buffer_secondary = 1,
+    command_buffer_secondary_rendering = 2,
+};
+
+
+// Synchronization
+
+export enum class rt_stage_flag : i32 {
+    stage_none = 0x00,
+    stage_transfer = 0x01,
+    stage_vertex = 0x02,
+    stage_fragment = 0x04,
+    stage_compute = 0x08,
+    stage_color_attachment = 0x10,
+    stage_depth_stencil_attachment = 0x20,
+    stage_all = 0x3f,
+};
+
+export enum class rt_access_type : i32 {
+    access_none = 0,
+    access_read = 1,
+    access_write = 2,
+};
+
+
+// Textures
+
+export enum class rt_texture_type : i32 {
+    unknown = 0,
+    texture_1d = 1,
+    texture_2d = 2,
+    texture_3d = 3,
+    texture_1d_array = 4,
+    texture_2d_array = 5,
+};
+
+export enum class rt_texture_aspect_flag : i32 {
+    texture_aspect_none = 0x00,
+    texture_aspect_color = 0x01,
+    texture_aspect_depth = 0x02,
+    texture_aspect_stencil = 0x04,
+};
+
+
+// Samplers
+
+export enum class rt_filter : i32 {
+    nearest = 1,
+    linear = 2,
+};
+
+export enum class rt_mip_filter : i32 {
+    none = 0,
+    nearest = 1,
+    linear = 2,
+};
+
+export enum class rt_address_mode : i32 {
+    clamp = 1,
+    repeat = 2,
+    mirror = 3,
+};
+
+
+// Queues
+
+export enum class rt_queue_capability : i32 {
+    transfer = 1,
+    compute = 2,
+    graphics = 3,
+};
+
+
+// Vertex input
+
+export enum class rt_index_format : i32 {
+    u16_ = 1,
+    u32_ = 2,
+};
+
+export enum class rt_vertex_rate : i32 {
+    vertex = 0,
+    instance = 1,
+};
+
+
+// Rasterization
+
+export enum class rt_cull_mode : i32 {
+    none = 0,
+    front = 1,
+    back = 2,
+};
+
+export enum class rt_front_face : i32 {
+    ccw = 0,
+    cw = 1,
+};
+
+export enum class rt_fill_mode : i32 {
+    solid = 0,
+    wireframe = 1,
+};
+
+
+// Comparison
+
+export enum class rt_compare_op : i32 {
+    never = 0,
+    less = 1,
+    equal = 2,
+    less_equal = 3,
+    greater = 4,
+    not_equal = 5,
+    greater_equal = 6,
+    always = 7,
+};
+
+
+// Blending
+
+export enum class rt_blend_factor : i32 {
+    zero = 0,
+    one = 1,
+    src_color = 2,
+    one_minus_src_color = 3,
+    dst_color = 4,
+    one_minus_dst_color = 5,
+    src_alpha = 6,
+    one_minus_src_alpha = 7,
+    dst_alpha = 8,
+    one_minus_dst_alpha = 9,
+};
+
+export enum class rt_blend_op : i32 {
+    add = 0,
+    subtract = 1,
+    reverse_subtract = 2,
+    min = 3,
+    max = 4,
+};
+
+
+// Opaque types
+
+export class rt_command_buffer_t;
+export class rt_queue_t;
+export class rt_framebuffer_t;
+export class rt_program_t;
+export class rt_buffer_t;
+export class rt_texture_t;
+export class rt_texture_view_t;
+export class rt_sampler_t;
+export class rt_location_t;
+
+
+// Handles
+
+export using rt_command_buffer = mut class rt_command_buffer_t*;
+export using rt_queue = mut class rt_queue_t*;
+export using rt_framebuffer = mut class rt_framebuffer_t*;
+export using rt_program = mut class rt_program_t*;
+export using rt_buffer = mut class rt_buffer_t*;
+export using rt_texture = mut class rt_texture_t*;
+export using rt_texture_view = mut class rt_texture_view_t*;
+export using rt_sampler = mut class rt_sampler_t*;
+export using rt_location = class rt_location_t*;
+
+
+// Vertex layouts
+
+export class rt_vertex_attribute {
+    char* name;
+    usize offset;
+    rt_format format;
+}
+
+export class rt_vertex_input {
+    rt_vertex_attribute* attributes;
+    usize attribute_count;
+    usize stride;
+    rt_vertex_rate rate;
+}
+
+export class rt_vertex_layout {
+    rt_vertex_input* inputs;
+    usize input_count;
+}
+
+
+// Timepoints
+export enum class rt_timepoint : u64 {};
+
+
+// Extents
+
+export class rt_extent_3d {
+    usize width;
+    usize height;
+    usize depth;
+}
+
+
+// Buffer ranges
+
+export class rt_buffer_range {
+    usize size;
+    usize offset;
+}
+
+
+// Texture ranges
+
+export class rt_texture_subresource_range {
+    rt_texture_aspect_flag aspects;
+    usize base_mip;
+    usize mip_count;
+    usize base_layer;
+    usize layer_count;
+}
+
+export class rt_texture_range {
+    rt_texture_aspect_flag aspects;
+    usize base_mip;
+    usize mip_count;
+    usize base_layer;
+    usize layer_count;
+    rt_extent_3d extent;
+    rt_extent_3d offset;
+}
+
+
+// Resource access
+
+export class rt_access {
+    rt_stage_flag stage;
+    rt_access_type type;
+}
+
+
+// Procedure loading
+
+export using rt_proc_t = void*;
+
+export class rt_proc_chain;
+
+export using rt_get_proc = (extern "C" fn(rt_proc_chain*, char*) -> rt_proc_t)*;
+
+export class rt_proc_chain {
+    rt_get_proc get_proc;
+}
+
+
+// Callbacks
+
+export using rt_output = (extern "C" fn(char*, mut void*) -> void)*;
+
+// Swapchains and clear masks
+export enum class rt_clear_flag : i32 {
+    none = 0,
+    color = 1,
+    depth = 2,
+    stencil = 4,
+};
+
+export class rt_swapchain_t;
+
+export using rt_swapchain = mut rt_swapchain_t*;
+
+export class rt_swapchain_acquire_result {
+    rt_framebuffer framebuffer;
+    rt_timepoint timepoint;
+}

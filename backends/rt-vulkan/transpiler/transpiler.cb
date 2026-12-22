@@ -1,0 +1,41 @@
+// Old SPIR-V interface retained as declarations only; the RTSL compiler will be rebuilt separately.
+export enum class rt_spirv_status : i32 {
+    success = 0,
+    invalid_artifact = 1,
+    invalid_module = 2,
+    unsupported_ir = 3,
+    out_of_memory = 4,
+};
+
+export enum class rt_spirv_stage : i32 {
+    vertex = 0,
+    tessellation_control = 1,
+    tessellation_evaluation = 2,
+    geometry = 3,
+    fragment = 4,
+    compute = 5,
+    count = 6,
+};
+
+export enum class rt_spirv_location_kind : i32 {
+    uniform_data = 0,
+    storage_data = 1,
+    uniform_buffer = 2,
+    storage_buffer = 3,
+    sampled_texture = 4,
+    storage_texture = 5,
+    sampler = 6,
+    input_attachment = 7,
+};
+
+export class rt_spirv_location_info;
+export class rt_spirv_program;
+
+export extern "C" fn rt_spirv_transpile(u08* bytes, usize byte_size, char* entry_name, mut rt_spirv_program** program, mut char* message, usize message_size) -> rt_spirv_status;
+export extern "C" fn rt_spirv_validate(u32* words, usize word_count, mut char* message, usize message_size) -> i32;
+export extern "C" fn rt_spirv_program_destroy(mut rt_spirv_program* program) -> void;
+export extern "C" fn rt_spirv_stage_words(rt_spirv_program* program, rt_spirv_stage stage, mut usize* word_count) -> u32*;
+export extern "C" fn rt_spirv_stage_entry_point(rt_spirv_program* program, rt_spirv_stage stage) -> char*;
+export extern "C" fn rt_spirv_program_tessellation_control_points(rt_spirv_program* program) -> u32;
+export extern "C" fn rt_spirv_location_count(rt_spirv_program* program) -> u32;
+export extern "C" fn rt_spirv_location(rt_spirv_program* program, u32 index, mut rt_spirv_location_info* location) -> i32;

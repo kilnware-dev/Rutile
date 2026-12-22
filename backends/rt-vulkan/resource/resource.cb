@@ -1,0 +1,47 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "resource/queue.cb";
+
+namespace rtvk {
+
+    export class resource_base;
+
+    export class resource_job;
+
+    export using resource_destroy_proc = (fn(mut void*) -> void)*;
+
+    export fn alloc_resource(usize size) -> mut void*;
+
+    export fn bit_ceil(usize value) -> usize;
+
+    export fn init_resource_base(
+        mut rtvk::context* ctx,
+        mut rtvk::resource_base* base,
+        mut void* resource,
+        rtvk::resource_destroy_proc destroy
+    ) -> void;
+
+    export fn resource_retain(mut rtvk::resource_base* base) -> void;
+
+    export fn resource_release(mut rtvk::resource_base* base) -> void;
+
+    export fn retain_resource_impl(mut void* resource) -> void;
+
+    export fn release_resource_impl(mut void* resource) -> void;
+
+    export fn resource_job_begin(mut rtvk::resource_base* base) -> void;
+
+    export fn resource_job_end(mut rtvk::resource_base* base) -> void;
+
+    export fn resource_retire(mut rtvk::resource_base* base) -> void;
+
+    export fn resource_ready_to_destroy(mut rtvk::resource_base* base) -> bool;
+
+    export fn timepoint_make(mut rtvk::queue* queue, u64 value) -> rt_timepoint;
+
+    export fn timepoint_queue(mut rtvk::context* ctx, rt_timepoint timepoint) -> mut rtvk::queue*;
+
+    export fn timepoint_value(rt_timepoint timepoint) -> u64;
+
+}

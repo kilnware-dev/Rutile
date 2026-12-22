@@ -1,0 +1,4 @@
+export class GLFWwindow;
+export class GLFWmonitor;
+export using proc = (extern "C" fn() -> void)*;
+export using get_proc = (extern "C" fn(char*) -> proc)*;

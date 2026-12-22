@@ -1,3 +1,14 @@
-export extern "C" fn rt_backend_name() -> char* {
-    return "vulkan";
-}
+include <std>;
+include <clib>;
+include "api/constants.cb";
+include "api/glfw.cb";
+include "config.cb";
+include "context/main.cb";
+include "core.cb";
+include "error.cb";
+include "extensions/glfw/main.cb";
+include "platform/main.cb";
+include "rutile.cb";
+include "resource/main.cb";
+include "transpiler/transpiler.cb";
+include "vk/vulkan.cb";

@@ -1,0 +1,88 @@
+import "api/glfw.cb";
+include <glfw3>;
+import <std::bytes>;
+
+export extern "C" fn glfwInit() -> i32;
+export extern "C" fn glfwTerminate() -> void;
+export extern "C" fn glfwWindowHint(i32 hint, i32 value) -> void;
+export extern "C" fn glfwCreateWindow(i32 width, i32 height, char* title, mut GLFWmonitor* monitor, mut GLFWwindow* share) -> mut GLFWwindow*;
+export extern "C" fn glfwDestroyWindow(mut GLFWwindow* window) -> void;
+export extern "C" fn glfwWindowShouldClose(mut GLFWwindow* window) -> i32;
+export extern "C" fn glfwPollEvents() -> void;
+export extern "C" fn glfwGetFramebufferSize(mut GLFWwindow* window, mut i32* width, mut i32* height) -> void;
+export extern "C" fn glfwCreateWindowSurface(void* instance, mut GLFWwindow* window, void* allocator, mut void** surface) -> i32;
+
+export extern "C" fn glfwGetError(mut char** description) -> i32;
+export extern "C" fn glfwVulkanSupported() -> i32;
+export extern "C" fn glfwGetRequiredInstanceExtensions(mut u32* count) -> char**;
+
+export extern "C" fn getGlfwProc(char* name) -> proc {
+    if (name == nullptr) {
+        return nullptr;
+    }
+
+    mut usize length = 0;
+    while (name[length] != char()) { ++length; }
+
+    if (length == 8 && std::bytes::equal(name, "glfwInit", 8)) {
+        (extern "C" fn() -> i32)* address = &glfwInit;
+        return (proc)address;
+    }
+
+    if (length == 13 && std::bytes::equal(name, "glfwTerminate", 13)) {
+        (extern "C" fn() -> void)* address = &glfwTerminate;
+        return (proc)address;
+    }
+
+    if (length == 14 && std::bytes::equal(name, "glfwWindowHint", 14)) {
+        (extern "C" fn(i32, i32) -> void)* address = &glfwWindowHint;
+        return (proc)address;
+    }
+
+    if (length == 16 && std::bytes::equal(name, "glfwCreateWindow", 16)) {
+        (extern "C" fn(i32, i32, char*, mut GLFWmonitor*, mut GLFWwindow*) -> mut GLFWwindow*)* address = &glfwCreateWindow;
+        return (proc)address;
+    }
+
+    if (length == 17 && std::bytes::equal(name, "glfwDestroyWindow", 17)) {
+        (extern "C" fn(mut GLFWwindow*) -> void)* address = &glfwDestroyWindow;
+        return (proc)address;
+    }
+
+    if (length == 21 && std::bytes::equal(name, "glfwWindowShouldClose", 21)) {
+        (extern "C" fn(mut GLFWwindow*) -> i32)* address = &glfwWindowShouldClose;
+        return (proc)address;
+    }
+
+    if (length == 14 && std::bytes::equal(name, "glfwPollEvents", 14)) {
+        (extern "C" fn() -> void)* address = &glfwPollEvents;
+        return (proc)address;
+    }
+
+    if (length == 22 && std::bytes::equal(name, "glfwGetFramebufferSize", 22)) {
+        (extern "C" fn(mut GLFWwindow*, mut i32*, mut i32*) -> void)* address = &glfwGetFramebufferSize;
+        return (proc)address;
+    }
+
+    if (length == 23 && std::bytes::equal(name, "glfwCreateWindowSurface", 23)) {
+        (extern "C" fn(void*, mut GLFWwindow*, void*, mut void**) -> i32)* address = &glfwCreateWindowSurface;
+        return (proc)address;
+    }
+
+    if (length == 12 && std::bytes::equal(name, "glfwGetError", 12)) {
+        (extern "C" fn(mut char**) -> i32)* address = &glfwGetError;
+        return (proc)address;
+    }
+
+    if (length == 19 && std::bytes::equal(name, "glfwVulkanSupported", 19)) {
+        (extern "C" fn() -> i32)* address = &glfwVulkanSupported;
+        return (proc)address;
+    }
+
+    if (length == 33 && std::bytes::equal(name, "glfwGetRequiredInstanceExtensions", 33)) {
+        (extern "C" fn(mut u32*) -> char**)* address = &glfwGetRequiredInstanceExtensions;
+        return (proc)address;
+    }
+
+    return nullptr;
+}

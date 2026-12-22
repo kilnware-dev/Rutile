@@ -1,0 +1,14 @@
+// Backend configuration, matching the original resource limits.
+
+namespace rtvk {
+
+    export enum class limits : u32 {
+        max_frames_in_flight = 3,
+        initial_descriptor_sets_per_pool = 64,
+        max_compute_bindings = 32,
+        max_framebuffer_color_attachments = 8,
+        max_vertex_attributes = 16,
+        max_shader_uniform_name = 64,
+    };
+
+}

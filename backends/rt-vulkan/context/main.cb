@@ -1,0 +1,298 @@
+import "rutile.cb";
+import "error.cb";
+import "vk/vulkan.cb";
+import "platform/main.cb";
+import <std::memory>;
+import <std::error>;
+import <std::string_view>;
+import <std::vector>;
+
+namespace rtvk {
+
+    export class context_flags {
+        bool presentation;
+    }
+
+    export class context {
+        vk::Instance instance;
+        vk::PhysicalDevice physical;
+        vk::Device device;
+        vk::Queue queue;
+        u32 family;
+        bool presentation;
+        bool swapchain_live;
+        u64 completed;
+
+        fn context(mut this) = delete;
+
+        fn context(mut this, rtvk::context_flags& flags)
+            ! rtvk::loader_unavailable | rtvk::instance_functions_unavailable
+            | rtvk::device_lost | rtvk::out_of_host_memory | rtvk::out_of_device_memory | rtvk::surface_lost | rtvk::vulkan_failure {
+            this.presentation = flags.presentation;
+
+            initialize_context(this) ?? { default failure: raise failure; };
+        }
+
+        fn ~context(this) {
+            if (this.device != nullptr) {
+                discard vk::vkDeviceWaitIdle(this.device);
+                vk::vkDestroyDevice(this.device, nullptr);
+            }
+            if (this.instance != nullptr) {
+                vk::vkDestroyInstance(this.instance, nullptr);
+            }
+
+            unload_vulkan();
+        }
+    }
+
+    mut rtvk::context* current_context = nullptr;
+
+
+    // Raw allocation is retained only for placement construction / Vulkan ABI storage.
+    export fn allocate_storage(usize size, usize alignment) -> mut void* {
+        std::malloc(size, alignment) ?? {
+            case mut void* storage: return storage;
+            case std::allocation_failure: return nullptr;
+        };
+    }
+
+    export fn get_current_context() -> mut rtvk::context* {
+        return current_context;
+    }
+
+    fn initialize_context(mut rtvk::context* c)
+        ! rtvk::loader_unavailable | rtvk::instance_functions_unavailable
+        | rtvk::device_lost | rtvk::out_of_host_memory | rtvk::out_of_device_memory | rtvk::surface_lost | rtvk::vulkan_failure {
+        if (!load_vulkan()) {
+            unload_vulkan();
+            raise rtvk::loader_unavailable();
+        }
+
+        std::string_view surface_extension("VK_KHR_surface", 14);
+        std::string_view platform_extension("VK_KHR_win32_surface", 20);
+        std::string_view application_name("Rutile", 6);
+
+        // Vulkan's C ABI requires a null-terminated pointer array here.
+        mut char*[2] extensions;
+        extensions[0] = surface_extension.data();
+        extensions[1] = platform_extension.data();
+
+        mut vk::ApplicationInfo app;
+        app.pApplicationName = application_name.data();
+        app.apiVersion = (u32)vk::Version::eApiVersion10;
+
+        mut vk::InstanceCreateInfo info;
+        info.pApplicationInfo = &app;
+
+        if (c.presentation) {
+            info.enabledExtensionCount = 2;
+            info.ppEnabledExtensionNames = &extensions[0];
+        }
+
+        vk::Result result = vk::vkCreateInstance(&info, nullptr, &c.instance);
+        if (result != vk::Result::eSuccess) {
+            unload_vulkan();
+            check_result(result, std::string_view("vkCreateInstance")) ?? { default failure: raise failure; };
+        }
+
+        if (!load_instance(c.instance, c.presentation)) {
+            if (vk::vkDestroyInstance != nullptr) {
+                vk::vkDestroyInstance(c.instance, nullptr);
+            }
+
+            unload_vulkan();
+            raise rtvk::instance_functions_unavailable();
+        }
+    }
+
+    export fn init(rtvk::context_flags& flags) -> void {
+        clear_error();
+        if (current_context != nullptr) {
+            set_error(rt_error::already_initialized, std::string_view("already initialized"));
+            return;
+        }
+
+        mut void* storage;
+        std::malloc(#sizeof(rtvk::context), #alignof(rtvk::context)) ?? {
+            case mut void* allocation: {
+                storage = allocation;
+            }
+            case std::allocation_failure: {
+                set_error(rt_error::out_of_host_memory, std::string_view("context allocation failed"));
+                return;
+            }
+        };
+
+        mut rtvk::context* ctx = (mut rtvk::context*)storage;
+
+        // A failed constructor has already cleaned up its acquired Vulkan resources.
+        // Its object never became live, so only release the storage.
+        discard new rtvk::context(flags) @ (ctx) ?? {
+            case rtvk::loader_unavailable: {
+                std::free(storage);
+                set_error(rt_error::initialization_failed, std::string_view("Vulkan loader unavailable"));
+                return;
+            }
+            case rtvk::instance_functions_unavailable: {
+                std::free(storage);
+                set_error(rt_error::initialization_failed, std::string_view("Vulkan instance functions unavailable"));
+                return;
+            }
+            case rtvk::device_lost failure: {
+                std::free(storage);
+                report_error(failure);
+                return;
+            }
+            case rtvk::out_of_host_memory failure: {
+                std::free(storage);
+                report_error(failure);
+                return;
+            }
+            case rtvk::out_of_device_memory failure: {
+                std::free(storage);
+                report_error(failure);
+                return;
+            }
+            case rtvk::surface_lost failure: {
+                std::free(storage);
+                report_error(failure);
+                return;
+            }
+            case rtvk::vulkan_failure failure: {
+                std::free(storage);
+                report_error(failure);
+                return;
+            }
+        };
+
+        current_context = ctx;
+    }
+
+    export fn exit() -> void {
+        if (current_context == nullptr) {
+            return;
+        }
+
+        mut rtvk::context* ctx = current_context;
+        rtvk::context& c = *ctx;
+
+        if (c.swapchain_live) {
+            set_error(rt_error::improper_usage, std::string_view("destroy swapchain before rtExit"));
+            return;
+        }
+
+        discard $*ctx;
+        std::free(ctx);
+        current_context = nullptr;
+        clear_error();
+    }
+
+    export fn context_device(mut rtvk::context& c, vk::SurfaceKHR surface)
+        ! rtvk::device_lost | rtvk::out_of_host_memory | rtvk::out_of_device_memory | rtvk::surface_lost | rtvk::vulkan_failure
+        | rtvk::queue_cannot_present | rtvk::no_physical_device
+        | rtvk::no_present_queue | rtvk::device_functions_unavailable | std::allocation_failure | std::overflow | std::out_of_range {
+        if (c.device != nullptr) {
+            mut u32 supported = 0;
+            vk::Result result = vk::vkGetPhysicalDeviceSurfaceSupportKHR(c.physical, c.family, surface, &supported);
+            if (result != vk::Result::eSuccess) {
+                check_result(result, std::string_view("surface support")) ?? { default failure: raise failure; };
+            }
+
+            if (supported == 0) {
+                raise rtvk::queue_cannot_present();
+            }
+
+            return;
+        }
+
+        c.physical = nullptr;
+        mut u32 count = 0;
+        mut vk::Result result = vk::vkEnumeratePhysicalDevices(c.instance, &count, nullptr);
+        if (result != vk::Result::eSuccess) {
+            check_result(result, std::string_view("enumerate physical devices")) ?? { default failure: raise failure; };
+        }
+
+        if (count == 0) {
+            raise rtvk::no_physical_device();
+        }
+
+        mut std::vector<vk::PhysicalDevice> devices;
+        @devices.resize((usize)count) ?? {
+            case void: yield;
+            default failure: raise failure;
+        };
+
+        result = vk::vkEnumeratePhysicalDevices(c.instance, &count, @devices.data());
+        check_result(result, std::string_view("enumerate physical devices")) ?? { default failure: raise failure; };
+
+        for (u32 i = 0; i < count; ++i) {
+            vk::PhysicalDevice physical = devices[(usize)i];
+            mut u32 families = 0;
+            vk::vkGetPhysicalDeviceQueueFamilyProperties(physical, &families, nullptr);
+            if (families == 0) { continue; }
+
+            mut std::vector<vk::QueueFamilyProperties> properties;
+            @properties.resize((usize)families) ?? {
+                case void: yield;
+                default failure: raise failure;
+            };
+            vk::vkGetPhysicalDeviceQueueFamilyProperties(physical, &families, @properties.data());
+            for (u32 j = 0; j < families; ++j) {
+                vk::QueueFamilyProperties& props = properties[(usize)j];
+                if ((props.queueFlags & (u32)vk::QueueFlagBits::eGraphics) == 0 || props.queueCount == 0) {
+                    continue;
+                }
+
+                mut u32 supported = 0;
+                result = vk::vkGetPhysicalDeviceSurfaceSupportKHR(physical, j, surface, &supported);
+                check_result(result, std::string_view("surface support")) ?? { default failure: raise failure; };
+                if (supported == 0) { continue; }
+
+                c.physical = physical;
+                c.family = j;
+                break;
+            }
+
+            if (c.physical != nullptr) { break; }
+        }
+
+        if (c.physical == nullptr) {
+            raise rtvk::no_present_queue();
+        }
+
+        mut f32 priority = 1.0;
+
+        mut vk::DeviceQueueCreateInfo q;
+        q.queueFamilyIndex = c.family;
+        q.queueCount = 1;
+        q.pQueuePriorities = &priority;
+
+        std::string_view swapchain_extension("VK_KHR_swapchain", 16);
+        // Pointer storage required only by vkCreateDevice.
+        mut char* extension = swapchain_extension.data();
+
+        mut vk::DeviceCreateInfo info;
+        info.queueCreateInfoCount = 1;
+        info.pQueueCreateInfos = &q;
+        info.enabledExtensionCount = 1;
+        info.ppEnabledExtensionNames = &extension;
+        result = vk::vkCreateDevice(c.physical, &info, nullptr, &c.device);
+        if (result != vk::Result::eSuccess) {
+            c.device = nullptr;
+            check_result(result, std::string_view("vkCreateDevice")) ?? { default failure: raise failure; };
+        }
+
+        if (!load_device(c.device)) {
+            if (vk::vkDestroyDevice != nullptr) {
+                vk::vkDestroyDevice(c.device, nullptr);
+            }
+
+            c.device = nullptr;
+            raise rtvk::device_functions_unavailable();
+        }
+
+        vk::vkGetDeviceQueue(c.device, c.family, 0, &c.queue);
+    }
+
+}

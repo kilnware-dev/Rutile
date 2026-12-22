@@ -1,0 +1,184 @@
+import <std::lib>;
+import <std::memory>;
+import <std::error>;
+
+// Initialization
+import "api/constants.cb";
+
+export extern "C" dynamic fn rtInit(char** features, usize feature_count) -> void;
+export extern "C" dynamic fn rtSettingSet(char* name, char* value) -> void;
+export extern "C" dynamic fn rtExit() -> void;
+export extern "C" dynamic fn rtVersion() -> u64;
+export extern "C" dynamic fn rtSetOutput(rt_output output, mut void* user_data) -> void;
+export extern "C" dynamic fn rtError() -> rt_error;
+export extern "C" dynamic fn rtErrorMessage() -> char*;
+export extern "C" dynamic fn rtClearError() -> void;
+export extern "C" dynamic fn rtGetName() -> char*;
+
+
+// Command buffers
+
+export extern "C" dynamic fn rtCommandBufferCreate() -> rt_command_buffer;
+export extern "C" dynamic fn rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void;
+export extern "C" dynamic fn rtCommandBufferReset(rt_command_buffer command_buffer) -> void;
+export extern "C" dynamic fn rtCommandBufferBegin(rt_command_buffer command_buffer, rt_command_buffer_mode mode) -> void;
+export extern "C" dynamic fn rtCommandBufferEnd(rt_command_buffer command_buffer) -> void;
+
+export extern "C" dynamic fn rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary) -> void;
+
+
+// Rendering
+
+export extern "C" dynamic fn rtCmdBeginRendering(rt_command_buffer command_buffer, rt_framebuffer framebuffer) -> void;
+export extern "C" dynamic fn rtCmdEndRendering(rt_command_buffer command_buffer) -> void;
+
+export extern "C" dynamic fn rtCmdClearColor(rt_command_buffer command_buffer, rt_location location, f32 r, f32 g, f32 b, f32 a) -> void;
+export extern "C" dynamic fn rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth) -> void;
+export extern "C" dynamic fn rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil) -> void;
+
+export extern "C" dynamic fn rtCmdSetViewport(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void;
+export extern "C" dynamic fn rtCmdSetScissor(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height) -> void;
+
+
+// Command state
+
+export extern "C" dynamic fn rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program) -> void;
+
+export extern "C" dynamic fn rtCmdSetUniformData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void;
+export extern "C" dynamic fn rtCmdSetStorageData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void;
+
+export extern "C" dynamic fn rtCmdBindBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void;
+export extern "C" dynamic fn rtCmdBindTexture(rt_command_buffer command_buffer, rt_location location, rt_texture_view texture_view) -> void;
+export extern "C" dynamic fn rtCmdBindSampler(rt_command_buffer command_buffer, rt_location location, rt_sampler sampler) -> void;
+
+export extern "C" dynamic fn rtCmdSetVertexBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void;
+export extern "C" dynamic fn rtCmdSetIndexBuffer(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_index_format format) -> void;
+
+
+// Drawing and dispatch
+
+export extern "C" dynamic fn rtCmdDraw(rt_command_buffer command_buffer, usize vertex_count, usize first_vertex) -> void;
+export extern "C" dynamic fn rtCmdDrawInstanced(rt_command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance) -> void;
+
+export extern "C" dynamic fn rtCmdDrawIndexed(rt_command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void;
+export extern "C" dynamic fn rtCmdDrawIndexedInstanced(rt_command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void;
+
+export extern "C" dynamic fn rtCmdDispatch(rt_command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void;
+
+
+// Queues
+
+export extern "C" dynamic fn rtQueueCreate(rt_queue_capability capability) -> rt_queue;
+export extern "C" dynamic fn rtQueueDestroy(rt_queue queue) -> void;
+
+export extern "C" dynamic fn rtQueueWait(rt_queue queue, rt_timepoint timepoint) -> void;
+export extern "C" dynamic fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer) -> rt_timepoint;
+export extern "C" dynamic fn rtQueueFlush(rt_queue queue) -> rt_timepoint;
+
+
+// Timepoints
+
+export extern "C" dynamic fn rtTimepointWait(rt_timepoint timepoint) -> void;
+export extern "C" dynamic fn rtTimepointReached(rt_timepoint timepoint) -> bool;
+
+
+// Framebuffers
+
+export extern "C" dynamic fn rtFramebufferCreate() -> rt_framebuffer;
+export extern "C" dynamic fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void;
+
+export extern "C" dynamic fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view;
+
+export extern "C" dynamic fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void;
+export extern "C" dynamic fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void;
+export extern "C" dynamic fn rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void;
+
+
+// Programs
+
+export extern "C" dynamic fn rtProgramCreate() -> rt_program;
+export extern "C" dynamic fn rtProgramDestroy(rt_program program) -> void;
+
+export extern "C" dynamic fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void;
+export extern "C" dynamic fn rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void;
+
+export extern "C" dynamic fn rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void;
+
+export extern "C" dynamic fn rtProgramSetBlendState(rt_program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void;
+
+export extern "C" dynamic fn rtProgramFinalize(rt_program program) -> void;
+
+export extern "C" dynamic fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location;
+export extern "C" dynamic fn rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt_location;
+export extern "C" dynamic fn rtProgramOutputLocation(rt_program program, char* name) -> rt_location;
+
+
+// Buffers
+
+export extern "C" dynamic fn rtBufferCreate() -> rt_buffer;
+export extern "C" dynamic fn rtBufferDestroy(rt_buffer buffer) -> void;
+
+export extern "C" dynamic fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size) -> void;
+
+export extern "C" dynamic fn rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size) -> void;
+export extern "C" dynamic fn rtBufferMap(rt_buffer buffer, rt_buffer_range range) -> mut u08*;
+export extern "C" dynamic fn rtBufferUnmap(rt_buffer buffer) -> void;
+
+export extern "C" dynamic fn rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data) -> void;
+
+export extern "C" dynamic fn rtCmdBufferCopy(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void;
+export extern "C" dynamic fn rtCmdBufferCopyToTexture(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_texture dst, rt_texture_range dst_range) -> void;
+
+export extern "C" dynamic fn rtCmdBufferBarrier(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_access src, rt_access dst) -> void;
+
+
+// Textures
+
+export extern "C" dynamic fn rtTextureCreate() -> rt_texture;
+export extern "C" dynamic fn rtTextureDestroy(rt_texture texture) -> void;
+
+export extern "C" dynamic fn rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void;
+
+export extern "C" dynamic fn rtCmdTextureData(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, u08* data) -> void;
+
+export extern "C" dynamic fn rtCmdTextureCopy(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_texture dst, rt_texture_range dst_range) -> void;
+export extern "C" dynamic fn rtCmdTextureCopyToBuffer(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void;
+
+export extern "C" dynamic fn rtCmdTextureBarrier(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, rt_access src, rt_access dst) -> void;
+
+
+// Texture views
+
+export extern "C" dynamic fn rtTextureViewCreate() -> rt_texture_view;
+export extern "C" dynamic fn rtTextureViewDestroy(rt_texture_view texture_view) -> void;
+
+export extern "C" dynamic fn rtTextureViewExtent(rt_texture_view texture_view) -> rt_extent_3d;
+
+export extern "C" dynamic fn rtTextureViewSetTexture(rt_texture_view texture_view, rt_texture texture, rt_texture_subresource_range range) -> void;
+
+export extern "C" dynamic fn rtTextureViewRead(rt_texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void;
+
+
+// Samplers
+
+export extern "C" dynamic fn rtSamplerCreate() -> rt_sampler;
+export extern "C" dynamic fn rtSamplerDestroy(rt_sampler sampler) -> void;
+
+export extern "C" dynamic fn rtSamplerSetFilter(rt_sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void;
+export extern "C" dynamic fn rtSamplerSetAddress(rt_sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void;
+export extern "C" dynamic fn rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy) -> void;
+export extern "C" dynamic fn rtSamplerSetLod(rt_sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void;
+
+// Additional core commands and swapchain operations (no window-system extension).
+export extern "C" dynamic fn rtCommandBufferContinue(rt_command_buffer command_buffer) -> void;
+export extern "C" dynamic fn rtCommandBufferContinueRendering(rt_command_buffer command_buffer) -> void;
+export extern "C" dynamic fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void;
+export extern "C" dynamic fn rtSwapchainCreate() -> rt_swapchain;
+export extern "C" dynamic fn rtSwapchainDestroy(rt_swapchain swapchain) -> void;
+export extern "C" dynamic fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) -> void;
+export extern "C" dynamic fn rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result;
+export extern "C" dynamic fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) -> void;
+export extern "C" dynamic fn rtTextureViewSetFilter(rt_texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void;
+export extern "C" dynamic fn rtTextureViewSetAddress(rt_texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void;
+export extern "C" dynamic fn rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy) -> void;
+export extern "C" dynamic fn rtTextureViewSetLod(rt_texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void;
