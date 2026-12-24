@@ -1,11 +1,34 @@
 include <clib>;
 include <std>;
 include "api/constants.cb";
-include "interface/core.cb";
-include "interface/lifetime.cb";
+include "detail/core.cb";
+include "handles.cb";
+include "lifetime.cb";
+include "core.cb";
+include "command_buffer.cb";
+include "queue.cb";
+include "timepoint.cb";
+include "framebuffer.cb";
+include "program.cb";
+include "buffer.cb";
+include "texture.cb";
+include "texture_view.cb";
+include "sampler.cb";
+include "swapchain.cb";
 
 module rutile {
     import "api/constants.cb";
-    import "interface/core.cb";
-    import "interface/lifetime.cb";
+    import "handles.cb";
+    import "lifetime.cb";
+    import "core.cb";
+    import "command_buffer.cb";
+    import "queue.cb";
+    import "timepoint.cb";
+    import "framebuffer.cb";
+    import "program.cb";
+    import "buffer.cb";
+    import "texture.cb";
+    import "texture_view.cb";
+    import "sampler.cb";
+    import "swapchain.cb";
 }

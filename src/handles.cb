@@ -1,0 +1,15 @@
+import "api/constants.cb";
+
+export namespace rt {
+    using command_buffer = rt_command_buffer;
+    using queue = rt_queue;
+    using timepoint = rt_timepoint;
+    using framebuffer = rt_framebuffer;
+    using program = rt_program;
+    using buffer = rt_buffer;
+    using texture = rt_texture;
+    using texture_view = rt_texture_view;
+    using sampler = rt_sampler;
+    using swapchain = rt_swapchain;
+    using location = rt_location;
+}

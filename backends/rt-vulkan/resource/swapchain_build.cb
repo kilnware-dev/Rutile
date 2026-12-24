@@ -3,9 +3,9 @@ import "error.cb";
 import "resource/swapchain.cb";
 
 namespace rtvk {
-
+    // @GPT : what ?? this wasnt in the. what the fuck is swapchain_generation*
     export class swapchain_build;
-
+    
     export fn swapchain_begin_build(
         mut rtvk::context* ctx,
         mut rtvk::swapchain* swapchain

@@ -1,0 +1,27 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace Queue {
+        export fn Create(rt_queue_capability capability) -> rt::queue {
+            return rtQueueCreate(capability);
+        }
+
+        export fn Destroy(rt::queue queue) -> void {
+            rtQueueDestroy(queue);
+        }
+
+        export fn Wait(rt::queue queue, rt::timepoint timepoint) -> void {
+            rtQueueWait(queue, timepoint);
+        }
+
+        export fn Submit(rt::queue queue, rt::command_buffer command_buffer) -> rt::timepoint {
+            return rtQueueSubmit(queue, command_buffer);
+        }
+
+        export fn Flush(rt::queue queue) -> rt::timepoint {
+            return rtQueueFlush(queue);
+        }
+    }
+}

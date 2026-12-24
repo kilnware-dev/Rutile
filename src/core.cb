@@ -1,0 +1,41 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export fn Init(char** features, usize feature_count) -> void {
+        rtInit(features, feature_count);
+    }
+
+    export fn SettingSet(char* name, char* value) -> void {
+        rtSettingSet(name, value);
+    }
+
+    export fn Exit() -> void {
+        rtExit();
+    }
+
+    export fn Version() -> u64 {
+        return rtVersion();
+    }
+
+    export fn SetOutput(rt_output output, mut void* user_data) -> void {
+        rtSetOutput(output, user_data);
+    }
+
+    export fn Error() -> rt_error {
+        return rtError();
+    }
+
+    export fn ErrorMessage() -> char* {
+        return rtErrorMessage();
+    }
+
+    export fn ClearError() -> void {
+        rtClearError();
+    }
+
+    export fn GetName() -> char* {
+        return rtGetName();
+    }
+}

@@ -1,0 +1,31 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace Framebuffer {
+        export fn Create() -> rt::framebuffer {
+            return rtFramebufferCreate();
+        }
+
+        export fn Destroy(rt::framebuffer framebuffer) -> void {
+            rtFramebufferDestroy(framebuffer);
+        }
+
+        export fn ColorView(rt::framebuffer framebuffer, rt::location location) -> rt::texture_view {
+            return rtFramebufferColorView(framebuffer, location);
+        }
+
+        export fn SetColorView(rt::framebuffer framebuffer, rt::texture_view view, rt::location location) -> void {
+            rtFramebufferSetColorView(framebuffer, view, location);
+        }
+
+        export fn SetDepthView(rt::framebuffer framebuffer, rt::texture_view view) -> void {
+            rtFramebufferSetDepthView(framebuffer, view);
+        }
+
+        export fn SetStencilView(rt::framebuffer framebuffer, rt::texture_view view) -> void {
+            rtFramebufferSetStencilView(framebuffer, view);
+        }
+    }
+}

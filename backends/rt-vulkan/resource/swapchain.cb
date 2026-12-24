@@ -14,6 +14,7 @@ export extern "C" fn rtSwapchainCreate() -> rt_swapchain {
 }
 
 export extern "C" fn rtSwapchainDestroy(rt_swapchain swapchain) -> void {
+    // @GPT : these swapchain_from_handle should be templated and not hardcoded oh my god
     rtvk::swapchain_destroy(rtvk::get_current_context(), rtvk::swapchain_from_handle(swapchain));
 }
 
@@ -41,8 +42,10 @@ export extern "C" fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow*
 namespace rtvk {
 
     export class swapchain {
+        // @GPT : Geez functions first...
         vk::SurfaceKHR surface;
         vk::SwapchainKHR chain;
+        // @GPT : this is NOT how it was implemented in old rutile
         mut vk::Image* images;
         mut vk::Semaphore* finished;
         u32 count;
@@ -55,11 +58,12 @@ namespace rtvk {
         bool acquired;
         bool submitted;
         rt_timepoint rendered;
+        // @GPT : what ??
         mut rtvk::context* owner;
 
-        fn swapchain(mut this) = default;
-
-        fn swapchain(mut this, mut rtvk::context* ctx)
+        // @GPT : ?? nice way to break invariants i guess
+        fn swapchain() = default;
+        fn swapchain(rtvk::context* ctx)
             : this.owner = ctx {}
 
         fn release_generation(this) -> void {
@@ -68,7 +72,7 @@ namespace rtvk {
             if (c.device == nullptr) {
                 return;
             }
-
+            // WAIT IDLE ??
             discard vk::vkDeviceWaitIdle(c.device);
             if (this.pool != nullptr) {
                 vk::vkDestroyCommandPool(c.device, this.pool, nullptr);
@@ -77,7 +81,7 @@ namespace rtvk {
             if (this.available != nullptr) {
                 vk::vkDestroySemaphore(c.device, this.available, nullptr);
             }
-
+            // AH YES POINTER TO POINTER
             mut vk::Semaphore* finished = this.finished;
             if (finished != nullptr) {
                 for (u32 i = 0; i < this.count; ++i) {
@@ -85,14 +89,15 @@ namespace rtvk {
                         vk::vkDestroySemaphore(c.device, finished[i], nullptr);
                     }
                 }
-
+                // AH YES FREE
                 std::free(finished);
             }
 
+            // wHAT THE FUCK EVER HEARD OF FUCKING INVARIANTS
             if (this.images != nullptr) {
                 std::free(this.images);
             }
-
+            // "chain" NICE
             if (this.chain != nullptr) {
                 vk::vkDestroySwapchainKHR(c.device, this.chain, nullptr);
             }
@@ -100,6 +105,7 @@ namespace rtvk {
 
         fn ~swapchain(this) {
             mut rtvk::context* ctx = this.owner;
+            // see how it fucking breaks invariants
             if (ctx == nullptr) {
                 return;
             }
@@ -109,13 +115,14 @@ namespace rtvk {
             if (this.surface != nullptr) {
                 vk::vkDestroySurfaceKHR(ctx->instance, this.surface, nullptr);
             }
-
+            // ????? what ??? live ?? way to break invariants
             ctx->swapchain_live = false;
         }
     }
 
     export class swapchain_generation;
-
+    
+    // @GPT : oh so you do use images. you just dont define them BECAUSE YOU ARE IGNORANT
     export class swapchain_image;
 
     export fn swapchain_from_handle(rt_swapchain handle) -> mut rtvk::swapchain* {
@@ -126,6 +133,7 @@ namespace rtvk {
         return (rt_swapchain)handle;
     }
 
+    // @GPT : geez
     fn finish_generation(mut rtvk::swapchain* sc) -> void {
         mut rtvk::swapchain& s = *sc;
         s.release_generation();

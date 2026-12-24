@@ -1,0 +1,47 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace Program {
+        export fn Create() -> rt::program {
+            return rtProgramCreate();
+        }
+
+        export fn Destroy(rt::program program) -> void {
+            rtProgramDestroy(program);
+        }
+
+        export fn SetLayout(rt::program program, rt_vertex_layout* layout) -> void {
+            rtProgramSetLayout(program, layout);
+        }
+
+        export fn SetSource(rt::program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {
+            rtProgramSetSource(program, entry_point, program_bytes, program_byte_size);
+        }
+
+        export fn SetRasterState(rt::program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void {
+            rtProgramSetRasterState(program, cull_mode, front_face, fill_mode);
+        }
+
+        export fn SetBlendState(rt::program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void {
+            rtProgramSetBlendState(program, enabled, src_color, dst_color, color_op, src_alpha, dst_alpha, alpha_op);
+        }
+
+        export fn Finalize(rt::program program) -> void {
+            rtProgramFinalize(program);
+        }
+
+        export fn UniformLocation(rt::program program, char* name) -> rt::location {
+            return rtProgramUniformLocation(program, name);
+        }
+
+        export fn InputLocation(rt::program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt::location {
+            return rtProgramInputLocation(program, attributes, attribute_count);
+        }
+
+        export fn OutputLocation(rt::program program, char* name) -> rt::location {
+            return rtProgramOutputLocation(program, name);
+        }
+    }
+}

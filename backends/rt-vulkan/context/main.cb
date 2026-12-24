@@ -23,8 +23,6 @@ namespace rtvk {
         bool swapchain_live;
         u64 completed;
 
-        fn context(mut this) = delete;
-
         fn context(mut this, rtvk::context_flags& flags)
             ! rtvk::loader_unavailable | rtvk::instance_functions_unavailable
             | rtvk::device_lost | rtvk::out_of_host_memory | rtvk::out_of_device_memory | rtvk::surface_lost | rtvk::vulkan_failure {
@@ -46,22 +44,15 @@ namespace rtvk {
         }
     }
 
-    mut rtvk::context* current_context = nullptr;
+    thread_local mut std::unique<context> current_context = nullptr;
 
 
-    // Raw allocation is retained only for placement construction / Vulkan ABI storage.
-    export fn allocate_storage(usize size, usize alignment) -> mut void* {
-        std::malloc(size, alignment) ?? {
-            case mut void* storage: return storage;
-            case std::allocation_failure: return nullptr;
-        };
+    export fn get_current_context() -> mut rtvk::context& {
+        return @*current_context.get();
     }
 
-    export fn get_current_context() -> mut rtvk::context* {
-        return current_context;
-    }
-
-    fn initialize_context(mut rtvk::context* c)
+        // why are you using rtvk:: when we are already in that fucking namespace
+    fn initialize_context(mut rtvk::context& ctx)
         ! rtvk::loader_unavailable | rtvk::instance_functions_unavailable
         | rtvk::device_lost | rtvk::out_of_host_memory | rtvk::out_of_device_memory | rtvk::surface_lost | rtvk::vulkan_failure {
         if (!load_vulkan()) {
@@ -69,33 +60,31 @@ namespace rtvk {
             raise rtvk::loader_unavailable();
         }
 
-        std::string_view surface_extension("VK_KHR_surface", 14);
-        std::string_view platform_extension("VK_KHR_win32_surface", 20);
-        std::string_view application_name("Rutile", 6);
 
         // Vulkan's C ABI requires a null-terminated pointer array here.
         mut char*[2] extensions;
-        extensions[0] = surface_extension.data();
-        extensions[1] = platform_extension.data();
+        extensions[0] = "VK_KHR_surface";
+        extensions[1] = "VK_KHR_win32_surface";
 
         mut vk::ApplicationInfo app;
-        app.pApplicationName = application_name.data();
+        app.pApplicationName = "RUTILE";
         app.apiVersion = (u32)vk::Version::eApiVersion10;
 
         mut vk::InstanceCreateInfo info;
         info.pApplicationInfo = &app;
 
+        // @GPT : Terrible extension handling. hardcoding it to two. there should be an additional function that figures out extensions.
         if (c.presentation) {
             info.enabledExtensionCount = 2;
             info.ppEnabledExtensionNames = &extensions[0];
         }
 
-        vk::Result result = vk::vkCreateInstance(&info, nullptr, &c.instance);
-        if (result != vk::Result::eSuccess) {
-            unload_vulkan();
-            check_result(result, std::string_view("vkCreateInstance")) ?? { default failure: raise failure; };
-        }
+        // why is it vk::vk ??
+        // There should be an intrisic #identifier that gets you the name of a function or something. so we dont have to pass anything.
+        // obviously means check needs to be a meta function that inlines or something
+        check(vk::vkCreateInstance(&info, nullptr, &c.instance));
 
+        // @GPT : This should use std::unique<vk::Instance> for automatic management instead of c style
         if (!load_instance(c.instance, c.presentation)) {
             if (vk::vkDestroyInstance != nullptr) {
                 vk::vkDestroyInstance(c.instance, nullptr);
@@ -108,106 +97,35 @@ namespace rtvk {
 
     export fn init(rtvk::context_flags& flags) -> void {
         clear_error();
-        if (current_context != nullptr) {
-            set_error(rt_error::already_initialized, std::string_view("already initialized"));
-            return;
-        }
+        // @GPT : Add error wrapping here. it could be so simple if you just...
+        current_context = std::unique<rtvk::context>::make(flags);
 
-        mut void* storage;
-        std::malloc(#sizeof(rtvk::context), #alignof(rtvk::context)) ?? {
-            case mut void* allocation: {
-                storage = allocation;
-            }
-            case std::allocation_failure: {
-                set_error(rt_error::out_of_host_memory, std::string_view("context allocation failed"));
-                return;
-            }
-        };
-
-        mut rtvk::context* ctx = (mut rtvk::context*)storage;
-
-        // A failed constructor has already cleaned up its acquired Vulkan resources.
-        // Its object never became live, so only release the storage.
-        discard new rtvk::context(flags) @ (ctx) ?? {
-            case rtvk::loader_unavailable: {
-                std::free(storage);
-                set_error(rt_error::initialization_failed, std::string_view("Vulkan loader unavailable"));
-                return;
-            }
-            case rtvk::instance_functions_unavailable: {
-                std::free(storage);
-                set_error(rt_error::initialization_failed, std::string_view("Vulkan instance functions unavailable"));
-                return;
-            }
-            case rtvk::device_lost failure: {
-                std::free(storage);
-                report_error(failure);
-                return;
-            }
-            case rtvk::out_of_host_memory failure: {
-                std::free(storage);
-                report_error(failure);
-                return;
-            }
-            case rtvk::out_of_device_memory failure: {
-                std::free(storage);
-                report_error(failure);
-                return;
-            }
-            case rtvk::surface_lost failure: {
-                std::free(storage);
-                report_error(failure);
-                return;
-            }
-            case rtvk::vulkan_failure failure: {
-                std::free(storage);
-                report_error(failure);
-                return;
-            }
-        };
 
         current_context = ctx;
     }
 
     export fn exit() -> void {
-        if (current_context == nullptr) {
-            return;
-        }
+        // return if no context
+        assert_context() ?? { case no_context fail: return; }
 
-        mut rtvk::context* ctx = current_context;
-        rtvk::context& c = *ctx;
 
+        // @GPT : what is c swapchain live? wait. are you telling me you are. no. NO. YOU ARE MAKINNG ONE SWAPCHAIN PER CONTEXT YOU ARE HARDCODING IT ARENT YOU
         if (c.swapchain_live) {
             set_error(rt_error::improper_usage, std::string_view("destroy swapchain before rtExit"));
             return;
         }
 
-        discard $*ctx;
-        std::free(ctx);
-        current_context = nullptr;
+        discard current_context.release();
         clear_error();
     }
-
-    export fn context_device(mut rtvk::context& c, vk::SurfaceKHR surface)
-        ! rtvk::device_lost | rtvk::out_of_host_memory | rtvk::out_of_device_memory | rtvk::surface_lost | rtvk::vulkan_failure
-        | rtvk::queue_cannot_present | rtvk::no_physical_device
+    // @GPT : dont fucking call it single letter. call it ctx you bufoon. wait why are you pasing a surface here.
+    export fn context_device(mut rtvk::context& ctx)
+        ! rtvk::device_lost | rtvk::out_of_device_memory | rtvk::no_physical_device
         | rtvk::no_present_queue | rtvk::device_functions_unavailable | std::allocation_failure | std::overflow | std::out_of_range {
-        if (c.device != nullptr) {
-            mut u32 supported = 0;
-            vk::Result result = vk::vkGetPhysicalDeviceSurfaceSupportKHR(c.physical, c.family, surface, &supported);
-            if (result != vk::Result::eSuccess) {
-                check_result(result, std::string_view("surface support")) ?? { default failure: raise failure; };
-            }
 
-            if (supported == 0) {
-                raise rtvk::queue_cannot_present();
-            }
-
-            return;
-        }
-
-        c.physical = nullptr;
         mut u32 count = 0;
+
+        // @GPT : Dont fucking put the result on the stack fhs
         mut vk::Result result = vk::vkEnumeratePhysicalDevices(c.instance, &count, nullptr);
         if (result != vk::Result::eSuccess) {
             check_result(result, std::string_view("enumerate physical devices")) ?? { default failure: raise failure; };
@@ -224,8 +142,8 @@ namespace rtvk {
         };
 
         result = vk::vkEnumeratePhysicalDevices(c.instance, &count, @devices.data());
-        check_result(result, std::string_view("enumerate physical devices")) ?? { default failure: raise failure; };
-
+        check_result(result, "enumerate physical devices") ?? { default failure: raise failure; };
+        // @GPT : why inlinem WHY U32 OH MY GDO
         for (u32 i = 0; i < count; ++i) {
             vk::PhysicalDevice physical = devices[(usize)i];
             mut u32 families = 0;
@@ -257,26 +175,24 @@ namespace rtvk {
             if (c.physical != nullptr) { break; }
         }
 
-        if (c.physical == nullptr) {
-            raise rtvk::no_present_queue();
-        }
-
         mut f32 priority = 1.0;
-
+        // @GPT : WHY SINGLE LETTER VARS oh my GOD
         mut vk::DeviceQueueCreateInfo q;
         q.queueFamilyIndex = c.family;
         q.queueCount = 1;
         q.pQueuePriorities = &priority;
 
+        // @GPT : WHY A STRING VIEW FOR SOMETHING YOU CAN PASS DIRECTLY HOLY SHITE
         std::string_view swapchain_extension("VK_KHR_swapchain", 16);
         // Pointer storage required only by vkCreateDevice.
         mut char* extension = swapchain_extension.data();
 
         mut vk::DeviceCreateInfo info;
         info.queueCreateInfoCount = 1;
-        info.pQueueCreateInfos = &q;
+        info.pQueueCreateInfos = &q; // more fucking single letter vars
         info.enabledExtensionCount = 1;
         info.ppEnabledExtensionNames = &extension;
+        // checking result oh my god its like talking to a wall
         result = vk::vkCreateDevice(c.physical, &info, nullptr, &c.device);
         if (result != vk::Result::eSuccess) {
             c.device = nullptr;
@@ -284,12 +200,13 @@ namespace rtvk {
         }
 
         if (!load_device(c.device)) {
+            // seriously? defensive checks if loaded after you already called tens of functions ?
             if (vk::vkDestroyDevice != nullptr) {
                 vk::vkDestroyDevice(c.device, nullptr);
             }
 
-            c.device = nullptr;
-            raise rtvk::device_functions_unavailable();
+            ctx.device = nullptr;
+            raise device_functions_unavailable();
         }
 
         vk::vkGetDeviceQueue(c.device, c.family, 0, &c.queue);

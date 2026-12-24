@@ -1,0 +1,43 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace TextureView {
+        export fn Create() -> rt::texture_view {
+            return rtTextureViewCreate();
+        }
+
+        export fn Destroy(rt::texture_view texture_view) -> void {
+            rtTextureViewDestroy(texture_view);
+        }
+
+        export fn Extent(rt::texture_view texture_view) -> rt_extent_3d {
+            return rtTextureViewExtent(texture_view);
+        }
+
+        export fn SetTexture(rt::texture_view texture_view, rt::texture texture, rt_texture_subresource_range range) -> void {
+            rtTextureViewSetTexture(texture_view, texture, range);
+        }
+
+        export fn Read(rt::texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void {
+            rtTextureViewRead(texture_view, range, data, data_size);
+        }
+
+        export fn SetFilter(rt::texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {
+            rtTextureViewSetFilter(texture_view, mag_filter, min_filter, mip_filter);
+        }
+
+        export fn SetAddress(rt::texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {
+            rtTextureViewSetAddress(texture_view, address_u, address_v, address_w);
+        }
+
+        export fn SetAnisotropy(rt::texture_view texture_view, usize max_anisotropy) -> void {
+            rtTextureViewSetAnisotropy(texture_view, max_anisotropy);
+        }
+
+        export fn SetLod(rt::texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {
+            rtTextureViewSetLod(texture_view, min_lod, max_lod, lod_bias);
+        }
+    }
+}

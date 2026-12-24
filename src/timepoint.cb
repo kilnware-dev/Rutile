@@ -1,0 +1,15 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace Timepoint {
+        export fn Wait(rt::timepoint timepoint) -> void {
+            rtTimepointWait(timepoint);
+        }
+
+        export fn Reached(rt::timepoint timepoint) -> bool {
+            return rtTimepointReached(timepoint);
+        }
+    }
+}

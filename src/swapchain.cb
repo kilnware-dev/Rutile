@@ -1,0 +1,27 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace Swapchain {
+        export fn Create() -> rt::swapchain {
+            return rtSwapchainCreate();
+        }
+
+        export fn Destroy(rt::swapchain swapchain) -> void {
+            rtSwapchainDestroy(swapchain);
+        }
+
+        export fn Resize(rt::swapchain swapchain, u32 width, u32 height) -> void {
+            rtSwapchainResize(swapchain, width, height);
+        }
+
+        export fn Acquire(rt::swapchain swapchain) -> rt_swapchain_acquire_result {
+            return rtSwapchainAcquire(swapchain);
+        }
+
+        export fn Present(rt::swapchain swapchain, rt::timepoint rendered) -> void {
+            rtSwapchainPresent(swapchain, rendered);
+        }
+    }
+}

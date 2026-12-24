@@ -3,6 +3,7 @@ import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
 
+
 export extern "C" fn rtBufferCreate() -> rt_buffer {
     rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtBufferCreate not implemented"));
     return nullptr;
@@ -11,7 +12,7 @@ export extern "C" fn rtBufferCreate() -> rt_buffer {
 export extern "C" fn rtBufferDestroy(rt_buffer buffer) -> void {
     rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtBufferDestroy not implemented"));
 }
-
+// @GPT : why sometimes multiline and sometimes single line. what is wrong with you.
 export extern "C" fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size) -> void {
     rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtBufferSetStorage not implemented"));
 }
@@ -36,6 +37,7 @@ export extern "C" fn rtBufferUnmap(rt_buffer buffer) -> void {
 
 namespace rtvk {
 
+    // @GPT : define buffer maybe ??
     export class buffer;
 
     export class buffer_write {
@@ -68,6 +70,7 @@ namespace rtvk {
         usize size
     ) -> mut rtvk::buffer*;
 
+    // @GPT : maybe use references holy shit its like talking to a wall
     export fn buffer_active_node(mut rtvk::buffer* buffer) -> mut rtvk::buffer*;
 
     export fn buffer_recycle_node(mut rtvk::buffer* buffer, mut rtvk::buffer* node) -> void;

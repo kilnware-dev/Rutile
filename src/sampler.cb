@@ -1,0 +1,31 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace Sampler {
+        export fn Create() -> rt::sampler {
+            return rtSamplerCreate();
+        }
+
+        export fn Destroy(rt::sampler sampler) -> void {
+            rtSamplerDestroy(sampler);
+        }
+
+        export fn SetFilter(rt::sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {
+            rtSamplerSetFilter(sampler, mag_filter, min_filter, mip_filter);
+        }
+
+        export fn SetAddress(rt::sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {
+            rtSamplerSetAddress(sampler, address_u, address_v, address_w);
+        }
+
+        export fn SetAnisotropy(rt::sampler sampler, f32 max_anisotropy) -> void {
+            rtSamplerSetAnisotropy(sampler, max_anisotropy);
+        }
+
+        export fn SetLod(rt::sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {
+            rtSamplerSetLod(sampler, min_lod, max_lod, lod_bias);
+        }
+    }
+}

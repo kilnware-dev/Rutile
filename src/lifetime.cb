@@ -1,39 +1,28 @@
 import "api/constants.cb";
-import "core.cb";
+import "detail/core.cb";
 import <std::lib>;
 import <std::memory>;
 import <std::error>;
-mut std::lib* backend_library = nullptr;
-mut u64 backend_generation = 0;
+import <std::optional>;
+import <clib>;
+
+
+mut std::optional<std::lib> backend_library;
 
 export namespace rt {
-	using command_buffer = rt_command_buffer_t;
-	using queue = rt_queue_t;
-	using framebuffer = rt_framebuffer_t;
-	using program = rt_program_t;
-	using buffer = rt_buffer_t;
-	using texture = rt_texture_t;
-	using texture_view = rt_texture_view_t;
-	using sampler = rt_sampler_t;
-	using location = rt_location_t;
 
 	class device_lost {}
 
 
     export fn LoadDevelopment(char* backend) -> rt_error {
-        if (backend_library != nullptr) { return rt_error::already_initialized; }
-        std::lib library(backend) ?? {
+        if (backend_library.has_value()) { return rt_error::already_initialized; }
+
+
+        @backend_library.set(std::lib(backend) ?? {
             case std::allocation_failure: return rt_error::out_of_host_memory;
             default: return rt_error::no_backend;
-        };
-        mut void* allocation = nullptr;
-        std::malloc(#sizeof(std::lib), #alignof(std::lib)) ?? {
-            case mut void* storage: { allocation = storage; }
-            default: return rt_error::out_of_host_memory;
-        };
-        mut std::lib* storage = (mut std::lib*)allocation;
-        discard new std::lib($library) @ (storage);
-        backend_library = storage;
+        });
+
         resolve_core(@rtInit, "rtInit");
         resolve_core(@rtSettingSet, "rtSettingSet");
         resolve_core(@rtExit, "rtExit");
@@ -135,16 +124,21 @@ export namespace rt {
         return rt_error::success;
     }
     export fn Unload() -> void {
-        if (backend_library == nullptr) { return; }
+        if (!backend_library.has_value()) { return; }
         release_backend();
     }
-    export fn Loaded() -> bool { return backend_library != nullptr; }
-    export fn BackendGeneration() -> u64 { return backend_generation; }
+    export fn Loaded() -> bool { return backend_library.has_value(); }
 
     template<typename proc_t>
     fn resolve_core(mut proc_t*& output, char* name) -> void {
-        std::lib& library = *backend_library;
-        library.get_address(@output, name) ?? { default: return; };
+        backend_library.value() ?? {
+            case std::lib& library:
+                discard library.get_address(@output, name);
+
+            default no_value:
+                clib::puts("invariant broken: backend library is empty");
+                return;
+        };
     }
     fn clear_core_functions() -> void {
         rtInit = nullptr;
@@ -247,16 +241,13 @@ export namespace rt {
         rtTextureViewSetLod = nullptr;
     }
     fn release_backend() -> void {
-        ++backend_generation;
         clear_core_functions();
-        discard $*backend_library;
-        std::free(backend_library);
-        backend_library = nullptr;
+        @backend_library.reset();
     }
 
     // Resolve against the currently loaded backend, without exposing its handle.
     export fn GetProcAddress(char* name) -> rt_proc_t {
-        if (backend_library == nullptr || name == nullptr) { return nullptr; }
+        if (!backend_library.has_value() || name == nullptr) { return nullptr; }
         mut (extern "C" fn() -> void)* address = nullptr;
         resolve_core(@address, name);
         return (rt_proc_t)address;

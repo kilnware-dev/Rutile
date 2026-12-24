@@ -1,0 +1,19 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace Texture {
+        export fn Create() -> rt::texture {
+            return rtTextureCreate();
+        }
+
+        export fn Destroy(rt::texture texture) -> void {
+            rtTextureDestroy(texture);
+        }
+
+        export fn SetStorage(rt::texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void {
+            rtTextureSetStorage(texture, type, format, extent, mip_count);
+        }
+    }
+}

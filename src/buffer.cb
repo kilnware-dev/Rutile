@@ -1,0 +1,31 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace Buffer {
+        export fn Create() -> rt::buffer {
+            return rtBufferCreate();
+        }
+
+        export fn Destroy(rt::buffer buffer) -> void {
+            rtBufferDestroy(buffer);
+        }
+
+        export fn SetStorage(rt::buffer buffer, rt_memory_type memory_type, usize size) -> void {
+            rtBufferSetStorage(buffer, memory_type, size);
+        }
+
+        export fn Read(rt::buffer buffer, rt_buffer_range range, mut u08* data, usize data_size) -> void {
+            rtBufferRead(buffer, range, data, data_size);
+        }
+
+        export fn Map(rt::buffer buffer, rt_buffer_range range) -> mut u08* {
+            return rtBufferMap(buffer, range);
+        }
+
+        export fn Unmap(rt::buffer buffer) -> void {
+            rtBufferUnmap(buffer);
+        }
+    }
+}

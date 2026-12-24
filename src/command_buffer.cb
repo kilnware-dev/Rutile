@@ -1,0 +1,155 @@
+import "api/constants.cb";
+import "detail/core.cb";
+import "handles.cb";
+
+export namespace rt {
+    export namespace CommandBuffer {
+        export fn Create() -> rt::command_buffer {
+            return rtCommandBufferCreate();
+        }
+
+        export fn Destroy(rt::command_buffer command_buffer) -> void {
+            rtCommandBufferDestroy(command_buffer);
+        }
+
+        export fn Reset(rt::command_buffer command_buffer) -> void {
+            rtCommandBufferReset(command_buffer);
+        }
+
+        export fn Begin(rt::command_buffer command_buffer, rt_command_buffer_mode mode) -> void {
+            rtCommandBufferBegin(command_buffer, mode);
+        }
+
+        export fn End(rt::command_buffer command_buffer) -> void {
+            rtCommandBufferEnd(command_buffer);
+        }
+
+        export fn Execute(rt::command_buffer command_buffer, rt::command_buffer secondary) -> void {
+            rtCmdExecute(command_buffer, secondary);
+        }
+
+        export fn BeginRendering(rt::command_buffer command_buffer, rt::framebuffer framebuffer) -> void {
+            rtCmdBeginRendering(command_buffer, framebuffer);
+        }
+
+        export fn EndRendering(rt::command_buffer command_buffer) -> void {
+            rtCmdEndRendering(command_buffer);
+        }
+
+        export fn ClearColor(rt::command_buffer command_buffer, rt::location location, f32 r, f32 g, f32 b, f32 a) -> void {
+            rtCmdClearColor(command_buffer, location, r, g, b, a);
+        }
+
+        export fn ClearDepth(rt::command_buffer command_buffer, f32 depth) -> void {
+            rtCmdClearDepth(command_buffer, depth);
+        }
+
+        export fn ClearStencil(rt::command_buffer command_buffer, usize stencil) -> void {
+            rtCmdClearStencil(command_buffer, stencil);
+        }
+
+        export fn SetViewport(rt::command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void {
+            rtCmdSetViewport(command_buffer, x, y, width, height, min_depth, max_depth);
+        }
+
+        export fn SetScissor(rt::command_buffer command_buffer, usize x, usize y, usize width, usize height) -> void {
+            rtCmdSetScissor(command_buffer, x, y, width, height);
+        }
+
+        export fn UseProgram(rt::command_buffer command_buffer, rt::program program) -> void {
+            rtCmdUseProgram(command_buffer, program);
+        }
+
+        export fn SetUniformData(rt::command_buffer command_buffer, rt::location location, u08* data, usize size) -> void {
+            rtCmdSetUniformData(command_buffer, location, data, size);
+        }
+
+        export fn SetStorageData(rt::command_buffer command_buffer, rt::location location, u08* data, usize size) -> void {
+            rtCmdSetStorageData(command_buffer, location, data, size);
+        }
+
+        export fn BindBuffer(rt::command_buffer command_buffer, rt::location location, rt::buffer buffer, rt_buffer_range range) -> void {
+            rtCmdBindBuffer(command_buffer, location, buffer, range);
+        }
+
+        export fn BindTexture(rt::command_buffer command_buffer, rt::location location, rt::texture_view texture_view) -> void {
+            rtCmdBindTexture(command_buffer, location, texture_view);
+        }
+
+        export fn BindSampler(rt::command_buffer command_buffer, rt::location location, rt::sampler sampler) -> void {
+            rtCmdBindSampler(command_buffer, location, sampler);
+        }
+
+        export fn SetVertexBuffer(rt::command_buffer command_buffer, rt::location location, rt::buffer buffer, rt_buffer_range range) -> void {
+            rtCmdSetVertexBuffer(command_buffer, location, buffer, range);
+        }
+
+        export fn SetIndexBuffer(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, rt_index_format format) -> void {
+            rtCmdSetIndexBuffer(command_buffer, buffer, range, format);
+        }
+
+        export fn Draw(rt::command_buffer command_buffer, usize vertex_count, usize first_vertex) -> void {
+            rtCmdDraw(command_buffer, vertex_count, first_vertex);
+        }
+
+        export fn DrawInstanced(rt::command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance) -> void {
+            rtCmdDrawInstanced(command_buffer, vertex_count, instance_count, first_vertex, first_instance);
+        }
+
+        export fn DrawIndexed(rt::command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void {
+            rtCmdDrawIndexed(command_buffer, index_count, first_index, vertex_offset);
+        }
+
+        export fn DrawIndexedInstanced(rt::command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void {
+            rtCmdDrawIndexedInstanced(command_buffer, index_count, instance_count, first_index, vertex_offset, first_instance);
+        }
+
+        export fn Dispatch(rt::command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void {
+            rtCmdDispatch(command_buffer, group_count_x, group_count_y, group_count_z);
+        }
+
+        export fn BufferData(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, u08* data) -> void {
+            rtCmdBufferData(command_buffer, buffer, range, data);
+        }
+
+        export fn BufferCopy(rt::command_buffer command_buffer, rt::buffer src, rt_buffer_range src_range, rt::buffer dst, rt_buffer_range dst_range) -> void {
+            rtCmdBufferCopy(command_buffer, src, src_range, dst, dst_range);
+        }
+
+        export fn BufferCopyToTexture(rt::command_buffer command_buffer, rt::buffer src, rt_buffer_range src_range, rt::texture dst, rt_texture_range dst_range) -> void {
+            rtCmdBufferCopyToTexture(command_buffer, src, src_range, dst, dst_range);
+        }
+
+        export fn BufferBarrier(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, rt_access src, rt_access dst) -> void {
+            rtCmdBufferBarrier(command_buffer, buffer, range, src, dst);
+        }
+
+        export fn TextureData(rt::command_buffer command_buffer, rt::texture texture, rt_texture_range range, u08* data) -> void {
+            rtCmdTextureData(command_buffer, texture, range, data);
+        }
+
+        export fn TextureCopy(rt::command_buffer command_buffer, rt::texture src, rt_texture_range src_range, rt::texture dst, rt_texture_range dst_range) -> void {
+            rtCmdTextureCopy(command_buffer, src, src_range, dst, dst_range);
+        }
+
+        export fn TextureCopyToBuffer(rt::command_buffer command_buffer, rt::texture src, rt_texture_range src_range, rt::buffer dst, rt_buffer_range dst_range) -> void {
+            rtCmdTextureCopyToBuffer(command_buffer, src, src_range, dst, dst_range);
+        }
+
+        export fn TextureBarrier(rt::command_buffer command_buffer, rt::texture texture, rt_texture_range range, rt_access src, rt_access dst) -> void {
+            rtCmdTextureBarrier(command_buffer, texture, range, src, dst);
+        }
+
+        export fn Continue(rt::command_buffer command_buffer) -> void {
+            rtCommandBufferContinue(command_buffer);
+        }
+
+        export fn ContinueRendering(rt::command_buffer command_buffer) -> void {
+            rtCommandBufferContinueRendering(command_buffer);
+        }
+
+        export fn Clear(rt::command_buffer command_buffer, rt_clear_flag attachments) -> void {
+            rtCmdClear(command_buffer, attachments);
+        }
+    }
+}
