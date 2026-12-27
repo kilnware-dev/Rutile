@@ -92,6 +92,11 @@ targets:
     entry: tests/software_draw/main.cb
     source-paths:
       - .
+  test_software_cube_draw:
+    type: executable
+    entry: tests/software_cube_draw/main.cb
+    source-paths:
+      - .
   test_software_cube_vertex:
     type: executable
     entry: tests/software_cube_vertex/main.cb

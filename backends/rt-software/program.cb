@@ -30,6 +30,8 @@ namespace rtsoft {
         i32 vertex_input;
         bool source_set;
         bool finalized;
+        bool uniform_present;
+        u08 uniform_marker;
         usize recordings;
     }
 
@@ -43,6 +45,10 @@ namespace rtsoft {
 
     export fn vertex_location(mut program* resource) -> rt_location {
         return (rt_location)resource;
+    }
+
+    export fn uniform_location(mut program* resource) -> rt_location {
+        return (rt_location)(&resource->uniform_marker);
     }
 
     fn width(rt_format format) -> usize {
@@ -208,9 +214,19 @@ namespace rtsoft {
             return false;
         }
         ir_function& vertex_definition = resource.linked.functions.data()[(usize)vertex];
-        if (vertex_definition.parameter_count != 1 || !resource.linked.uniforms.empty()) {
-            unsupported("software reference requires one vertex record and no uniforms");
+        if (vertex_definition.parameter_count != 1 || resource.linked.uniforms.size() > 1) {
+            unsupported("software reference supports one vertex record and at most one mat4 uniform");
             return false;
+        }
+        resource.uniform_present = false;
+        if (resource.linked.uniforms.size() == 1) {
+            ir_type& uniform_type = resource.linked.types.data()[(usize)resource.linked.uniforms.data()[0].type];
+            if (uniform_type.kind != ir_type_kind::matrix || uniform_type.width != 4 || uniform_type.components != 16 ||
+                resource.linked.types.data()[(usize)uniform_type.element].kind != ir_type_kind::floating) {
+                unsupported("software reference supports one mat4 uniform");
+                return false;
+            }
+            resource.uniform_present = true;
         }
         i32 input = resource.linked.locals.data()[(usize)vertex_definition.first_local].type;
         if (!map_attributes(@resource, vertex, input)) {
@@ -301,4 +317,16 @@ export extern "C" fn rtProgramInputLocation(rt_program program, rt_vertex_attrib
         return nullptr;
     }
     return rtsoft::vertex_location(resource);
+}
+
+export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location {
+    if (!rtsoft::ready()) return nullptr;
+    mut rtsoft::program* resource = rtsoft::checked_program(program);
+    if (resource == nullptr) return nullptr;
+    if (!resource->finalized || !resource->uniform_present || name == nullptr ||
+        !resource->linked.spelling(resource->linked.uniforms.data()[0].name).equals(name)) {
+        rtsoft::set_error(rt_error::improper_usage, "software uniform location not found");
+        return nullptr;
+    }
+    return rtsoft::uniform_location(resource);
 }

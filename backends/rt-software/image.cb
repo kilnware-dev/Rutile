@@ -11,6 +11,7 @@ namespace rtsoft {
     export class image {
         usize width;
         usize height;
+        rt_format format;
         std::vector<u08> pixels;
         usize views;
     }
@@ -22,6 +23,7 @@ namespace rtsoft {
 
     export class framebuffer {
         mut image_view* color;
+        mut image_view* depth;
         usize recordings;
     }
 
@@ -37,15 +39,20 @@ namespace rtsoft {
         return framebuffers.find((mut void*)handle);
     }
 
-    fn single_color_subresource(rt_texture_subresource_range range) -> bool {
-        return range.aspects == rt_texture_aspect_flag::texture_aspect_color &&
+    fn image_aspect(rt_format format) -> rt_texture_aspect_flag {
+        if (format == rt_format::d32_sfloat) return rt_texture_aspect_flag::texture_aspect_depth;
+        return rt_texture_aspect_flag::texture_aspect_color;
+    }
+
+    fn single_subresource(rt_texture_subresource_range range, rt_format format) -> bool {
+        return range.aspects == image_aspect(format) &&
             range.base_mip == 0 && range.mip_count == 1 &&
             range.base_layer == 0 && range.layer_count == 1;
     }
 
     fn set_storage(mut image& target, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> bool {
-        if (type != rt_texture_type::texture_2d || format != rt_format::rgba8_unorm || mip_count != 1) {
-            unsupported("software storage supports single-mip RGBA8_UNORM 2D textures");
+        if (type != rt_texture_type::texture_2d || (format != rt_format::rgba8_unorm && format != rt_format::d32_sfloat) || mip_count != 1) {
+            unsupported("software storage supports single-mip RGBA8_UNORM and D32_SFLOAT 2D textures");
             return false;
         }
         if (extent.width == 0 || extent.height == 0 || extent.depth != 1 ||
@@ -66,6 +73,7 @@ namespace rtsoft {
         };
         target.width = extent.width;
         target.height = extent.height;
+        target.format = format;
         target.pixels = $pixels;
         return true;
     }
@@ -84,8 +92,20 @@ namespace rtsoft {
         }
     }
 
+    fn release_depth(mut framebuffer& target) {
+        if (target.depth != nullptr) {
+            target.depth->attachments -= 1;
+            target.depth = nullptr;
+        }
+    }
+
+    fn same_extent(image_view& first, image_view& second) -> bool {
+        return first.source->width == second.source->width &&
+            first.source->height == second.source->height;
+    }
+
     fn valid_read(image& source, rt_texture_range range, usize size) -> bool {
-        if (range.aspects != rt_texture_aspect_flag::texture_aspect_color || range.base_mip != 0 ||
+        if (range.aspects != image_aspect(source.format) || range.base_mip != 0 ||
             range.mip_count != 1 || range.base_layer != 0 || range.layer_count != 1 ||
             range.offset.depth != 0 || range.extent.depth != 1 ||
             range.extent.width == 0 || range.extent.height == 0 ||
@@ -98,6 +118,18 @@ namespace rtsoft {
     export fn has_color(framebuffer& target) -> bool {
         return target.color != nullptr && target.color->source != nullptr &&
             target.color->source->width != 0;
+    }
+
+    export fn has_depth(framebuffer& target) -> bool {
+        return target.depth != nullptr && target.depth->source != nullptr &&
+            target.depth->source->width != 0;
+    }
+
+    export fn clear_depth(mut framebuffer& target, f32 depth) {
+        mut image& source = *target.depth->source;
+        mut u08* pixels = @source.pixels.data();
+        for (usize index = 0; index < source.pixels.size(); index += 4)
+            std::bytes::copy(pixels + index, &depth, #sizeof(f32));
     }
 
     export fn clear_color(mut framebuffer& target, u08* color) {
@@ -158,7 +190,7 @@ export extern "C" fn rtTextureViewSetTexture(rt_texture_view view, rt_texture te
     if (target == nullptr) return;
     mut rtsoft::image* source = rtsoft::images.find((mut void*)texture);
     if (source == nullptr) return;
-    if (target->attachments != 0 || source->width == 0 || !rtsoft::single_color_subresource(range)) {
+    if (target->attachments != 0 || source->width == 0 || !rtsoft::single_subresource(range, source->format)) {
         rtsoft::set_error(rt_error::improper_usage, "invalid software texture view or attached view");
         return;
     }
@@ -212,6 +244,7 @@ export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {
         return;
     }
     rtsoft::release_color(@*target);
+    rtsoft::release_depth(@*target);
     @rtsoft::framebuffers.destroy(target);
 }
 
@@ -242,12 +275,36 @@ export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_te
     if (view != nullptr) {
         color = rtsoft::views.find((mut void*)view);
         if (color == nullptr) return;
-        if (color->source == nullptr) {
-            rtsoft::set_error(rt_error::improper_usage, "unbound software color view");
+        if (color->source == nullptr || color->source->format != rt_format::rgba8_unorm ||
+            (target->depth != nullptr && !rtsoft::same_extent(*color, *target->depth))) {
+            rtsoft::set_error(rt_error::improper_usage, "invalid software color attachment or depth extent");
             return;
         }
     }
     rtsoft::release_color(@*target);
     target->color = color;
     if (color != nullptr) color->attachments += 1;
+}
+
+export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer);
+    if (target == nullptr) return;
+    if (target->recordings != 0) {
+        rtsoft::set_error(rt_error::improper_usage, "reset software commands before changing framebuffer");
+        return;
+    }
+    mut rtsoft::image_view* depth = nullptr;
+    if (view != nullptr) {
+        depth = rtsoft::views.find((mut void*)view);
+        if (depth == nullptr) return;
+        if (depth->source == nullptr || depth->source->format != rt_format::d32_sfloat ||
+            (target->color != nullptr && !rtsoft::same_extent(*depth, *target->color))) {
+            rtsoft::set_error(rt_error::improper_usage, "invalid software depth attachment or color extent");
+            return;
+        }
+    }
+    rtsoft::release_depth(@*target);
+    target->depth = depth;
+    if (depth != nullptr) depth->attachments += 1;
 }

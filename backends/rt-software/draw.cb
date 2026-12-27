@@ -19,9 +19,11 @@ namespace rtsoft {
         mut buffer* vertices;
         rt_buffer_range range;
         usize first_vertex;
+        usize vertex_count;
+        f32[16] uniform;
     }
 
-    fn rasterize_vertex(program& shader, buffer& vertices, usize offset) -> raster_vertex ! var {
+    fn rasterize_vertex(program& shader, buffer& vertices, usize offset, f32* matrix) -> raster_vertex ! var {
         ir_component[64] input;
         for (usize index = 0; index < shader.attributes.size(); ++index) {
             vertex_attribute& attr = shader.attributes.data()[index];
@@ -33,6 +35,11 @@ namespace rtsoft {
         ir_invocation invocation = begin_invocation(shader.linked, shader.vertex_function);
         usize count = shader.linked.types.data()[(usize)shader.vertex_input].components;
         set_parameter(@invocation, 0, shader.vertex_input, &input[0], count);
+        if (shader.uniform_present) {
+            ir_component[16] values;
+            for (usize index = 0; index < 16; ++index) values[index].floating = matrix[index];
+            set_uniform(@invocation, 0, shader.linked.uniforms.data()[0].type, &values[0], 16);
+        }
         for (usize step_number = 0; step_number < 1024 && !invocation.complete; ++step_number)
             step(@invocation);
         ir_value_view output = inspect_result(invocation) ?? {
@@ -50,42 +57,54 @@ namespace rtsoft {
         return result;
     }
 
-    fn draw_triangle(draw_packet& packet, mut image& target) ! var {
+    fn draw_triangles(draw_packet& packet, mut framebuffer& target) ! var {
         program& shader = *packet.shader;
         buffer& vertices = *packet.vertices;
-        usize offset = packet.range.offset + packet.first_vertex * shader.stride;
-        raster_vertex a = rasterize_vertex(shader, vertices, offset);
-        raster_vertex b = rasterize_vertex(shader, vertices, offset + shader.stride);
-        raster_vertex c = rasterize_vertex(shader, vertices, offset + shader.stride * 2);
-        // No depth attachment is exposed by this reference slice. Every
-        // clipped z in [0,1] may write; subsequent draws replace the color.
+        mut image& color = *target.color->source;
+        bool depth_test = has_depth(target);
+        // Keep the entire draw staged until all actual triangles complete.
+        // Unsupported clipping or shader failure cannot commit a partial draw.
         std::vector<raster_pixel> pixels;
-        usize count = target.width * target.height;
+        usize count = color.width * color.height;
         @pixels.resize(count) ?? {
             case void: yield;
             default failure: raise $failure;
         };
         mut raster_pixel* temporary = @pixels.data();
-        for (usize index = 0; index < count; ++index) temporary[index].depth = 2.0;
-        discard raster_triangle(shader.linked, shader.fragment_function, a, b, c,
-                                temporary, count, target.width, target.height, 1024, false);
+        mut u08* depth_bytes = nullptr;
+        if (depth_test) depth_bytes = @target.depth->source->pixels.data();
         for (usize index = 0; index < count; ++index) {
-            if (temporary[index].depth == 2.0) continue;
+            if (depth_test)
+                std::bytes::copy(&temporary[index].depth, depth_bytes + index * 4, #sizeof(f32));
+            else temporary[index].depth = 2.0;
+        }
+        usize offset = packet.range.offset + packet.first_vertex * shader.stride;
+        for (usize vertex = 0; vertex < packet.vertex_count; vertex += 3) {
+            raster_vertex a = rasterize_vertex(shader, vertices, offset + vertex * shader.stride, &packet.uniform[0]);
+            raster_vertex b = rasterize_vertex(shader, vertices, offset + (vertex + 1) * shader.stride, &packet.uniform[0]);
+            raster_vertex c = rasterize_vertex(shader, vertices, offset + (vertex + 2) * shader.stride, &packet.uniform[0]);
+            discard raster_triangle(shader.linked, shader.fragment_function, a, b, c,
+                                    temporary, count, color.width, color.height, 1024, depth_test);
+        }
+        for (usize index = 0; index < count; ++index) {
+            if (!temporary[index].written) continue;
             for (usize lane = 0; lane < 4; ++lane) {
                 if (!not_nan(temporary[index].color[lane]))
                     raise raster_failure("NaN software fragment color");
             }
         }
-        mut u08* destination = @target.pixels.data();
+        mut u08* destination = @color.pixels.data();
         for (usize index = 0; index < count; ++index) {
-            if (temporary[index].depth == 2.0) continue;
+            if (!temporary[index].written) continue;
             for (usize lane = 0; lane < 4; ++lane)
                 destination[index * 4 + lane] = color_channel(temporary[index].color[lane]);
+            if (depth_test)
+                std::bytes::copy(depth_bytes + index * 4, &temporary[index].depth, #sizeof(f32));
         }
     }
 
     export fn execute_draw(draw_packet& packet, mut framebuffer& target) -> bool {
-        draw_triangle(packet, @*target.color->source) ?? {
+        draw_triangles(packet, @target) ?? {
             case void: yield;
             case std::allocation_failure:
                 set_error(rt_error::out_of_host_memory, "allocating software raster storage");
@@ -94,7 +113,7 @@ namespace rtsoft {
                 set_error(rt_error::out_of_host_memory, "software raster storage overflow");
                 return false;
             default:
-                unsupported("software reference could not execute the linked triangle");
+                unsupported("software reference could not execute the linked triangle list");
                 return false;
         };
         return true;

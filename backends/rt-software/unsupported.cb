@@ -4,9 +4,7 @@ import "state.cb";
 // Every required core symbol exists. Operations outside this verified subset
 // fail explicitly rather than silently pretending to render.
 export extern "C" fn rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary) -> void { rtsoft::unsupported("rtCmdExecute is not implemented by software backend"); }
-export extern "C" fn rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth) -> void { rtsoft::unsupported("rtCmdClearDepth is not implemented by software backend"); }
 export extern "C" fn rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil) -> void { rtsoft::unsupported("rtCmdClearStencil is not implemented by software backend"); }
-export extern "C" fn rtCmdSetUniformData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void { rtsoft::unsupported("rtCmdSetUniformData is not implemented by software backend"); }
 export extern "C" fn rtCmdSetStorageData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void { rtsoft::unsupported("rtCmdSetStorageData is not implemented by software backend"); }
 export extern "C" fn rtCmdBindBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void { rtsoft::unsupported("rtCmdBindBuffer is not implemented by software backend"); }
 export extern "C" fn rtCmdBindTexture(rt_command_buffer command_buffer, rt_location location, rt_texture_view texture_view) -> void { rtsoft::unsupported("rtCmdBindTexture is not implemented by software backend"); }
@@ -16,10 +14,8 @@ export extern "C" fn rtCmdDrawInstanced(rt_command_buffer command_buffer, usize 
 export extern "C" fn rtCmdDrawIndexed(rt_command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void { rtsoft::unsupported("rtCmdDrawIndexed is not implemented by software backend"); }
 export extern "C" fn rtCmdDrawIndexedInstanced(rt_command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void { rtsoft::unsupported("rtCmdDrawIndexedInstanced is not implemented by software backend"); }
 export extern "C" fn rtCmdDispatch(rt_command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void { rtsoft::unsupported("rtCmdDispatch is not implemented by software backend"); }
-export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void { rtsoft::unsupported("rtFramebufferSetDepthView is not implemented by software backend"); }
 export extern "C" fn rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void { rtsoft::unsupported("rtFramebufferSetStencilView is not implemented by software backend"); }
 export extern "C" fn rtProgramSetBlendState(rt_program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void { rtsoft::unsupported("rtProgramSetBlendState is not implemented by software backend"); }
-export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location { rtsoft::unsupported("rtProgramUniformLocation is not implemented by software backend"); return nullptr; }
 export extern "C" fn rtProgramOutputLocation(rt_program program, char* name) -> rt_location { rtsoft::unsupported("rtProgramOutputLocation is not implemented by software backend"); return nullptr; }
 export extern "C" fn rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data) -> void { rtsoft::unsupported("rtCmdBufferData is not implemented by software backend"); }
 export extern "C" fn rtCmdBufferCopy(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void { rtsoft::unsupported("rtCmdBufferCopy is not implemented by software backend"); }

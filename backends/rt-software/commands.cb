@@ -7,12 +7,16 @@ import "program.cb";
 import "draw.cb";
 
 import <std::vector>;
+import <std::bytes>;
 import <std::limits>;
 import <std::error>;
 
 namespace rtsoft {
     class command_record {
         bool drawing;
+        bool clear_color;
+        bool clear_depth;
+        f32 depth;
         mut framebuffer* target;
         u08[4] color;
         draw_packet packet;
@@ -23,9 +27,12 @@ namespace rtsoft {
         bool executable;
         mut framebuffer* active;
         u08[4] pending_color;
+        f32 pending_depth;
         mut program* shader;
         mut buffer* vertices;
         rt_buffer_range vertex_range;
+        bool uniform_set;
+        f32[16] uniform;
         bool viewport_set;
         bool scissor_set;
         std::vector<command_record> records;
@@ -38,6 +45,7 @@ namespace rtsoft {
 
         fn release_bindings(mut this) {
             @this.release_vertices();
+            this.uniform_set = false;
             if (this.shader != nullptr) {
                 this.shader->recordings -= 1;
                 this.shader = nullptr;
@@ -67,6 +75,7 @@ namespace rtsoft {
             this.recording = false;
             this.executable = false;
             for (usize index = 0; index < 4; ++index) this.pending_color[index] = 0;
+            this.pending_depth = 1.0;
         }
     }
 
@@ -186,12 +195,23 @@ export extern "C" fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag 
     if (!rtsoft::ready()) return;
     mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
     if (target == nullptr || attachments == rt_clear_flag::none) return;
-    if (attachments != rt_clear_flag::color) {
-        rtsoft::unsupported("software backend supports color clear only");
+    i32 bits = (i32)attachments;
+    i32 supported = (i32)rt_clear_flag::color | (i32)rt_clear_flag::depth;
+    if ((bits & ~supported) != 0) {
+        rtsoft::unsupported("software backend supports color and depth clear only");
+        return;
+    }
+    bool color = (bits & (i32)rt_clear_flag::color) != 0;
+    bool depth = (bits & (i32)rt_clear_flag::depth) != 0;
+    if (depth && !rtsoft::has_depth(*target->active)) {
+        rtsoft::set_error(rt_error::improper_usage, "software depth clear requires depth attachment");
         return;
     }
     rtsoft::command_record record;
     record.target = target->active;
+    record.clear_color = color;
+    record.clear_depth = depth;
+    record.depth = target->pending_depth;
     for (usize index = 0; index < 4; ++index) record.color[index] = target->pending_color[index];
     @target->records.push_back(record) ?? {
         case void: yield;
@@ -231,7 +251,8 @@ export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buf
         if (record.drawing) {
             if (!rtsoft::execute_draw(record.packet, @*record.target)) return (rt_timepoint)0;
         } else {
-            rtsoft::clear_color(@*record.target, &record.color[0]);
+            if (record.clear_color) rtsoft::clear_color(@*record.target, &record.color[0]);
+            if (record.clear_depth) rtsoft::clear_depth(@*record.target, record.depth);
         }
     }
     rtsoft::completed += 1;
@@ -318,11 +339,12 @@ export extern "C" fn rtCmdDraw(rt_command_buffer command_buffer, usize vertex_co
     if (!rtsoft::ready()) return;
     mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
     if (target == nullptr) return;
-    if (vertex_count != 3) {
-        rtsoft::unsupported("software reference draws one triangle per draw command");
+    if (vertex_count == 0 || vertex_count % 3 != 0) {
+        rtsoft::unsupported("software reference draws a triangle list");
         return;
     }
-    if (target->shader == nullptr || target->vertices == nullptr || !target->viewport_set || !target->scissor_set) {
+    if (target->shader == nullptr || target->vertices == nullptr || !target->viewport_set || !target->scissor_set ||
+        (target->shader->uniform_present && !target->uniform_set)) {
         rtsoft::set_error(rt_error::improper_usage, "incomplete software draw state");
         return;
     }
@@ -338,6 +360,10 @@ export extern "C" fn rtCmdDraw(rt_command_buffer command_buffer, usize vertex_co
     record.packet.vertices = target->vertices;
     record.packet.range = target->vertex_range;
     record.packet.first_vertex = first_vertex;
+    record.packet.vertex_count = vertex_count;
+    if (target->shader->uniform_present) {
+        for (usize index = 0; index < 16; ++index) record.packet.uniform[index] = target->uniform[index];
+    }
     @target->records.push_back(record) ?? {
         case void: yield;
         default:
@@ -347,4 +373,28 @@ export extern "C" fn rtCmdDraw(rt_command_buffer command_buffer, usize vertex_co
     target->active->recordings += 1;
     target->shader->recordings += 1;
     target->vertices->recordings += 1;
+}
+
+export extern "C" fn rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    if (!(depth >= 0.0 && depth <= 1.0)) {
+        rtsoft::set_error(rt_error::improper_usage, "software depth clear is outside zero to one");
+        return;
+    }
+    target->pending_depth = depth;
+}
+
+export extern "C" fn rtCmdSetUniformData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    if (target->shader == nullptr || !target->shader->uniform_present ||
+        location != rtsoft::uniform_location(target->shader) || data == nullptr || size != #sizeof(f32[16])) {
+        rtsoft::set_error(rt_error::improper_usage, "software mat4 uniform binding or size mismatch");
+        return;
+    }
+    std::bytes::copy(&target->uniform[0], data, size);
+    target->uniform_set = true;
 }
