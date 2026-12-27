@@ -4,6 +4,7 @@ import <std::string_view>;
 import "resource/swapchain.cb";
 import "platform/main.cb";
 import <std::memory>;
+import <std::vector>;
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";

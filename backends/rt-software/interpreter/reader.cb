@@ -1,0 +1,439 @@
+include "module.cb";
+
+import "module.cb";
+import <std::string_view>;
+import <std::string>;
+import <std::vector>;
+import <std::error>;
+import <std::limits>;
+
+class ir_reader {
+    std::string_view text;
+    usize cursor;
+    usize row;
+
+    fn ir_reader(std::string_view text) : this.text = text, this.row = 1 {}
+
+    fn word(mut this) -> ir_range ! invalid_ir {
+        while (this.cursor < this.text.size() && (this.text.data()[this.cursor] == ' ' || this.text.data()[this.cursor] == '\t')) { ++this.cursor; }
+        usize first = this.cursor;
+        while (this.cursor < this.text.size()) {
+            char current = this.text.data()[this.cursor];
+            if (current == ' ' || current == '\t' || current == '\n' || current == '\r') { break; }
+            ++this.cursor;
+        }
+        if (this.cursor == first) { raise invalid_ir(this.row, "missing row field"); }
+        ir_range result;
+        result.offset = first;
+        result.count = this.cursor - first;
+        return result;
+    }
+
+    fn view(this, ir_range range) -> std::string_view {
+        return std::string_view(this.text.data() + range.offset, range.count);
+    }
+
+    fn integer(mut this) -> i32 ! invalid_ir {
+        ir_range range = @this.word();
+        std::string_view value = this.view(range);
+        usize index = 0;
+        bool negative = value.data()[0] == '-';
+        if (negative) { ++index; }
+        if (index == value.size()) { raise invalid_ir(this.row, "expected integer"); }
+        i64 result = 0;
+        for (; index < value.size(); ++index) {
+            char digit = value.data()[index];
+            if (digit < '0' || digit > '9') { raise invalid_ir(this.row, "expected integer"); }
+            result = result * 10 + (i64)(digit - '0');
+            if (result > (i64)i32::max + 1) { raise invalid_ir(this.row, "integer out of range"); }
+        }
+        if (negative) { result = -result; }
+        if (result < (i64)i32::min || result > (i64)i32::max) {
+            raise invalid_ir(this.row, "integer out of range");
+        }
+        return (i32)result;
+    }
+
+    fn boolean(mut this) -> bool ! invalid_ir {
+        i32 value = @this.integer();
+        if (value != 0 && value != 1) { raise invalid_ir(this.row, "invalid boolean field"); }
+        return value == 1;
+    }
+
+    fn end_row(mut this) ! invalid_ir {
+        while (this.cursor < this.text.size() && (this.text.data()[this.cursor] == ' ' || this.text.data()[this.cursor] == '\t')) { ++this.cursor; }
+        if (this.cursor < this.text.size() && this.text.data()[this.cursor] == '\r') { ++this.cursor; }
+        if (this.cursor == this.text.size()) { return; }
+        if (this.text.data()[this.cursor] != '\n') { raise invalid_ir(this.row, "unexpected row fields"); }
+        ++this.cursor;
+        ++this.row;
+    }
+
+    fn expect_id(mut this, usize size) ! invalid_ir {
+        i32 id = @this.integer();
+        if (size >= (usize)i32::max || id < 0 || (usize)id != size) { raise invalid_ir(this.row, "nonconsecutive record id"); }
+    }
+}
+
+fn read_type(mut ir_reader& reader) -> ir_type ! invalid_ir {
+    ir_type type;
+    i32 kind = @reader.integer();
+    if (kind < 0 || kind > 7) { raise invalid_ir(reader.row, "unknown type kind"); }
+    type.kind = (ir_type_kind)kind;
+    type.element = @reader.integer();
+    type.width = @reader.integer();
+    type.name = @reader.word();
+    type.base = @reader.integer();
+    type.first_field = @reader.integer();
+    type.field_count = @reader.integer();
+    return type;
+}
+
+fn read_instruction(mut ir_reader& reader) -> ir_instruction ! invalid_ir {
+    ir_instruction instruction;
+    i32 operation = @reader.integer();
+    if (operation < 1 || operation > 28) { raise invalid_ir(reader.row, "unknown opcode"); }
+    instruction.operation = (ir_opcode)operation;
+    instruction.type = @reader.integer();
+    if (instruction.operation == ir_opcode::literal) {
+        instruction.literal = @reader.word();
+        instruction.operands[0] = -1;
+    } else {
+        instruction.operands[0] = @reader.integer();
+    }
+    for (usize index = 1; index < 4; ++index) { instruction.operands[index] = @reader.integer(); }
+    return instruction;
+}
+
+fn address_instruction(ir_opcode operation) -> bool {
+    return operation == ir_opcode::local_address || operation == ir_opcode::member_address;
+}
+
+fn previous_value(ir_module& program, ir_function& owner, i32 index, i32 operand, bool address) -> bool {
+    if (operand < owner.first_instruction || operand >= index) { return false; }
+    ir_instruction& instruction = program.instructions.data()[(usize)operand];
+    return program.types.data()[(usize)instruction.type].kind != ir_type_kind::void_type &&
+        address_instruction(instruction.operation) == address;
+}
+
+fn branch_target(ir_function& owner, i32 target) -> bool {
+    return target >= owner.first_instruction && target - owner.first_instruction < owner.instruction_count;
+}
+
+// Structural validation is independent of the currently executable subset.
+fn verify_instruction(ir_module& program, ir_function& owner, i32 function_id, i32 index) -> bool {
+    ir_instruction& instruction = program.instructions.data()[(usize)index];
+    ir_opcode operation = instruction.operation;
+    ir_type& type = program.types.data()[(usize)instruction.type];
+    i32 a = instruction.operands[0];
+    i32 b = instruction.operands[1];
+    if (operation == ir_opcode::literal || operation == ir_opcode::zero) {
+        return type.kind != ir_type_kind::void_type;
+    }
+    if (operation == ir_opcode::local_address) {
+        return a >= owner.first_local && a - owner.first_local < owner.local_count &&
+            program.locals.data()[(usize)a].type == instruction.type;
+    }
+    if (operation == ir_opcode::uniform_value) {
+        return a >= 0 && (usize)a < program.uniforms.size() && program.uniforms.data()[(usize)a].type == instruction.type;
+    }
+    if (operation == ir_opcode::member_address || operation == ir_opcode::extract) {
+        if (!previous_value(program, owner, index, a, operation == ir_opcode::member_address)) { return false; }
+        ir_type& base = program.types.data()[(usize)program.instructions.data()[(usize)a].type];
+        if (base.kind == ir_type_kind::record) {
+            return b >= 0 && b < base.field_count && program.fields.data()[(usize)(base.first_field + b)].type == instruction.type;
+        }
+        return base.kind == ir_type_kind::vector && b >= 0 && b < base.width && base.element == instruction.type;
+    }
+    if (operation == ir_opcode::load) {
+        return previous_value(program, owner, index, a, true) && program.instructions.data()[(usize)a].type == instruction.type;
+    }
+    if (operation == ir_opcode::store) {
+        return type.kind == ir_type_kind::void_type && previous_value(program, owner, index, a, true) &&
+            previous_value(program, owner, index, b, false) &&
+            program.instructions.data()[(usize)a].type == program.instructions.data()[(usize)b].type;
+    }
+    if (operation == ir_opcode::branch) {
+        return type.kind == ir_type_kind::void_type && branch_target(owner, a);
+    }
+    if (operation == ir_opcode::branch_false) {
+        return type.kind == ir_type_kind::void_type &&
+            previous_value(program, owner, index, a, false) &&
+            program.types.data()[(usize)program.instructions.data()[(usize)a].type].kind == ir_type_kind::boolean &&
+            branch_target(owner, b) && branch_target(owner, index + 1);
+    }
+    if (operation == ir_opcode::ret) {
+        if (type.kind != ir_type_kind::void_type) { return false; }
+        if (program.types.data()[(usize)owner.result].kind == ir_type_kind::void_type) { return a == -1; }
+        return previous_value(program, owner, index, a, false) &&
+            program.instructions.data()[(usize)a].type == owner.result;
+    }
+    if (operation == ir_opcode::call) {
+        if (a < 0 || a >= function_id) { return false; }
+        ir_function& target = program.functions.data()[(usize)a];
+        if (target.stage != 0 || target.parameter_count > 3 || target.result != instruction.type ||
+            type.kind == ir_type_kind::void_type) { return false; }
+        for (i32 argument = 0; argument < 3; ++argument) {
+            i32 operand = instruction.operands[(usize)argument + 1];
+            if (argument < target.parameter_count) {
+                if (!previous_value(program, owner, index, operand, false) ||
+                    program.instructions.data()[(usize)operand].type != program.locals.data()[(usize)(target.first_local + argument)].type) { return false; }
+            } else if (operand != -1) { return false; }
+        }
+        return true;
+    }
+    if (operation == ir_opcode::construct) {
+        if (type.kind != ir_type_kind::vector || !previous_value(program, owner, index, a, false)) { return false; }
+        usize components = 0;
+        bool ended = false;
+        for (usize i = 0; i < 4; ++i) {
+            i32 operand = instruction.operands[i];
+            if (operand == -1) { ended = true; continue; }
+            if (ended || !previous_value(program, owner, index, operand, false)) { return false; }
+            i32 operand_type = program.instructions.data()[(usize)operand].type;
+            ir_type& input = program.types.data()[(usize)operand_type];
+            if (operand_type != type.element && (input.kind != ir_type_kind::vector || input.element != type.element)) { return false; }
+            if (operand_type == type.element && i == 0 && b == -1) { return instruction.operands[2] == -1 && instruction.operands[3] == -1; }
+            components += input.components;
+        }
+        return components == type.components;
+    }
+    if (operation == ir_opcode::convert || operation == ir_opcode::negate || operation == ir_opcode::logical_not) {
+        return type.kind != ir_type_kind::void_type && previous_value(program, owner, index, a, false);
+    }
+    return type.kind != ir_type_kind::void_type && previous_value(program, owner, index, a, false) &&
+        previous_value(program, owner, index, b, false);
+}
+
+fn decode_binary32(std::string_view spelling) -> u32 ! invalid_ir {
+    if (spelling.size() != 8)
+        raise invalid_ir(0, "binary32 literal requires eight hexadecimal digits");
+    u32 bits = 0;
+    for (usize index = 0; index < spelling.size(); ++index) {
+        char digit = spelling.data()[index];
+        u32 value;
+        if (digit >= '0' && digit <= '9') value = (u32)(digit - '0');
+        else if (digit >= 'a' && digit <= 'f') value = (u32)(digit - 'a') + 10;
+        else raise invalid_ir(0, "invalid binary32 hexadecimal digit");
+        bits = (bits << 4) | value;
+    }
+    if ((bits & 0x7f800000) == 0x7f800000)
+        raise invalid_ir(0, "binary32 literal must be finite");
+    return bits;
+}
+
+fn verify_shape(mut ir_module& program) ! invalid_ir {
+    // References to type IDs are checked before any interpreter indexes them.
+    for (usize index = 0; index < program.types.size(); ++index) {
+        mut ir_type* storage = @program.types.data();
+        mut ir_type& type = storage[index];
+        if (type.kind == ir_type_kind::void_type) {
+            type.components = 0;
+        } else if (type.kind == ir_type_kind::record) {
+            continue;
+        } else if (type.kind == ir_type_kind::vector || type.kind == ir_type_kind::matrix) {
+            if (type.element < 0 || (usize)type.element >= index || type.width < 2 || type.width > 4) {
+                raise invalid_ir(0, "invalid native aggregate type");
+            }
+            ir_type_kind element = program.types.data()[(usize)type.element].kind;
+            if (element == ir_type_kind::void_type || (i32)element > (i32)ir_type_kind::floating) {
+                raise invalid_ir(0, "invalid aggregate element");
+            }
+            if (type.kind == ir_type_kind::matrix && (element != ir_type_kind::floating || type.width != 4)) {
+                raise invalid_ir(0, "unsupported matrix type");
+            }
+            type.components = (usize)type.width;
+            if (type.kind == ir_type_kind::matrix) { type.components *= (usize)type.width; }
+        } else {
+            type.components = 1;
+        }
+    }
+
+    // Record declarations can introduce new vector or matrix type IDs while
+    // lowering fields. Resolve primitive and native aggregate widths first.
+    for (usize index = 0; index < program.types.size(); ++index) {
+        mut ir_type* storage = @program.types.data();
+        mut ir_type& type = storage[index];
+        if (type.kind == ir_type_kind::record) {
+            if (type.first_field < 0 || type.field_count < 0 ||
+                (usize)type.first_field > program.fields.size() ||
+                (usize)type.field_count > program.fields.size() - (usize)type.first_field) {
+                raise invalid_ir(0, "invalid record field range");
+            }
+            if (type.base < -1 || (type.base >= 0 && (usize)type.base >= index)) {
+                raise invalid_ir(0, "invalid record base");
+            }
+            for (i32 field = 0; field < type.field_count; ++field) {
+                i32 field_type = program.fields.data()[(usize)(type.first_field + field)].type;
+                if (field_type < 0 || (usize)field_type >= program.types.size() ||
+                    program.types.data()[(usize)field_type].kind == ir_type_kind::void_type ||
+                    program.types.data()[(usize)field_type].kind == ir_type_kind::record) {
+                    raise invalid_ir(0, "invalid or recursive record field type");
+                }
+                usize count = program.types.data()[(usize)field_type].components;
+                if (count > usize::max - type.components) { raise invalid_ir(0, "record component count overflow"); }
+                type.components += count;
+            }
+        }
+    }
+
+    usize next_local = 0;
+    usize next_instruction = 0;
+    for (usize index = 0; index < program.functions.size(); ++index) {
+        ir_function& function = program.functions.data()[index];
+        if (function.stage < 0 || function.stage > 2 || function.result < 0 ||
+            (usize)function.result >= program.types.size() ||
+            function.first_local < 0 || (usize)function.first_local != next_local ||
+            function.parameter_count < 0 || function.local_count < function.parameter_count ||
+            (usize)function.local_count > program.locals.size() - next_local ||
+            function.first_instruction < 0 || (usize)function.first_instruction != next_instruction ||
+            function.instruction_count <= 0 ||
+            (usize)function.instruction_count > program.instructions.size() - next_instruction) {
+            raise invalid_ir(0, "invalid function record");
+        }
+        for (i32 local = 0; local < function.local_count; ++local) {
+            ir_local& entry = program.locals.data()[next_local + (usize)local];
+            if (entry.type < 0 || (usize)entry.type >= program.types.size() ||
+                program.types.data()[(usize)entry.type].kind == ir_type_kind::void_type ||
+                entry.parameter != (local < function.parameter_count)) {
+                raise invalid_ir(0, "invalid local record");
+            }
+        }
+        for (i32 instruction = 0; instruction < function.instruction_count; ++instruction) {
+            mut ir_instruction* instructions = @program.instructions.data();
+            mut ir_instruction& entry = instructions[next_instruction + (usize)instruction];
+            if (entry.type < 0 || (usize)entry.type >= program.types.size()) {
+                raise invalid_ir(0, "invalid instruction type");
+            }
+            if (entry.operation == ir_opcode::literal &&
+                program.types.data()[(usize)entry.type].kind == ir_type_kind::floating) {
+                entry.floating_bits = decode_binary32(program.spelling(entry.literal));
+            }
+        }
+        next_local += (usize)function.local_count;
+        next_instruction += (usize)function.instruction_count;
+        if (program.instructions.data()[next_instruction - 1].operation != ir_opcode::ret) {
+            raise invalid_ir(0, "function must end in return");
+        }
+    }
+    if (next_local != program.locals.size() || next_instruction != program.instructions.size()) {
+        raise invalid_ir(0, "unowned local or instruction");
+    }
+    for (usize index = 0; index < program.functions.size(); ++index) {
+        ir_function& function = program.functions.data()[index];
+        for (i32 offset = 0; offset < function.instruction_count; ++offset) {
+            if (!verify_instruction(program, function, (i32)index, function.first_instruction + offset)) {
+                raise invalid_ir(0, "invalid instruction operands or control flow");
+            }
+        }
+    }
+    for (usize index = 0; index < program.uniforms.size(); ++index) {
+        ir_uniform& uniform = program.uniforms.data()[index];
+        if (uniform.type < 0 || (usize)uniform.type >= program.types.size() ||
+            program.types.data()[(usize)uniform.type].kind == ir_type_kind::void_type ||
+            uniform.set < 0 || uniform.binding < 0) {
+            raise invalid_ir(0, "invalid uniform");
+        }
+    }
+    for (usize index = 0; index < program.interfaces.size(); ++index) {
+        ir_interface& interface = program.interfaces.data()[index];
+        if (interface.function < 0 || (usize)interface.function >= program.functions.size() ||
+            interface.direction < 0 || interface.direction > 1 ||
+            interface.member < -1 || (interface.member >= 0 && (usize)interface.member >= program.fields.size()) ||
+            interface.type < 0 || (usize)interface.type >= program.types.size() ||
+            interface.location < -1 || interface.span < 0) { raise invalid_ir(0, "invalid interface record"); }
+    }
+    for (usize index = 0; index < program.attributes.size(); ++index) {
+        ir_attribute& attribute = program.attributes.data()[index];
+        if (attribute.owner < 0 ||
+            (attribute.owner_kind == 0 && (usize)attribute.owner >= program.types.size()) ||
+            (attribute.owner_kind == 1 && (usize)attribute.owner >= program.fields.size()) ||
+            (attribute.owner_kind == 2 && (usize)attribute.owner >= program.uniforms.size()) ||
+            (attribute.owner_kind == 3 && (usize)attribute.owner >= program.functions.size()) ||
+            attribute.owner_kind < 0 || attribute.owner_kind > 3) {
+            raise invalid_ir(0, "invalid attribute owner");
+        }
+    }
+}
+
+export fn read_ir(std::string_view artifact) -> ir_module ! invalid_ir | std::allocation_failure | std::overflow {
+    ir_module program;
+    @program.artifact.assign(artifact.data(), artifact.size()) ?? {
+        case void: yield;
+        default failure: raise $failure;
+    };
+    ir_reader reader(std::string_view(program.artifact));
+    if (!reader.view(@reader.word()).equals("RTSL-IR") || @reader.integer() != 2) {
+        raise invalid_ir(reader.row, "unsupported RTSL IR format");
+    }
+    @reader.end_row();
+    while (reader.cursor < reader.text.size()) {
+        std::string_view tag = reader.view(@reader.word());
+        if (tag.equals("end")) {
+            @reader.end_row();
+            if (reader.cursor != reader.text.size()) { raise invalid_ir(reader.row, "trailing artifact data"); }
+            verify_shape(@program);
+            return $program;
+        } else if (tag.equals("type")) {
+            @reader.expect_id(program.types.size());
+            @program.types.push_back(read_type(@reader)) ?? { case void: yield; default failure: raise $failure; };
+        } else if (tag.equals("field")) {
+            @reader.expect_id(program.fields.size());
+            ir_field entry;
+            entry.name = @reader.word();
+            entry.type = @reader.integer();
+            entry.position = @reader.boolean();
+            @program.fields.push_back(entry) ?? { case void: yield; default failure: raise $failure; };
+        } else if (tag.equals("uniform")) {
+            @reader.expect_id(program.uniforms.size());
+            ir_uniform entry;
+            entry.name = @reader.word();
+            entry.type = @reader.integer();
+            entry.set = @reader.integer();
+            entry.binding = @reader.integer();
+            @program.uniforms.push_back(entry) ?? { case void: yield; default failure: raise $failure; };
+        } else if (tag.equals("function")) {
+            @reader.expect_id(program.functions.size());
+            ir_function entry;
+            entry.name = @reader.word();
+            entry.stage = @reader.integer();
+            entry.result = @reader.integer();
+            entry.first_local = @reader.integer();
+            entry.parameter_count = @reader.integer();
+            entry.local_count = @reader.integer();
+            entry.first_instruction = @reader.integer();
+            entry.instruction_count = @reader.integer();
+            @program.functions.push_back(entry) ?? { case void: yield; default failure: raise $failure; };
+        } else if (tag.equals("local")) {
+            @reader.expect_id(program.locals.size());
+            ir_local entry;
+            entry.name = @reader.word();
+            entry.type = @reader.integer();
+            entry.parameter = @reader.boolean();
+            @program.locals.push_back(entry) ?? { case void: yield; default failure: raise $failure; };
+        } else if (tag.equals("inst")) {
+            @reader.expect_id(program.instructions.size());
+            @program.instructions.push_back(read_instruction(@reader)) ?? { case void: yield; default failure: raise $failure; };
+        } else if (tag.equals("interface")) {
+            ir_interface entry;
+            entry.function = @reader.integer();
+            entry.direction = @reader.integer();
+            entry.member = @reader.integer();
+            entry.type = @reader.integer();
+            entry.location = @reader.integer();
+            entry.span = @reader.integer();
+            @program.interfaces.push_back(entry) ?? { case void: yield; default failure: raise $failure; };
+        } else if (tag.equals("attribute")) {
+            ir_attribute entry;
+            entry.owner_kind = @reader.integer();
+            entry.owner = @reader.integer();
+            entry.key = @reader.word();
+            entry.value = @reader.word();
+            @program.attributes.push_back(entry) ?? { case void: yield; default failure: raise $failure; };
+        } else {
+            raise invalid_ir(reader.row, "unknown artifact row");
+        }
+        @reader.end_row();
+    }
+    raise invalid_ir(reader.row, "missing artifact terminator");
+}

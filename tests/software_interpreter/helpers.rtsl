@@ -1,0 +1,13 @@
+struct Input {
+    vec4 color;
+};
+fn add_colors(vec4 left, vec4 right) -> vec4 {
+    return left + right;
+}
+fn double_color(vec4 color) -> vec4 {
+    return add_colors(color, color);
+}
+#[stage : fragment]
+fn main(Input input) -> vec4 {
+    return double_color(double_color(input.color));
+}

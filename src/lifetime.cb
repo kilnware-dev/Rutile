@@ -18,109 +18,26 @@ export namespace rt {
         if (backend_library.has_value()) { return rt_error::already_initialized; }
 
 
-        @backend_library.set(std::lib(backend) ?? {
+        std::lib library = std::lib(backend) ?? {
             case std::allocation_failure: return rt_error::out_of_host_memory;
             default: return rt_error::no_backend;
-        });
+        };
 
-        resolve_core(@rtInit, "rtInit");
-        resolve_core(@rtSettingSet, "rtSettingSet");
-        resolve_core(@rtExit, "rtExit");
-        resolve_core(@rtVersion, "rtVersion");
-        resolve_core(@rtSetOutput, "rtSetOutput");
-        resolve_core(@rtError, "rtError");
-        resolve_core(@rtErrorMessage, "rtErrorMessage");
-        resolve_core(@rtClearError, "rtClearError");
-        resolve_core(@rtGetName, "rtGetName");
-        resolve_core(@rtCommandBufferCreate, "rtCommandBufferCreate");
-        resolve_core(@rtCommandBufferDestroy, "rtCommandBufferDestroy");
-        resolve_core(@rtCommandBufferReset, "rtCommandBufferReset");
-        resolve_core(@rtCommandBufferBegin, "rtCommandBufferBegin");
-        resolve_core(@rtCommandBufferEnd, "rtCommandBufferEnd");
-        resolve_core(@rtCmdExecute, "rtCmdExecute");
-        resolve_core(@rtCmdBeginRendering, "rtCmdBeginRendering");
-        resolve_core(@rtCmdEndRendering, "rtCmdEndRendering");
-        resolve_core(@rtCmdClearColor, "rtCmdClearColor");
-        resolve_core(@rtCmdClearDepth, "rtCmdClearDepth");
-        resolve_core(@rtCmdClearStencil, "rtCmdClearStencil");
-        resolve_core(@rtCmdSetViewport, "rtCmdSetViewport");
-        resolve_core(@rtCmdSetScissor, "rtCmdSetScissor");
-        resolve_core(@rtCmdUseProgram, "rtCmdUseProgram");
-        resolve_core(@rtCmdSetUniformData, "rtCmdSetUniformData");
-        resolve_core(@rtCmdSetStorageData, "rtCmdSetStorageData");
-        resolve_core(@rtCmdBindBuffer, "rtCmdBindBuffer");
-        resolve_core(@rtCmdBindTexture, "rtCmdBindTexture");
-        resolve_core(@rtCmdBindSampler, "rtCmdBindSampler");
-        resolve_core(@rtCmdSetVertexBuffer, "rtCmdSetVertexBuffer");
-        resolve_core(@rtCmdSetIndexBuffer, "rtCmdSetIndexBuffer");
-        resolve_core(@rtCmdDraw, "rtCmdDraw");
-        resolve_core(@rtCmdDrawInstanced, "rtCmdDrawInstanced");
-        resolve_core(@rtCmdDrawIndexed, "rtCmdDrawIndexed");
-        resolve_core(@rtCmdDrawIndexedInstanced, "rtCmdDrawIndexedInstanced");
-        resolve_core(@rtCmdDispatch, "rtCmdDispatch");
-        resolve_core(@rtQueueCreate, "rtQueueCreate");
-        resolve_core(@rtQueueDestroy, "rtQueueDestroy");
-        resolve_core(@rtQueueWait, "rtQueueWait");
-        resolve_core(@rtQueueSubmit, "rtQueueSubmit");
-        resolve_core(@rtQueueFlush, "rtQueueFlush");
-        resolve_core(@rtTimepointWait, "rtTimepointWait");
-        resolve_core(@rtTimepointReached, "rtTimepointReached");
-        resolve_core(@rtFramebufferCreate, "rtFramebufferCreate");
-        resolve_core(@rtFramebufferDestroy, "rtFramebufferDestroy");
-        resolve_core(@rtFramebufferColorView, "rtFramebufferColorView");
-        resolve_core(@rtFramebufferSetColorView, "rtFramebufferSetColorView");
-        resolve_core(@rtFramebufferSetDepthView, "rtFramebufferSetDepthView");
-        resolve_core(@rtFramebufferSetStencilView, "rtFramebufferSetStencilView");
-        resolve_core(@rtProgramCreate, "rtProgramCreate");
-        resolve_core(@rtProgramDestroy, "rtProgramDestroy");
-        resolve_core(@rtProgramSetLayout, "rtProgramSetLayout");
-        resolve_core(@rtProgramSetSource, "rtProgramSetSource");
-        resolve_core(@rtProgramSetRasterState, "rtProgramSetRasterState");
-        resolve_core(@rtProgramSetBlendState, "rtProgramSetBlendState");
-        resolve_core(@rtProgramFinalize, "rtProgramFinalize");
-        resolve_core(@rtProgramUniformLocation, "rtProgramUniformLocation");
-        resolve_core(@rtProgramInputLocation, "rtProgramInputLocation");
-        resolve_core(@rtProgramOutputLocation, "rtProgramOutputLocation");
-        resolve_core(@rtBufferCreate, "rtBufferCreate");
-        resolve_core(@rtBufferDestroy, "rtBufferDestroy");
-        resolve_core(@rtBufferSetStorage, "rtBufferSetStorage");
-        resolve_core(@rtBufferRead, "rtBufferRead");
-        resolve_core(@rtBufferMap, "rtBufferMap");
-        resolve_core(@rtBufferUnmap, "rtBufferUnmap");
-        resolve_core(@rtCmdBufferData, "rtCmdBufferData");
-        resolve_core(@rtCmdBufferCopy, "rtCmdBufferCopy");
-        resolve_core(@rtCmdBufferCopyToTexture, "rtCmdBufferCopyToTexture");
-        resolve_core(@rtCmdBufferBarrier, "rtCmdBufferBarrier");
-        resolve_core(@rtTextureCreate, "rtTextureCreate");
-        resolve_core(@rtTextureDestroy, "rtTextureDestroy");
-        resolve_core(@rtTextureSetStorage, "rtTextureSetStorage");
-        resolve_core(@rtCmdTextureData, "rtCmdTextureData");
-        resolve_core(@rtCmdTextureCopy, "rtCmdTextureCopy");
-        resolve_core(@rtCmdTextureCopyToBuffer, "rtCmdTextureCopyToBuffer");
-        resolve_core(@rtCmdTextureBarrier, "rtCmdTextureBarrier");
-        resolve_core(@rtTextureViewCreate, "rtTextureViewCreate");
-        resolve_core(@rtTextureViewDestroy, "rtTextureViewDestroy");
-        resolve_core(@rtTextureViewExtent, "rtTextureViewExtent");
-        resolve_core(@rtTextureViewSetTexture, "rtTextureViewSetTexture");
-        resolve_core(@rtTextureViewRead, "rtTextureViewRead");
-        resolve_core(@rtSamplerCreate, "rtSamplerCreate");
-        resolve_core(@rtSamplerDestroy, "rtSamplerDestroy");
-        resolve_core(@rtSamplerSetFilter, "rtSamplerSetFilter");
-        resolve_core(@rtSamplerSetAddress, "rtSamplerSetAddress");
-        resolve_core(@rtSamplerSetAnisotropy, "rtSamplerSetAnisotropy");
-        resolve_core(@rtSamplerSetLod, "rtSamplerSetLod");
-        resolve_core(@rtCommandBufferContinue, "rtCommandBufferContinue");
-        resolve_core(@rtCommandBufferContinueRendering, "rtCommandBufferContinueRendering");
-        resolve_core(@rtCmdClear, "rtCmdClear");
-        resolve_core(@rtSwapchainCreate, "rtSwapchainCreate");
-        resolve_core(@rtSwapchainDestroy, "rtSwapchainDestroy");
-        resolve_core(@rtSwapchainResize, "rtSwapchainResize");
-        resolve_core(@rtSwapchainAcquire, "rtSwapchainAcquire");
-        resolve_core(@rtSwapchainPresent, "rtSwapchainPresent");
-        resolve_core(@rtTextureViewSetFilter, "rtTextureViewSetFilter");
-        resolve_core(@rtTextureViewSetAddress, "rtTextureViewSetAddress");
-        resolve_core(@rtTextureViewSetAnisotropy, "rtTextureViewSetAnisotropy");
-        resolve_core(@rtTextureViewSetLod, "rtTextureViewSetLod");
+        // Library startup is exclusive. Check the complete required ABI
+        // before any dynamic function is assigned or Loaded() becomes true.
+        prepare_core(library) ?? {
+            case std::allocation_failure:
+                clear_core_functions();
+                return rt_error::out_of_host_memory;
+            case std::overflow:
+                clear_core_functions();
+                return rt_error::out_of_host_memory;
+            case std::not_found:
+                clear_core_functions();
+                return rt_error::no_backend;
+        };
+
+        @backend_library.set($library);
         return rt_error::success;
     }
     export fn Unload() -> void {
@@ -129,18 +46,122 @@ export namespace rt {
     }
     export fn Loaded() -> bool { return backend_library.has_value(); }
 
-    template<typename proc_t>
-    fn resolve_core(mut proc_t*& output, char* name) -> void {
-        backend_library.value() ?? {
-            case std::lib& library:
-                discard library.get_address(@output, name);
-                yield;
-
-            default no_value:
-                clib::puts("invariant broken: backend library is empty");
-                return;
-        };
+    fn prepare_core(std::lib& library) ! std::not_found | std::allocation_failure | std::overflow {
+        bind_core(library, false);
+        bind_core(library, true);
     }
+
+    fn bind_core(std::lib& library, bool publish) ! std::not_found | std::allocation_failure | std::overflow {
+        resolve_core(library, @rtInit, "rtInit", publish);
+        resolve_core(library, @rtSettingSet, "rtSettingSet", publish);
+        resolve_core(library, @rtExit, "rtExit", publish);
+        resolve_core(library, @rtVersion, "rtVersion", publish);
+        resolve_core(library, @rtSetOutput, "rtSetOutput", publish);
+        resolve_core(library, @rtError, "rtError", publish);
+        resolve_core(library, @rtErrorMessage, "rtErrorMessage", publish);
+        resolve_core(library, @rtClearError, "rtClearError", publish);
+        resolve_core(library, @rtGetName, "rtGetName", publish);
+        resolve_core(library, @rtCommandBufferCreate, "rtCommandBufferCreate", publish);
+        resolve_core(library, @rtCommandBufferDestroy, "rtCommandBufferDestroy", publish);
+        resolve_core(library, @rtCommandBufferReset, "rtCommandBufferReset", publish);
+        resolve_core(library, @rtCommandBufferBegin, "rtCommandBufferBegin", publish);
+        resolve_core(library, @rtCommandBufferEnd, "rtCommandBufferEnd", publish);
+        resolve_core(library, @rtCmdExecute, "rtCmdExecute", publish);
+        resolve_core(library, @rtCmdBeginRendering, "rtCmdBeginRendering", publish);
+        resolve_core(library, @rtCmdEndRendering, "rtCmdEndRendering", publish);
+        resolve_core(library, @rtCmdClearColor, "rtCmdClearColor", publish);
+        resolve_core(library, @rtCmdClearDepth, "rtCmdClearDepth", publish);
+        resolve_core(library, @rtCmdClearStencil, "rtCmdClearStencil", publish);
+        resolve_core(library, @rtCmdSetViewport, "rtCmdSetViewport", publish);
+        resolve_core(library, @rtCmdSetScissor, "rtCmdSetScissor", publish);
+        resolve_core(library, @rtCmdUseProgram, "rtCmdUseProgram", publish);
+        resolve_core(library, @rtCmdSetUniformData, "rtCmdSetUniformData", publish);
+        resolve_core(library, @rtCmdSetStorageData, "rtCmdSetStorageData", publish);
+        resolve_core(library, @rtCmdBindBuffer, "rtCmdBindBuffer", publish);
+        resolve_core(library, @rtCmdBindTexture, "rtCmdBindTexture", publish);
+        resolve_core(library, @rtCmdBindSampler, "rtCmdBindSampler", publish);
+        resolve_core(library, @rtCmdSetVertexBuffer, "rtCmdSetVertexBuffer", publish);
+        resolve_core(library, @rtCmdSetIndexBuffer, "rtCmdSetIndexBuffer", publish);
+        resolve_core(library, @rtCmdDraw, "rtCmdDraw", publish);
+        resolve_core(library, @rtCmdDrawInstanced, "rtCmdDrawInstanced", publish);
+        resolve_core(library, @rtCmdDrawIndexed, "rtCmdDrawIndexed", publish);
+        resolve_core(library, @rtCmdDrawIndexedInstanced, "rtCmdDrawIndexedInstanced", publish);
+        resolve_core(library, @rtCmdDispatch, "rtCmdDispatch", publish);
+        resolve_core(library, @rtQueueCreate, "rtQueueCreate", publish);
+        resolve_core(library, @rtQueueDestroy, "rtQueueDestroy", publish);
+        resolve_core(library, @rtQueueWait, "rtQueueWait", publish);
+        resolve_core(library, @rtQueueSubmit, "rtQueueSubmit", publish);
+        resolve_core(library, @rtQueueFlush, "rtQueueFlush", publish);
+        resolve_core(library, @rtTimepointWait, "rtTimepointWait", publish);
+        resolve_core(library, @rtTimepointReached, "rtTimepointReached", publish);
+        resolve_core(library, @rtFramebufferCreate, "rtFramebufferCreate", publish);
+        resolve_core(library, @rtFramebufferDestroy, "rtFramebufferDestroy", publish);
+        resolve_core(library, @rtFramebufferColorView, "rtFramebufferColorView", publish);
+        resolve_core(library, @rtFramebufferSetColorView, "rtFramebufferSetColorView", publish);
+        resolve_core(library, @rtFramebufferSetDepthView, "rtFramebufferSetDepthView", publish);
+        resolve_core(library, @rtFramebufferSetStencilView, "rtFramebufferSetStencilView", publish);
+        resolve_core(library, @rtProgramCreate, "rtProgramCreate", publish);
+        resolve_core(library, @rtProgramDestroy, "rtProgramDestroy", publish);
+        resolve_core(library, @rtProgramSetLayout, "rtProgramSetLayout", publish);
+        resolve_core(library, @rtProgramSetSource, "rtProgramSetSource", publish);
+        resolve_core(library, @rtProgramSetRasterState, "rtProgramSetRasterState", publish);
+        resolve_core(library, @rtProgramSetBlendState, "rtProgramSetBlendState", publish);
+        resolve_core(library, @rtProgramFinalize, "rtProgramFinalize", publish);
+        resolve_core(library, @rtProgramUniformLocation, "rtProgramUniformLocation", publish);
+        resolve_core(library, @rtProgramInputLocation, "rtProgramInputLocation", publish);
+        resolve_core(library, @rtProgramOutputLocation, "rtProgramOutputLocation", publish);
+        resolve_core(library, @rtBufferCreate, "rtBufferCreate", publish);
+        resolve_core(library, @rtBufferDestroy, "rtBufferDestroy", publish);
+        resolve_core(library, @rtBufferSetStorage, "rtBufferSetStorage", publish);
+        resolve_core(library, @rtBufferRead, "rtBufferRead", publish);
+        resolve_core(library, @rtBufferMap, "rtBufferMap", publish);
+        resolve_core(library, @rtBufferUnmap, "rtBufferUnmap", publish);
+        resolve_core(library, @rtCmdBufferData, "rtCmdBufferData", publish);
+        resolve_core(library, @rtCmdBufferCopy, "rtCmdBufferCopy", publish);
+        resolve_core(library, @rtCmdBufferCopyToTexture, "rtCmdBufferCopyToTexture", publish);
+        resolve_core(library, @rtCmdBufferBarrier, "rtCmdBufferBarrier", publish);
+        resolve_core(library, @rtTextureCreate, "rtTextureCreate", publish);
+        resolve_core(library, @rtTextureDestroy, "rtTextureDestroy", publish);
+        resolve_core(library, @rtTextureSetStorage, "rtTextureSetStorage", publish);
+        resolve_core(library, @rtCmdTextureData, "rtCmdTextureData", publish);
+        resolve_core(library, @rtCmdTextureCopy, "rtCmdTextureCopy", publish);
+        resolve_core(library, @rtCmdTextureCopyToBuffer, "rtCmdTextureCopyToBuffer", publish);
+        resolve_core(library, @rtCmdTextureBarrier, "rtCmdTextureBarrier", publish);
+        resolve_core(library, @rtTextureViewCreate, "rtTextureViewCreate", publish);
+        resolve_core(library, @rtTextureViewDestroy, "rtTextureViewDestroy", publish);
+        resolve_core(library, @rtTextureViewExtent, "rtTextureViewExtent", publish);
+        resolve_core(library, @rtTextureViewSetTexture, "rtTextureViewSetTexture", publish);
+        resolve_core(library, @rtTextureViewRead, "rtTextureViewRead", publish);
+        resolve_core(library, @rtSamplerCreate, "rtSamplerCreate", publish);
+        resolve_core(library, @rtSamplerDestroy, "rtSamplerDestroy", publish);
+        resolve_core(library, @rtSamplerSetFilter, "rtSamplerSetFilter", publish);
+        resolve_core(library, @rtSamplerSetAddress, "rtSamplerSetAddress", publish);
+        resolve_core(library, @rtSamplerSetAnisotropy, "rtSamplerSetAnisotropy", publish);
+        resolve_core(library, @rtSamplerSetLod, "rtSamplerSetLod", publish);
+        resolve_core(library, @rtCommandBufferContinue, "rtCommandBufferContinue", publish);
+        resolve_core(library, @rtCommandBufferContinueRendering, "rtCommandBufferContinueRendering", publish);
+        resolve_core(library, @rtCmdClear, "rtCmdClear", publish);
+        resolve_core(library, @rtSwapchainCreate, "rtSwapchainCreate", publish);
+        resolve_core(library, @rtSwapchainDestroy, "rtSwapchainDestroy", publish);
+        resolve_core(library, @rtSwapchainResize, "rtSwapchainResize", publish);
+        resolve_core(library, @rtSwapchainAcquire, "rtSwapchainAcquire", publish);
+        resolve_core(library, @rtSwapchainPresent, "rtSwapchainPresent", publish);
+        resolve_core(library, @rtTextureViewSetFilter, "rtTextureViewSetFilter", publish);
+        resolve_core(library, @rtTextureViewSetAddress, "rtTextureViewSetAddress", publish);
+        resolve_core(library, @rtTextureViewSetAnisotropy, "rtTextureViewSetAnisotropy", publish);
+        resolve_core(library, @rtTextureViewSetLod, "rtTextureViewSetLod", publish);
+    }
+
+    template<typename proc_t>
+    fn resolve_core(std::lib& library, mut proc_t*& output, char* name, bool publish) ! std::not_found | std::allocation_failure | std::overflow {
+        proc_t* address = nullptr;
+        library.get_address(@address, name) ?? {
+            case void: yield;
+            default failure: raise $failure;
+        };
+        if (publish) { output = address; }
+    }
+
     fn clear_core_functions() -> void {
         rtInit = nullptr;
         rtSettingSet = nullptr;
@@ -250,7 +271,14 @@ export namespace rt {
     export fn GetProcAddress(char* name) -> rt_proc_t {
         if (!backend_library.has_value() || name == nullptr) { return nullptr; }
         rt_proc_t address = nullptr;
-        resolve_core<void>(@address, name);
+        backend_library.value() ?? {
+            case std::lib& library:
+                resolve_core<void>(library, @address, name, true) ?? {
+                    default: return nullptr;
+                };
+                yield;
+            default: return nullptr;
+        };
         return address;
     }
 }

@@ -64,3 +64,11 @@ targets:
     entry: examples/01-triangle/main.cb
     source-paths:
       - .
+  test_backend_loading:
+    type: executable
+    entry: tests/backend_loading/main.cb
+    source-paths:
+      - .
+  test_incomplete_backend:
+    type: shared
+    entry: tests/backend_loading/incomplete.cb

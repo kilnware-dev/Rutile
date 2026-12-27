@@ -1,0 +1,110 @@
+import <std::string_view>;
+import <std::string>;
+import <std::vector>;
+import <std::error>;
+
+export enum class ir_type_kind : i32 {
+    void_type, boolean, signed_integer, unsigned_integer, floating, vector, matrix, record
+}
+
+export enum class ir_opcode : i32 {
+    literal = 1, zero, local_address, member_address, uniform_value,
+    load, store, extract, construct, convert, negate, logical_not,
+    add, subtract, multiply, divide, equal, not_equal, less, less_equal,
+    greater, greater_equal, branch, branch_false, ret, call, dot, maximum
+}
+
+export class ir_range {
+    usize offset;
+    usize count;
+}
+
+export class ir_type {
+    ir_type_kind kind;
+    i32 element;
+    i32 width;
+    ir_range name;
+    i32 base;
+    i32 first_field;
+    i32 field_count;
+    usize components;
+}
+
+export class ir_field {
+    ir_range name;
+    i32 type;
+    bool position;
+}
+
+export class ir_uniform {
+    ir_range name;
+    i32 type;
+    i32 set;
+    i32 binding;
+}
+
+export class ir_function {
+    ir_range name;
+    i32 stage;
+    i32 result;
+    i32 first_local;
+    i32 parameter_count;
+    i32 local_count;
+    i32 first_instruction;
+    i32 instruction_count;
+}
+
+export class ir_local {
+    ir_range name;
+    i32 type;
+    bool parameter;
+}
+
+export class ir_instruction {
+    ir_opcode operation;
+    i32 type;
+    i32[4] operands;
+    ir_range literal;
+    u32 floating_bits; // Decoded from a version-2 binary32 literal payload.
+}
+
+export class ir_interface {
+    i32 function;
+    i32 direction;
+    i32 member;
+    i32 type;
+    i32 location;
+    i32 span;
+}
+
+export class ir_attribute {
+    i32 owner_kind;
+    i32 owner;
+    ir_range key;
+    ir_range value;
+}
+
+export class invalid_ir {
+    usize row;
+    std::string_view reason;
+
+    fn invalid_ir(usize row, std::string_view reason)
+        : this.row = row, this.reason = reason {}
+}
+
+export class ir_module {
+    // All spelling ranges refer to this immutable owned artifact.
+    std::string artifact;
+    std::vector<ir_type> types;
+    std::vector<ir_field> fields;
+    std::vector<ir_uniform> uniforms;
+    std::vector<ir_function> functions;
+    std::vector<ir_local> locals;
+    std::vector<ir_instruction> instructions;
+    std::vector<ir_interface> interfaces;
+    std::vector<ir_attribute> attributes;
+
+    fn spelling(this, ir_range text) -> std::string_view {
+        return std::string_view(this.artifact.data() + text.offset, text.count);
+    }
+}

@@ -1,0 +1,651 @@
+include "module.cb";
+
+import "module.cb";
+import <std::vector>;
+import <std::error>;
+import <std::string_view>;
+import <std::limits>;
+import <std::bytes>;
+
+// The debugger reads these values according to the corresponding IR type.
+// The reference engine favors transparent typed values over bit-punning.
+export class ir_component {
+    bool boolean;
+    i32 signed_integer;
+    u32 unsigned_integer;
+    f32 floating;
+}
+
+export class ir_slot {
+    i32 type;
+    usize offset;
+    usize count;
+    bool address;
+    bool ready;
+}
+
+export class execution_failure {
+    i32 function;
+    i32 instruction;
+    std::string_view reason;
+
+    fn execution_failure(i32 function, i32 instruction, std::string_view reason)
+        : this.function = function, this.instruction = instruction, this.reason = reason {}
+}
+
+// A suspended caller owns its original slots and component range. The
+// active child's ranges are appended, never aliasing caller storage.
+class ir_call_frame {
+    i32 function;
+    i32 instruction;
+    usize local_base;
+    usize value_base;
+    usize component_end;
+}
+
+export class ir_invocation {
+    // All storage belongs to this invocation. The immutable program must
+    // outlive it; no resource or global state is mutated during evaluation.
+    ir_module* program;
+    i32 function_id;
+    i32 next_instruction;
+    bool started;
+    bool complete;
+    bool failed;
+    ir_slot result;
+    std::vector<ir_slot> uniforms;
+    usize local_base;
+    usize value_base;
+    std::vector<ir_slot> locals;
+    std::vector<ir_slot> values;
+    std::vector<ir_component> components;
+    std::vector<ir_call_frame> frames;
+}
+
+// A stopped debugger can borrow typed views of the active frame. Stepping
+// can reallocate the backing storage; reacquire views after every step.
+export class ir_value_view {
+    i32 type;
+    ir_component* data;
+    usize count;
+}
+fn inspect_slot(ir_invocation& invocation, ir_slot slot) -> ir_value_view | std::no_value {
+    if (!slot.ready || slot.address) { return std::no_value(); }
+    ir_value_view view;
+    view.type = slot.type;
+    view.count = slot.count;
+    if (slot.count != 0) { view.data = invocation.components.data() + slot.offset; }
+    return view;
+}
+export fn inspect_local(ir_invocation& invocation, usize local) -> ir_value_view | std::no_value {
+    ir_function& function = invocation.program->functions.data()[(usize)invocation.function_id];
+    if (local >= (usize)function.local_count) { return std::no_value(); }
+    return inspect_slot(invocation, invocation.locals.data()[invocation.local_base + local]);
+}
+export fn inspect_value(ir_invocation& invocation, i32 instruction) -> ir_value_view | std::no_value {
+    ir_function& function = invocation.program->functions.data()[(usize)invocation.function_id];
+    if (instruction < function.first_instruction || instruction - function.first_instruction >= function.instruction_count) { return std::no_value(); }
+    return inspect_slot(invocation, invocation.values.data()[invocation.value_base + (usize)(instruction - function.first_instruction)]);
+}
+export fn inspect_result(ir_invocation& invocation) -> ir_value_view | std::no_value {
+    if (!invocation.complete) { return std::no_value(); }
+    return inspect_slot(invocation, invocation.result);
+}
+fn invalid(ir_invocation& invocation, std::string_view reason) -> execution_failure {
+    return execution_failure(invocation.function_id, invocation.next_instruction, reason);
+}
+
+fn allocate_slot(mut ir_invocation& invocation, i32 type) -> ir_slot ! std::overflow | std::allocation_failure {
+    ir_slot slot;
+    slot.type = type;
+    slot.offset = invocation.components.size();
+    slot.count = invocation.program->types.data()[(usize)type].components;
+    if (slot.count > usize::max - slot.offset) { raise std::overflow(); }
+    @invocation.components.resize(slot.offset + slot.count) ?? {
+        case void: yield;
+        default failure: raise $failure;
+    };
+    return slot;
+}
+
+fn allocate_frame_slots(mut ir_invocation& invocation, i32 function) ! std::allocation_failure | std::overflow {
+    ir_module& program = *invocation.program;
+    ir_function& definition = program.functions.data()[(usize)function];
+    for (i32 local = 0; local < definition.local_count; ++local) {
+        ir_slot slot = allocate_slot(@invocation, program.locals.data()[(usize)(definition.first_local + local)].type);
+        slot.ready = local >= definition.parameter_count;
+        @invocation.locals.push_back(slot) ?? { case void: yield; default failure: raise $failure; };
+    }
+    for (i32 instruction = 0; instruction < definition.instruction_count; ++instruction) {
+        ir_instruction& entry = program.instructions.data()[(usize)(definition.first_instruction + instruction)];
+        ir_slot slot = allocate_slot(@invocation, entry.type);
+        @invocation.values.push_back(slot) ?? { case void: yield; default failure: raise $failure; };
+    }
+}
+
+export fn begin_invocation(ir_module& program, i32 function) -> ir_invocation ! execution_failure | std::allocation_failure | std::overflow {
+    if (function < 0 || (usize)function >= program.functions.size()) {
+        raise execution_failure(function, -1, "invalid function");
+    }
+    ir_function& definition = program.functions.data()[(usize)function];
+    ir_invocation invocation;
+    invocation.program = &program;
+    invocation.function_id = function;
+    invocation.next_instruction = definition.first_instruction;
+    allocate_frame_slots(@invocation, function);
+    for (usize uniform = 0; uniform < program.uniforms.size(); ++uniform) {
+        ir_slot slot = allocate_slot(@invocation, program.uniforms.data()[uniform].type);
+        @invocation.uniforms.push_back(slot) ?? { case void: yield; default failure: raise $failure; };
+    }
+    invocation.result = allocate_slot(@invocation, definition.result);
+    return $invocation;
+}
+
+fn value_slot(ir_invocation& invocation, i32 id, bool address) -> ir_slot ! execution_failure {
+    ir_function& function = invocation.program->functions.data()[(usize)invocation.function_id];
+    if (id < function.first_instruction || id >= invocation.next_instruction) {
+        raise invalid(invocation, "invalid operand instruction");
+    }
+    ir_slot slot = invocation.values.data()[invocation.value_base + (usize)(id - function.first_instruction)];
+    if (!slot.ready || slot.address != address) { raise invalid(invocation, "unavailable operand"); }
+    return slot;
+}
+
+fn copy_components(mut ir_invocation& invocation, ir_slot destination, ir_slot source) {
+    mut ir_component* data = @invocation.components.data();
+    for (usize index = 0; index < destination.count; ++index) {
+        data[destination.offset + index] = data[source.offset + index];
+    }
+}
+
+fn truncate_frame_storage(mut ir_invocation& invocation, usize locals, usize values, usize components) {
+    while (invocation.locals.size() > locals) @invocation.locals.pop_back();
+    while (invocation.values.size() > values) @invocation.values.pop_back();
+    while (invocation.components.size() > components) @invocation.components.pop_back();
+}
+
+// Save argument descriptors before growing any arena. Descriptors contain
+// component offsets, not pointers into vector allocations.
+fn enter_call(mut ir_invocation& invocation, ir_instruction& instruction) ! execution_failure | std::allocation_failure | std::overflow {
+    i32 target_id = instruction.operands[0];
+    if (target_id < 0 || target_id >= invocation.function_id)
+        raise invalid(invocation, "invalid helper target");
+    ir_function& target = invocation.program->functions.data()[(usize)target_id];
+    if (target.stage != 0 || target.parameter_count > 3 || target.result != instruction.type ||
+        invocation.program->types.data()[(usize)target.result].kind == ir_type_kind::void_type)
+        raise invalid(invocation, "invalid helper signature");
+    ir_slot[3] arguments;
+    for (i32 index = 0; index < target.parameter_count; ++index) {
+        ir_slot source = value_slot(invocation, instruction.operands[(usize)index + 1], false);
+        i32 parameter_type = invocation.program->locals.data()[(usize)(target.first_local + index)].type;
+        if (source.type != parameter_type)
+            raise invalid(invocation, "helper argument type mismatch");
+        arguments[(usize)index] = source;
+    }
+
+    ir_call_frame caller;
+    caller.function = invocation.function_id;
+    caller.instruction = invocation.next_instruction;
+    caller.local_base = invocation.local_base;
+    caller.value_base = invocation.value_base;
+    caller.component_end = invocation.components.size();
+    @invocation.frames.push_back(caller) ?? { case void: yield; default failure: raise $failure; };
+
+    usize first_local = invocation.locals.size();
+    usize first_value = invocation.values.size();
+    allocate_frame_slots(@invocation, target_id) ?? {
+        case void: yield;
+        default failure:
+            truncate_frame_storage(@invocation, first_local, first_value, caller.component_end);
+            @invocation.frames.pop_back();
+            raise $failure;
+    };
+    mut ir_slot* locals = @invocation.locals.data();
+    for (i32 index = 0; index < target.parameter_count; ++index) {
+        usize local_index = first_local + (usize)index;
+        ir_slot destination = invocation.locals.data()[local_index];
+        copy_components(@invocation, destination, arguments[(usize)index]);
+        locals[local_index].ready = true;
+    }
+    invocation.local_base = first_local;
+    invocation.value_base = first_value;
+    invocation.function_id = target_id;
+    invocation.next_instruction = target.first_instruction;
+}
+
+fn return_step(mut ir_invocation& invocation, ir_instruction& instruction) ! execution_failure {
+    ir_function& function = invocation.program->functions.data()[(usize)invocation.function_id];
+    if (invocation.program->types.data()[(usize)instruction.type].kind != ir_type_kind::void_type)
+        raise invalid(invocation, "invalid return instruction");
+    bool has_value = invocation.program->types.data()[(usize)function.result].kind != ir_type_kind::void_type;
+    ir_slot source;
+    if (has_value) {
+        source = value_slot(invocation, instruction.operands[0], false);
+        if (source.type != function.result)
+            raise invalid(invocation, "return type mismatch");
+    } else if (instruction.operands[0] != -1) {
+        raise invalid(invocation, "unexpected return operand");
+    }
+    if (invocation.frames.empty()) {
+        if (has_value) copy_components(@invocation, invocation.result, source);
+        invocation.result.ready = true;
+        invocation.complete = true;
+        return;
+    }
+    if (!has_value)
+        raise invalid(invocation, "helper without a return value");
+    ir_call_frame caller = invocation.frames.data()[invocation.frames.size() - 1];
+    ir_function& definition = invocation.program->functions.data()[(usize)caller.function];
+    usize destination_index = caller.value_base + (usize)(caller.instruction - definition.first_instruction);
+    ir_slot destination = invocation.values.data()[destination_index];
+    if (destination.type != source.type || destination.count != source.count)
+        raise invalid(invocation, "helper result type mismatch");
+    copy_components(@invocation, destination, source);
+    mut ir_slot* values = @invocation.values.data();
+    values[destination_index].ready = true;
+
+    // Drop the child's live ranges, keeping caller slots and their backing
+    // storage. Repeated helper calls in loops reuse the allocated capacity.
+    truncate_frame_storage(@invocation, invocation.local_base, invocation.value_base, caller.component_end);
+    @invocation.frames.pop_back();
+    invocation.function_id = caller.function;
+    invocation.next_instruction = caller.instruction + 1;
+    invocation.local_base = caller.local_base;
+    invocation.value_base = caller.value_base;
+}
+
+fn member_slot(ir_invocation& invocation, ir_slot base, i32 member, i32 result_type) -> ir_slot ! execution_failure {
+    ir_type& type = invocation.program->types.data()[(usize)base.type];
+    if (member < 0) { raise invalid(invocation, "invalid member"); }
+    if (type.kind == ir_type_kind::record && member < type.field_count) {
+        for (i32 index = 0; index < member; ++index) {
+            i32 field_type = invocation.program->fields.data()[(usize)(type.first_field + index)].type;
+            base.offset += invocation.program->types.data()[(usize)field_type].components;
+        }
+        base.type = invocation.program->fields.data()[(usize)(type.first_field + member)].type;
+    } else if (type.kind == ir_type_kind::vector && member < type.width) {
+        base.offset += (usize)member;
+        base.type = type.element;
+    } else {
+        raise invalid(invocation, "invalid member selector");
+    }
+    if (base.type != result_type) { raise invalid(invocation, "member type mismatch"); }
+    base.count = invocation.program->types.data()[(usize)base.type].components;
+    return base;
+}
+
+// Float literals were rounded once by the compiler and decoded by the
+// reader. Materialize those bits, never reinterpret their source spelling.
+fn literal_value(ir_invocation& invocation, ir_instruction& instruction) -> ir_component ! execution_failure {
+    ir_component value;
+    ir_type_kind kind = invocation.program->types.data()[(usize)instruction.type].kind;
+    if (kind == ir_type_kind::floating) {
+        u32 bits = instruction.floating_bits;
+        std::bytes::copy(&value.floating, &bits, #sizeof(u32));
+        return value;
+    }
+    std::string_view text = invocation.program->spelling(instruction.literal);
+    if (kind == ir_type_kind::boolean) {
+        if (text.equals("true")) { value.boolean = true; return value; }
+        if (text.equals("false")) { return value; }
+        raise invalid(invocation, "invalid boolean literal");
+    }
+    if (kind != ir_type_kind::signed_integer && kind != ir_type_kind::unsigned_integer) {
+        raise invalid(invocation, "literal type not implemented by reference engine");
+    }
+    if (text.size() == 0) { raise invalid(invocation, "empty literal"); }
+    usize start = 0;
+    bool negative = text.data()[0] == '-';
+    if (negative) { ++start; }
+    if (start == text.size()) { raise invalid(invocation, "invalid integer literal"); }
+    u64 magnitude = 0;
+    for (usize index = start; index < text.size(); ++index) {
+        char digit = text.data()[index];
+        if (digit < '0' || digit > '9') { raise invalid(invocation, "invalid integer literal"); }
+        magnitude = magnitude * 10 + (u64)(digit - '0');
+        if (magnitude > (u64)u32::max) { raise invalid(invocation, "integer literal out of range"); }
+    }
+    if (kind == ir_type_kind::signed_integer) {
+        i64 number = (i64)magnitude;
+        if (negative) { number = -number; }
+        if (number < (i64)i32::min || number > (i64)i32::max) {
+            raise invalid(invocation, "signed literal out of range");
+        }
+        value.signed_integer = (i32)number;
+    } else {
+        if (negative) { raise invalid(invocation, "negative unsigned literal"); }
+        value.unsigned_integer = (u32)magnitude;
+    }
+    return value;
+}
+
+// A backend/debugger may supply a correctly typed flattened input without
+// exposing native memory addresses. The caller retains its components.
+export fn set_parameter(mut ir_invocation& invocation, i32 index, i32 type,
+                        ir_component* components, usize count) ! execution_failure {
+    ir_function& function = invocation.program->functions.data()[(usize)invocation.function_id];
+    if (invocation.started || invocation.complete || invocation.failed ||
+        index < 0 || index >= function.parameter_count) {
+        raise invalid(invocation, "parameter cannot be assigned");
+    }
+    mut ir_slot* slots = @invocation.locals.data();
+    mut ir_slot& slot = slots[invocation.local_base + (usize)index];
+    if (type != slot.type || count != slot.count || (count != 0 && components == nullptr)) {
+        raise invalid(invocation, "parameter type or size mismatch");
+    }
+    mut ir_component* data = @invocation.components.data();
+    for (usize component = 0; component < count; ++component) {
+        data[slot.offset + component] = components[component];
+    }
+    slot.ready = true;
+}
+
+export fn set_uniform(mut ir_invocation& invocation, usize index, i32 type,
+                      ir_component* components, usize count) ! execution_failure {
+    if (invocation.started || invocation.complete || invocation.failed || index >= invocation.uniforms.size()) {
+        raise invalid(invocation, "uniform cannot be assigned");
+    }
+    mut ir_slot* slots = @invocation.uniforms.data();
+    mut ir_slot& slot = slots[index];
+    if (type != slot.type || count != slot.count || (count != 0 && components == nullptr)) {
+        raise invalid(invocation, "uniform type or size mismatch");
+    }
+    mut ir_component* data = @invocation.components.data();
+    for (usize component = 0; component < count; ++component) {
+        data[slot.offset + component] = components[component];
+    }
+    slot.ready = true;
+}
+
+fn arithmetic(ir_invocation& invocation, ir_opcode operation, ir_type_kind kind,
+              ir_component left, ir_component right) -> ir_component ! execution_failure {
+    ir_component result;
+    if (kind == ir_type_kind::signed_integer) {
+        i64 a = (i64)left.signed_integer;
+        i64 b = (i64)right.signed_integer;
+        i64 value;
+        switch (operation) {
+            case ir_opcode::add: value = a + b; break;
+            case ir_opcode::subtract: value = a - b; break;
+            case ir_opcode::multiply: value = a * b; break;
+            case ir_opcode::divide:
+                if (b == 0) { raise invalid(invocation, "integer division by zero"); }
+                value = a / b;
+                break;
+            case ir_opcode::maximum:
+                value = a;
+                if (a < b) { value = b; }
+                break;
+            default: raise invalid(invocation, "invalid signed operation");
+        }
+        if (value < (i64)i32::min || value > (i64)i32::max) {
+            raise invalid(invocation, "signed arithmetic overflow");
+        }
+        result.signed_integer = (i32)value;
+    } else if (kind == ir_type_kind::unsigned_integer) {
+        u64 a = (u64)left.unsigned_integer;
+        u64 b = (u64)right.unsigned_integer;
+        u64 value;
+        switch (operation) {
+            case ir_opcode::add: value = a + b; break;
+            case ir_opcode::subtract: value = a - b; break;
+            case ir_opcode::multiply: value = a * b; break;
+            case ir_opcode::divide:
+                if (b == 0) { raise invalid(invocation, "integer division by zero"); }
+                value = a / b;
+                break;
+            case ir_opcode::maximum:
+                value = a;
+                if (a < b) { value = b; }
+                break;
+            default: raise invalid(invocation, "invalid unsigned operation");
+        }
+        result.unsigned_integer = (u32)(value & (u64)u32::max);
+    } else if (kind == ir_type_kind::floating) {
+        f32 a = left.floating;
+        f32 b = right.floating;
+        switch (operation) {
+            case ir_opcode::add: result.floating = a + b; break;
+            case ir_opcode::subtract: result.floating = a - b; break;
+            case ir_opcode::multiply: result.floating = a * b; break;
+            case ir_opcode::divide: result.floating = a / b; break;
+            case ir_opcode::maximum:
+                result.floating = a;
+                if (a < b) { result.floating = b; }
+                break;
+            default: raise invalid(invocation, "invalid floating operation");
+        }
+    } else {
+        raise invalid(invocation, "arithmetic operand is not numeric");
+    }
+    return result;
+}
+
+fn compare_result(ir_invocation& invocation, ir_opcode operation, bool equal, bool less, bool greater) -> bool ! execution_failure {
+    switch (operation) {
+        case ir_opcode::equal: return equal;
+        case ir_opcode::not_equal: return !equal;
+        case ir_opcode::less: return less;
+        case ir_opcode::less_equal: return less || equal;
+        case ir_opcode::greater: return greater;
+        case ir_opcode::greater_equal: return greater || equal;
+        default: raise invalid(invocation, "invalid comparison");
+    }
+}
+
+fn compare(ir_invocation& invocation, ir_opcode operation, ir_type_kind kind,
+           ir_component left, ir_component right) -> bool ! execution_failure {
+    if (kind == ir_type_kind::signed_integer) {
+        return compare_result(invocation, operation, left.signed_integer == right.signed_integer,
+                              left.signed_integer < right.signed_integer, left.signed_integer > right.signed_integer);
+    } else if (kind == ir_type_kind::unsigned_integer) {
+        return compare_result(invocation, operation, left.unsigned_integer == right.unsigned_integer,
+                              left.unsigned_integer < right.unsigned_integer, left.unsigned_integer > right.unsigned_integer);
+    } else if (kind == ir_type_kind::floating) {
+        return compare_result(invocation, operation, left.floating == right.floating,
+                              left.floating < right.floating, left.floating > right.floating);
+    } else if (kind == ir_type_kind::boolean) {
+        if (operation != ir_opcode::equal && operation != ir_opcode::not_equal) {
+            raise invalid(invocation, "boolean ordering");
+        }
+        return compare_result(invocation, operation, left.boolean == right.boolean, false, false);
+    }
+    raise invalid(invocation, "comparison operands are not scalar");
+}
+
+fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::allocation_failure | std::overflow {
+    ir_module& program = *invocation.program;
+    ir_function& function = program.functions.data()[(usize)invocation.function_id];
+    i32 pc = invocation.next_instruction;
+    if (pc < function.first_instruction || pc - function.first_instruction >= function.instruction_count) {
+        raise invalid(invocation, "instruction outside function");
+    }
+    ir_instruction& instruction = program.instructions.data()[(usize)pc];
+    // These instructions change the active frame and can invalidate data
+    // pointers. Handle them before borrowing any slots or components.
+    if (instruction.operation == ir_opcode::call) {
+        enter_call(@invocation, instruction);
+        return;
+    }
+    if (instruction.operation == ir_opcode::ret) {
+        return_step(@invocation, instruction);
+        return;
+    }
+    mut ir_slot* slots = @invocation.values.data();
+    mut ir_slot& output = slots[invocation.value_base + (usize)(pc - function.first_instruction)];
+    ir_type& type = program.types.data()[(usize)instruction.type];
+    i32 a = instruction.operands[0];
+    i32 b = instruction.operands[1];
+    ir_opcode operation = instruction.operation;
+    mut ir_component* data = @invocation.components.data();
+
+    if (operation == ir_opcode::literal) {
+        if (output.count != 1) { raise invalid(invocation, "invalid literal type"); }
+        data[output.offset] = literal_value(invocation, instruction);
+        output.ready = true;
+    } else if (operation == ir_opcode::zero) {
+        if (type.kind == ir_type_kind::void_type) { raise invalid(invocation, "invalid zero type"); }
+        for (usize index = 0; index < output.count; ++index) {
+            ir_component zero;
+            data[output.offset + index] = zero;
+        }
+        output.ready = true;
+    } else if (operation == ir_opcode::local_address) {
+        if (a < function.first_local || a - function.first_local >= function.local_count) {
+            raise invalid(invocation, "invalid local");
+        }
+        ir_slot local = invocation.locals.data()[invocation.local_base + (usize)(a - function.first_local)];
+        if (!local.ready || local.type != instruction.type) { raise invalid(invocation, "unavailable local"); }
+        output = local;
+        output.address = true;
+    } else if (operation == ir_opcode::member_address) {
+        output = member_slot(invocation, value_slot(invocation, a, true), b, instruction.type);
+    } else if (operation == ir_opcode::uniform_value) {
+        if (a < 0 || (usize)a >= invocation.uniforms.size()) { raise invalid(invocation, "invalid uniform"); }
+        ir_slot source = invocation.uniforms.data()[(usize)a];
+        if (!source.ready || source.type != output.type) { raise invalid(invocation, "unavailable uniform"); }
+        copy_components(@invocation, output, source);
+        output.ready = true;
+    } else if (operation == ir_opcode::load || operation == ir_opcode::extract) {
+        ir_slot source = value_slot(invocation, a, operation == ir_opcode::load);
+        if (operation == ir_opcode::extract) { source = member_slot(invocation, source, b, instruction.type); }
+        if (source.type != output.type) { raise invalid(invocation, "load type mismatch"); }
+        copy_components(@invocation, output, source);
+        output.ready = true;
+    } else if (operation == ir_opcode::store) {
+        ir_slot destination = value_slot(invocation, a, true);
+        ir_slot source = value_slot(invocation, b, false);
+        if (type.kind != ir_type_kind::void_type || destination.type != source.type) {
+            raise invalid(invocation, "store type mismatch");
+        }
+        copy_components(@invocation, destination, source);
+    } else if (operation == ir_opcode::construct) {
+        if (type.kind != ir_type_kind::vector) { raise invalid(invocation, "invalid vector construction"); }
+        usize filled = 0;
+        bool ended = false;
+        for (usize operand = 0; operand < 4; ++operand) {
+            i32 id = instruction.operands[operand];
+            if (id == -1) { ended = true; continue; }
+            if (ended) { raise invalid(invocation, "nonconsecutive vector operands"); }
+            ir_slot source = value_slot(invocation, id, false);
+            ir_type& input = program.types.data()[(usize)source.type];
+            if (source.type == type.element && operand == 0 && instruction.operands[1] == -1) {
+                for (usize index = 0; index < output.count; ++index) {
+                    data[output.offset + index] = data[source.offset];
+                }
+                filled = output.count;
+            } else {
+                if ((source.type != type.element && (input.kind != ir_type_kind::vector || input.element != type.element)) ||
+                    source.count > output.count - filled) { raise invalid(invocation, "vector construction type or width mismatch"); }
+                for (usize index = 0; index < source.count; ++index) {
+                    data[output.offset + filled] = data[source.offset + index];
+                    ++filled;
+                }
+            }
+        }
+        if (filled != output.count) { raise invalid(invocation, "vector construction width mismatch"); }
+        output.ready = true;
+    } else if (operation == ir_opcode::negate || operation == ir_opcode::logical_not) {
+        ir_slot source = value_slot(invocation, a, false);
+        if (source.type != output.type) { raise invalid(invocation, "unary type mismatch"); }
+        if (operation == ir_opcode::logical_not) {
+            if (type.kind != ir_type_kind::boolean) { raise invalid(invocation, "invalid logical operand"); }
+            data[output.offset].boolean = !data[source.offset].boolean;
+        } else {
+            ir_type_kind element = type.kind;
+            if (type.kind == ir_type_kind::vector) { element = program.types.data()[(usize)type.element].kind; }
+            ir_component zero;
+            for (usize index = 0; index < output.count; ++index) {
+                if (element == ir_type_kind::floating) {
+                    data[output.offset + index].floating = -data[source.offset + index].floating;
+                } else {
+                    data[output.offset + index] = arithmetic(invocation, ir_opcode::subtract, element, zero, data[source.offset + index]);
+                }
+            }
+        }
+        output.ready = true;
+    } else if (operation == ir_opcode::add || operation == ir_opcode::subtract ||
+               operation == ir_opcode::multiply || operation == ir_opcode::divide || operation == ir_opcode::maximum) {
+        ir_slot left = value_slot(invocation, a, false);
+        ir_slot right = value_slot(invocation, b, false);
+        ir_type_kind element = type.kind;
+        bool splat_left = false;
+        bool splat_right = false;
+        if (type.kind == ir_type_kind::vector) {
+            element = program.types.data()[(usize)type.element].kind;
+            splat_left = left.type == type.element && operation == ir_opcode::multiply;
+            splat_right = right.type == type.element && (operation == ir_opcode::multiply || operation == ir_opcode::divide);
+        }
+        if ((left.type != output.type && !splat_left) || (right.type != output.type && !splat_right) ||
+            (splat_left && splat_right)) { raise invalid(invocation, "arithmetic type mismatch or unsupported matrix operation"); }
+        for (usize index = 0; index < output.count; ++index) {
+            usize left_index = index;
+            usize right_index = index;
+            if (splat_left) { left_index = 0; }
+            if (splat_right) { right_index = 0; }
+            data[output.offset + index] = arithmetic(invocation, operation, element,
+                data[left.offset + left_index], data[right.offset + right_index]);
+        }
+        output.ready = true;
+    } else if (operation == ir_opcode::equal || operation == ir_opcode::not_equal ||
+               operation == ir_opcode::less || operation == ir_opcode::less_equal ||
+               operation == ir_opcode::greater || operation == ir_opcode::greater_equal) {
+        ir_slot left = value_slot(invocation, a, false);
+        ir_slot right = value_slot(invocation, b, false);
+        if (left.type != right.type || type.kind != ir_type_kind::boolean ||
+            left.count != 1 || right.count != 1) { raise invalid(invocation, "comparison type mismatch"); }
+        data[output.offset].boolean = compare(invocation, operation, program.types.data()[(usize)left.type].kind,
+                                             data[left.offset], data[right.offset]);
+        output.ready = true;
+    } else if (operation == ir_opcode::dot) {
+        ir_slot left = value_slot(invocation, a, false);
+        ir_slot right = value_slot(invocation, b, false);
+        ir_type& vector = program.types.data()[(usize)left.type];
+        if (left.type != right.type || vector.kind != ir_type_kind::vector || vector.element != output.type ||
+            type.kind != ir_type_kind::floating) { raise invalid(invocation, "dot operand mismatch"); }
+        f32 sum = 0.0;
+        for (usize index = 0; index < left.count; ++index) {
+            sum = sum + data[left.offset + index].floating * data[right.offset + index].floating;
+        }
+        data[output.offset].floating = sum;
+        output.ready = true;
+    } else if (operation == ir_opcode::branch || operation == ir_opcode::branch_false) {
+        if (type.kind != ir_type_kind::void_type) { raise invalid(invocation, "invalid branch type"); }
+        i32 target = a;
+        if (operation == ir_opcode::branch_false) {
+            ir_slot condition = value_slot(invocation, a, false);
+            if (program.types.data()[(usize)condition.type].kind != ir_type_kind::boolean) {
+                raise invalid(invocation, "invalid branch condition");
+            }
+            target = b;
+            if (data[condition.offset].boolean) { target = pc + 1; }
+        }
+        if (target < function.first_instruction || target - function.first_instruction >= function.instruction_count) {
+            raise invalid(invocation, "branch outside function");
+        }
+        invocation.next_instruction = target;
+        return;
+    } else {
+        raise invalid(invocation, "opcode not implemented by reference engine");
+    }
+    invocation.next_instruction = pc + 1;
+}
+
+// Exactly one instruction per call, no hidden loop or host JIT execution.
+// An execution failure is terminal. A missing initial parameter can be
+// supplied before the first instruction has executed.
+export fn step(mut ir_invocation& invocation) ! execution_failure | std::allocation_failure | std::overflow {
+    if (invocation.complete || invocation.failed) { raise invalid(invocation, "invocation is finished"); }
+    if (!invocation.started) {
+        ir_function& function = invocation.program->functions.data()[(usize)invocation.function_id];
+        for (i32 index = 0; index < function.parameter_count; ++index) {
+            if (!invocation.locals.data()[(usize)index].ready) { raise invalid(invocation, "missing invocation parameter"); }
+        }
+        invocation.started = true;
+    }
+    execute_step(@invocation) ?? {
+        default failure:
+            invocation.failed = true;
+            raise $failure;
+    };
+}
