@@ -1,3 +1,5 @@
+import "resource/resource.cb";
+import "resource/handles.cb";
 import <std::string_view>;
 import "resource/swapchain.cb";
 import "platform/main.cb";
@@ -9,18 +11,18 @@ import "resource/command_buffer.cb";
 import "vk/vulkan.cb";
 
 export extern "C" fn rtQueueCreate(rt_queue_capability capability) -> rt_queue {
-    return rtvk::queue_to_handle(rtvk::virtual_queue_create(rtvk::get_current_context(), capability));
+    return rtvk::to_handle<rt_queue, rtvk::virtual_queue>(rtvk::virtual_queue_create(rtvk::get_current_context(), capability));
 }
 
 export extern "C" fn rtQueueDestroy(rt_queue queue) -> void {
-    rtvk::virtual_queue_destroy(rtvk::queue_from_handle(queue));
+    rtvk::virtual_queue_destroy(rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue));
 }
 
 export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer) -> rt_timepoint {
     return rtvk::virtual_queue_submit(
         rtvk::get_current_context(),
-        rtvk::queue_from_handle(queue),
-        rtvk::command_buffer_from_handle(command_buffer)
+        rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue),
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer)
     );
 }
 
@@ -33,11 +35,11 @@ export extern "C" fn rtTimepointWait(rt_timepoint timepoint) -> void {
 }
 
 export extern "C" fn rtQueueWait(rt_queue queue, rt_timepoint timepoint) -> void {
-    rtvk::virtual_queue_wait(rtvk::get_current_context(), rtvk::queue_from_handle(queue), timepoint);
+    rtvk::virtual_queue_wait(rtvk::get_current_context(), rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue), timepoint);
 }
 
 export extern "C" fn rtQueueFlush(rt_queue queue) -> rt_timepoint {
-    return rtvk::virtual_queue_flush(rtvk::get_current_context(), rtvk::queue_from_handle(queue));
+    return rtvk::virtual_queue_flush(rtvk::get_current_context(), rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue));
 }
 
 namespace rtvk {
@@ -51,16 +53,8 @@ namespace rtvk {
     export class virtual_queue {
         bool valid;
 
-        fn virtual_queue(mut this)
+        fn virtual_queue()
             : this.valid = true {}
-    }
-
-    export fn queue_from_handle(rt_queue handle) -> mut rtvk::virtual_queue* {
-        return (mut rtvk::virtual_queue*)handle;
-    }
-
-    export fn queue_to_handle(mut rtvk::virtual_queue* handle) -> rt_queue {
-        return (rt_queue)handle;
     }
 
     export fn virtual_queue_create(
@@ -126,10 +120,11 @@ namespace rtvk {
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &lowered.command;
         submit.signalSemaphoreCount = 1;
-        submit.pSignalSemaphores = &s.finished[s.index];
+        submit.pSignalSemaphores = &s.images.data()[(usize)s.index].finished;
         if (!vk_check(vk::vkQueueSubmit(c.queue, 1, &submit, nullptr), std::string_view("queue submit"))) {
             return (rt_timepoint)0;
         }
+        s.submitted = true;
         // Serialized bootstrap path: actual completion before command storage is reused.
         if (!vk_check(vk::vkQueueWaitIdle(c.queue), std::string_view("queue wait"))) {
             return (rt_timepoint)0;
@@ -138,7 +133,6 @@ namespace rtvk {
         lowered_command_buffer_destroy(c, @lowered);
         c.completed = c.completed + 1;
         s.rendered = (rt_timepoint)c.completed;
-        s.submitted = true;
         data.ready = false;
         return s.rendered;
     }

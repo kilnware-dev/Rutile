@@ -18,7 +18,7 @@ export class ExternalFormatQNX {
     mut void* pNext;
     u64 externalFormat;
 
-    fn ExternalFormatQNX(mut this)
+    fn ExternalFormatQNX()
         : this.sType = vk::StructureType::eExternalFormatQNX {}
 }
 
@@ -27,7 +27,7 @@ export class PhysicalDeviceExternalMemoryScreenBufferFeaturesQNX {
     mut void* pNext;
     Bool32 screenBufferImport;
 
-    fn PhysicalDeviceExternalMemoryScreenBufferFeaturesQNX(mut this)
+    fn PhysicalDeviceExternalMemoryScreenBufferFeaturesQNX()
         : this.sType = vk::StructureType::ePhysicalDeviceExternalMemoryScreenBufferFeaturesQNX {}
 }
 
@@ -44,7 +44,7 @@ export class ScreenBufferFormatPropertiesQNX {
     ChromaLocation suggestedXChromaOffset;
     ChromaLocation suggestedYChromaOffset;
 
-    fn ScreenBufferFormatPropertiesQNX(mut this)
+    fn ScreenBufferFormatPropertiesQNX()
         : this.sType = vk::StructureType::eScreenBufferFormatPropertiesQNX {}
 }
 
@@ -54,7 +54,7 @@ export class ScreenBufferPropertiesQNX {
     DeviceSize allocationSize;
     u32 memoryTypeBits;
 
-    fn ScreenBufferPropertiesQNX(mut this)
+    fn ScreenBufferPropertiesQNX()
         : this.sType = vk::StructureType::eScreenBufferPropertiesQNX {}
 }
 

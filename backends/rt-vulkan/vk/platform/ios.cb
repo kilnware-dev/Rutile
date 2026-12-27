@@ -18,7 +18,7 @@ export class IOSSurfaceCreateInfoMVK {
     IOSSurfaceCreateFlagsMVK flags;
     void* pView;
 
-    fn IOSSurfaceCreateInfoMVK(mut this)
+    fn IOSSurfaceCreateInfoMVK()
         : this.sType = vk::StructureType::eIosSurfaceCreateInfoMVK {}
 }
 }

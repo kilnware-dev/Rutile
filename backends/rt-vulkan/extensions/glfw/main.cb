@@ -45,20 +45,16 @@ namespace rtvk {
         return true;
     }
 
-    // @GPT : dude. you are inside the rtvk namespace. WHY ARE YOU PUTTING RTVK INFRONT OF EVERYTHING oh my GOD
-    export fn create_glfw_surface(mut rtvk::context* ctx, mut GLFWwindow* window) -> vk::SurfaceKHR {
-        if (ctx == nullptr || create_surface == nullptr || window == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("initialize GLFW extension first"));
+    export fn create_glfw_surface(context& ctx, mut GLFWwindow* window) -> vk::SurfaceKHR {
+        if (create_surface == nullptr || window == nullptr) {
+            set_error(rt_error::improper_usage, "initialize GLFW extension first");
             return nullptr;
         }
 
-        mut vk::SurfaceKHR surface = nullptr;
-        // WHY LITTERALLY WHY OUTPUT A SINGLE oh my GOD AND YOURE PASSING CONTEXT BY POINTER INSTEAD OF REFERNCE CANT YOU GET ANYTHING RIGHTw
-        rtvk::context& c = *ctx;
-        if (!vk_check(create_surface(c.instance, window, nullptr, &surface), std::string_view("glfwCreateWindowSurface"))) {
+        vk::SurfaceKHR surface;
+        if (!vk_check(create_surface(ctx.instance(), window, nullptr, &surface), "glfwCreateWindowSurface")) {
             return nullptr;
         }
-
         return surface;
     }
 

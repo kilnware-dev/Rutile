@@ -45,7 +45,7 @@ export class CudaModuleCreateInfoNV {
     usize dataSize;
     void* pData;
 
-    fn CudaModuleCreateInfoNV(mut this)
+    fn CudaModuleCreateInfoNV()
         : this.sType = vk::StructureType::eCudaModuleCreateInfoNV {}
 }
 
@@ -68,7 +68,7 @@ export class ExecutionGraphPipelineCreateInfoAMDX {
     Pipeline basePipelineHandle;
     i32 basePipelineIndex;
 
-    fn ExecutionGraphPipelineCreateInfoAMDX(mut this)
+    fn ExecutionGraphPipelineCreateInfoAMDX()
         : this.sType = vk::StructureType::eExecutionGraphPipelineCreateInfoAMDX {}
 }
 
@@ -79,7 +79,7 @@ export class ExecutionGraphPipelineScratchSizeAMDX {
     DeviceSize maxSize;
     DeviceSize sizeGranularity;
 
-    fn ExecutionGraphPipelineScratchSizeAMDX(mut this)
+    fn ExecutionGraphPipelineScratchSizeAMDX()
         : this.sType = vk::StructureType::eExecutionGraphPipelineScratchSizeAMDX {}
 }
 
@@ -88,7 +88,7 @@ export class PhysicalDeviceCudaKernelLaunchFeaturesNV {
     mut void* pNext;
     Bool32 cudaKernelLaunchFeatures;
 
-    fn PhysicalDeviceCudaKernelLaunchFeaturesNV(mut this)
+    fn PhysicalDeviceCudaKernelLaunchFeaturesNV()
         : this.sType = vk::StructureType::ePhysicalDeviceCudaKernelLaunchFeaturesNV {}
 }
 
@@ -98,7 +98,7 @@ export class PhysicalDeviceCudaKernelLaunchPropertiesNV {
     u32 computeCapabilityMinor;
     u32 computeCapabilityMajor;
 
-    fn PhysicalDeviceCudaKernelLaunchPropertiesNV(mut this)
+    fn PhysicalDeviceCudaKernelLaunchPropertiesNV()
         : this.sType = vk::StructureType::ePhysicalDeviceCudaKernelLaunchPropertiesNV {}
 }
 
@@ -107,7 +107,7 @@ export class PhysicalDeviceDenseGeometryFormatFeaturesAMDX {
     mut void* pNext;
     Bool32 denseGeometryFormat;
 
-    fn PhysicalDeviceDenseGeometryFormatFeaturesAMDX(mut this)
+    fn PhysicalDeviceDenseGeometryFormatFeaturesAMDX()
         : this.sType = vk::StructureType::ePhysicalDeviceDenseGeometryFormatFeaturesAMDX {}
 }
 
@@ -116,7 +116,7 @@ export class PhysicalDeviceDisplacementMicromapFeaturesNV {
     mut void* pNext;
     Bool32 displacementMicromap;
 
-    fn PhysicalDeviceDisplacementMicromapFeaturesNV(mut this)
+    fn PhysicalDeviceDisplacementMicromapFeaturesNV()
         : this.sType = vk::StructureType::ePhysicalDeviceDisplacementMicromapFeaturesNV {}
 }
 
@@ -125,7 +125,7 @@ export class PhysicalDeviceDisplacementMicromapPropertiesNV {
     mut void* pNext;
     u32 maxDisplacementMicromapSubdivisionLevel;
 
-    fn PhysicalDeviceDisplacementMicromapPropertiesNV(mut this)
+    fn PhysicalDeviceDisplacementMicromapPropertiesNV()
         : this.sType = vk::StructureType::ePhysicalDeviceDisplacementMicromapPropertiesNV {}
 }
 
@@ -134,7 +134,7 @@ export class PhysicalDeviceMultiLevelAccelerationStructureFeaturesAMDX {
     mut void* pNext;
     Bool32 multiLevelAccelerationStructure;
 
-    fn PhysicalDeviceMultiLevelAccelerationStructureFeaturesAMDX(mut this)
+    fn PhysicalDeviceMultiLevelAccelerationStructureFeaturesAMDX()
         : this.sType = vk::StructureType::ePhysicalDeviceMultiLevelAccelerationStructureFeaturesAMDX {}
 }
 
@@ -144,7 +144,7 @@ export class PhysicalDeviceShaderEnqueueFeaturesAMDX {
     Bool32 shaderEnqueue;
     Bool32 shaderMeshEnqueue;
 
-    fn PhysicalDeviceShaderEnqueueFeaturesAMDX(mut this)
+    fn PhysicalDeviceShaderEnqueueFeaturesAMDX()
         : this.sType = vk::StructureType::ePhysicalDeviceShaderEnqueueFeaturesAMDX {}
 }
 
@@ -159,7 +159,7 @@ export class PhysicalDeviceShaderEnqueuePropertiesAMDX {
     u32 maxExecutionGraphWorkgroupCount[3];
     u32 maxExecutionGraphWorkgroups;
 
-    fn PhysicalDeviceShaderEnqueuePropertiesAMDX(mut this)
+    fn PhysicalDeviceShaderEnqueuePropertiesAMDX()
         : this.sType = vk::StructureType::ePhysicalDeviceShaderEnqueuePropertiesAMDX {}
 }
 
@@ -169,7 +169,7 @@ export class PipelineShaderStageNodeCreateInfoAMDX {
     char* pName;
     u32 index;
 
-    fn PipelineShaderStageNodeCreateInfoAMDX(mut this)
+    fn PipelineShaderStageNodeCreateInfoAMDX()
         : this.sType = vk::StructureType::ePipelineShaderStageNodeCreateInfoAMDX {}
 }
 
@@ -197,7 +197,7 @@ export class CudaFunctionCreateInfoNV {
     CudaModuleNV module_;
     char* pName;
 
-    fn CudaFunctionCreateInfoNV(mut this)
+    fn CudaFunctionCreateInfoNV()
         : this.sType = vk::StructureType::eCudaFunctionCreateInfoNV {}
 }
 
@@ -217,7 +217,7 @@ export class CudaLaunchInfoNV {
     usize extraCount;
     void** pExtras;
 
-    fn CudaLaunchInfoNV(mut this)
+    fn CudaLaunchInfoNV()
         : this.sType = vk::StructureType::eCudaLaunchInfoNV {}
 }
 

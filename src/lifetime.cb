@@ -134,6 +134,7 @@ export namespace rt {
         backend_library.value() ?? {
             case std::lib& library:
                 discard library.get_address(@output, name);
+                yield;
 
             default no_value:
                 clib::puts("invariant broken: backend library is empty");
@@ -248,8 +249,8 @@ export namespace rt {
     // Resolve against the currently loaded backend, without exposing its handle.
     export fn GetProcAddress(char* name) -> rt_proc_t {
         if (!backend_library.has_value() || name == nullptr) { return nullptr; }
-        mut (extern "C" fn() -> void)* address = nullptr;
-        resolve_core(@address, name);
-        return (rt_proc_t)address;
+        rt_proc_t address = nullptr;
+        resolve_core<void>(@address, name);
+        return address;
     }
 }

@@ -1,5 +1,7 @@
 import "vk/vulkan.cb";
 import <windows>;
+import <std::vector>;
+import <std::error>;
 
 // Float member view of VkClearColorValue (four f32s, passed by pointer).
 
@@ -22,6 +24,20 @@ namespace rtvk {
         u32 range_count,
         vk::ImageSubresourceRange* ranges
     ) -> void;
+
+    extern "system" dynamic fn get_win32_presentation_support(vk::PhysicalDevice physical, u32 family) -> vk::Bool32;
+
+    export fn platform_instance_extensions(mut std::vector<char*>& extensions) -> void | std::allocation_failure | std::overflow {
+        @extensions.push_back("VK_KHR_win32_surface") ?? {
+            case void: return;
+            case std::allocation_failure failure: return failure;
+            case std::overflow failure: return failure;
+        };
+    }
+
+    export fn platform_queue_can_present(vk::PhysicalDevice physical, u32 family) -> bool {
+        return get_win32_presentation_support(physical, family) != 0;
+    }
 
     mut win32::HMODULE vulkan_module = nullptr;
 
@@ -80,6 +96,23 @@ namespace rtvk {
             return false;
         }
 
+        vk::vkGetPhysicalDeviceMemoryProperties = (vk::PFN_GetPhysicalDeviceMemoryProperties)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties");
+        if (vk::vkGetPhysicalDeviceMemoryProperties == nullptr) {
+            return false;
+        }
+
+        vk::vkEnumerateDeviceExtensionProperties = (vk::PFN_EnumerateDeviceExtensionProperties)vk::vkGetInstanceProcAddr(instance, "vkEnumerateDeviceExtensionProperties");
+        if (vk::vkEnumerateDeviceExtensionProperties == nullptr) {
+            return false;
+        }
+
+        if (presentation) {
+            get_win32_presentation_support = ((extern "system" fn(vk::PhysicalDevice, u32) -> vk::Bool32)*)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceWin32PresentationSupportKHR");
+            if (get_win32_presentation_support == nullptr) {
+                return false;
+            }
+        }
+
         vk::vkCreateDevice = (vk::PFN_CreateDevice)vk::vkGetInstanceProcAddr(instance, "vkCreateDevice");
         if (vk::vkCreateDevice == nullptr) {
             return false;
@@ -93,7 +126,7 @@ namespace rtvk {
         return true;
     }
 
-    export fn load_device(vk::Device device) -> bool {
+    export fn load_device(vk::Device device, bool presentation) -> bool {
         vk::vkDestroyDevice = (vk::PFN_DestroyDevice)vk::vkGetDeviceProcAddr(device, "vkDestroyDevice");
         if (vk::vkDestroyDevice == nullptr) {
             return false;
@@ -109,28 +142,68 @@ namespace rtvk {
             return false;
         }
 
+        vk::vkCreateBuffer = (vk::PFN_CreateBuffer)vk::vkGetDeviceProcAddr(device, "vkCreateBuffer");
+        if (vk::vkCreateBuffer == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyBuffer = (vk::PFN_DestroyBuffer)vk::vkGetDeviceProcAddr(device, "vkDestroyBuffer");
+        if (vk::vkDestroyBuffer == nullptr) {
+            return false;
+        }
+
+        vk::vkGetBufferMemoryRequirements = (vk::PFN_GetBufferMemoryRequirements)vk::vkGetDeviceProcAddr(device, "vkGetBufferMemoryRequirements");
+        if (vk::vkGetBufferMemoryRequirements == nullptr) {
+            return false;
+        }
+
+        vk::vkAllocateMemory = (vk::PFN_AllocateMemory)vk::vkGetDeviceProcAddr(device, "vkAllocateMemory");
+        if (vk::vkAllocateMemory == nullptr) {
+            return false;
+        }
+
+        vk::vkFreeMemory = (vk::PFN_FreeMemory)vk::vkGetDeviceProcAddr(device, "vkFreeMemory");
+        if (vk::vkFreeMemory == nullptr) {
+            return false;
+        }
+
+        vk::vkBindBufferMemory = (vk::PFN_BindBufferMemory)vk::vkGetDeviceProcAddr(device, "vkBindBufferMemory");
+        if (vk::vkBindBufferMemory == nullptr) {
+            return false;
+        }
+
+        vk::vkMapMemory = (vk::PFN_MapMemory)vk::vkGetDeviceProcAddr(device, "vkMapMemory");
+        if (vk::vkMapMemory == nullptr) {
+            return false;
+        }
+
+        vk::vkUnmapMemory = (vk::PFN_UnmapMemory)vk::vkGetDeviceProcAddr(device, "vkUnmapMemory");
+        if (vk::vkUnmapMemory == nullptr) {
+            return false;
+        }
+
         vk::vkCreateSwapchainKHR = (vk::PFN_CreateSwapchainKHR)vk::vkGetDeviceProcAddr(device, "vkCreateSwapchainKHR");
-        if (vk::vkCreateSwapchainKHR == nullptr) {
+        if (presentation && vk::vkCreateSwapchainKHR == nullptr) {
             return false;
         }
 
         vk::vkDestroySwapchainKHR = (vk::PFN_DestroySwapchainKHR)vk::vkGetDeviceProcAddr(device, "vkDestroySwapchainKHR");
-        if (vk::vkDestroySwapchainKHR == nullptr) {
+        if (presentation && vk::vkDestroySwapchainKHR == nullptr) {
             return false;
         }
 
         vk::vkGetSwapchainImagesKHR = (vk::PFN_GetSwapchainImagesKHR)vk::vkGetDeviceProcAddr(device, "vkGetSwapchainImagesKHR");
-        if (vk::vkGetSwapchainImagesKHR == nullptr) {
+        if (presentation && vk::vkGetSwapchainImagesKHR == nullptr) {
             return false;
         }
 
         vk::vkAcquireNextImageKHR = (vk::PFN_AcquireNextImageKHR)vk::vkGetDeviceProcAddr(device, "vkAcquireNextImageKHR");
-        if (vk::vkAcquireNextImageKHR == nullptr) {
+        if (presentation && vk::vkAcquireNextImageKHR == nullptr) {
             return false;
         }
 
         vk::vkQueuePresentKHR = (vk::PFN_QueuePresentKHR)vk::vkGetDeviceProcAddr(device, "vkQueuePresentKHR");
-        if (vk::vkQueuePresentKHR == nullptr) {
+        if (presentation && vk::vkQueuePresentKHR == nullptr) {
             return false;
         }
 
@@ -209,10 +282,21 @@ namespace rtvk {
         vk::vkGetPhysicalDeviceSurfaceFormatsKHR = nullptr;
         vk::vkDestroySurfaceKHR = nullptr;
         vk::vkCreateDevice = nullptr;
+        vk::vkEnumerateDeviceExtensionProperties = nullptr;
+        get_win32_presentation_support = nullptr;
         vk::vkGetDeviceProcAddr = nullptr;
         vk::vkDestroyDevice = nullptr;
         vk::vkGetDeviceQueue = nullptr;
         vk::vkDeviceWaitIdle = nullptr;
+        vk::vkGetPhysicalDeviceMemoryProperties = nullptr;
+        vk::vkCreateBuffer = nullptr;
+        vk::vkDestroyBuffer = nullptr;
+        vk::vkGetBufferMemoryRequirements = nullptr;
+        vk::vkAllocateMemory = nullptr;
+        vk::vkFreeMemory = nullptr;
+        vk::vkBindBufferMemory = nullptr;
+        vk::vkMapMemory = nullptr;
+        vk::vkUnmapMemory = nullptr;
         vk::vkCreateSwapchainKHR = nullptr;
         vk::vkDestroySwapchainKHR = nullptr;
         vk::vkGetSwapchainImagesKHR = nullptr;

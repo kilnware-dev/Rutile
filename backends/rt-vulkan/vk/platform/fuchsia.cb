@@ -38,7 +38,7 @@ export class BufferCollectionConstraintsInfoFUCHSIA {
     u32 minBufferCountForDedicatedSlack;
     u32 minBufferCountForSharedSlack;
 
-    fn BufferCollectionConstraintsInfoFUCHSIA(mut this)
+    fn BufferCollectionConstraintsInfoFUCHSIA()
         : this.sType = vk::StructureType::eBufferCollectionConstraintsInfoFUCHSIA {}
 }
 
@@ -59,7 +59,7 @@ export class BufferCollectionPropertiesFUCHSIA {
     ChromaLocation suggestedXChromaOffset;
     ChromaLocation suggestedYChromaOffset;
 
-    fn BufferCollectionPropertiesFUCHSIA(mut this)
+    fn BufferCollectionPropertiesFUCHSIA()
         : this.sType = vk::StructureType::eBufferCollectionPropertiesFUCHSIA {}
 }
 
@@ -70,7 +70,7 @@ export class BufferConstraintsInfoFUCHSIA {
     FormatFeatureFlags requiredFormatFeatures;
     BufferCollectionConstraintsInfoFUCHSIA bufferCollectionConstraints;
 
-    fn BufferConstraintsInfoFUCHSIA(mut this)
+    fn BufferConstraintsInfoFUCHSIA()
         : this.sType = vk::StructureType::eBufferConstraintsInfoFUCHSIA {}
 }
 
@@ -94,7 +94,7 @@ export class MemoryGetZirconHandleInfoFUCHSIA {
     DeviceMemory memory;
     ExternalMemoryHandleTypeFlagBits handleType;
 
-    fn MemoryGetZirconHandleInfoFUCHSIA(mut this)
+    fn MemoryGetZirconHandleInfoFUCHSIA()
         : this.sType = vk::StructureType::eMemoryGetZirconHandleInfoFUCHSIA {}
 }
 
@@ -103,7 +103,7 @@ export class MemoryZirconHandlePropertiesFUCHSIA {
     mut void* pNext;
     u32 memoryTypeBits;
 
-    fn MemoryZirconHandlePropertiesFUCHSIA(mut this)
+    fn MemoryZirconHandlePropertiesFUCHSIA()
         : this.sType = vk::StructureType::eMemoryZirconHandlePropertiesFUCHSIA {}
 }
 
@@ -113,7 +113,7 @@ export class SemaphoreGetZirconHandleInfoFUCHSIA {
     Semaphore semaphore;
     ExternalSemaphoreHandleTypeFlagBits handleType;
 
-    fn SemaphoreGetZirconHandleInfoFUCHSIA(mut this)
+    fn SemaphoreGetZirconHandleInfoFUCHSIA()
         : this.sType = vk::StructureType::eSemaphoreGetZirconHandleInfoFUCHSIA {}
 }
 
@@ -122,7 +122,7 @@ export class SysmemColorSpaceFUCHSIA {
     void* pNext;
     u32 colorSpace;
 
-    fn SysmemColorSpaceFUCHSIA(mut this)
+    fn SysmemColorSpaceFUCHSIA()
         : this.sType = vk::StructureType::eSysmemColorSpaceFUCHSIA {}
 }
 
@@ -132,7 +132,7 @@ export class BufferCollectionBufferCreateInfoFUCHSIA {
     BufferCollectionFUCHSIA collection;
     u32 index;
 
-    fn BufferCollectionBufferCreateInfoFUCHSIA(mut this)
+    fn BufferCollectionBufferCreateInfoFUCHSIA()
         : this.sType = vk::StructureType::eBufferCollectionBufferCreateInfoFUCHSIA {}
 }
 
@@ -142,7 +142,7 @@ export class BufferCollectionImageCreateInfoFUCHSIA {
     BufferCollectionFUCHSIA collection;
     u32 index;
 
-    fn BufferCollectionImageCreateInfoFUCHSIA(mut this)
+    fn BufferCollectionImageCreateInfoFUCHSIA()
         : this.sType = vk::StructureType::eBufferCollectionImageCreateInfoFUCHSIA {}
 }
 
@@ -154,7 +154,7 @@ export class ImageConstraintsInfoFUCHSIA {
     BufferCollectionConstraintsInfoFUCHSIA bufferCollectionConstraints;
     ImageConstraintsInfoFlagsFUCHSIA flags;
 
-    fn ImageConstraintsInfoFUCHSIA(mut this)
+    fn ImageConstraintsInfoFUCHSIA()
         : this.sType = vk::StructureType::eImageConstraintsInfoFUCHSIA {}
 }
 
@@ -168,7 +168,7 @@ export class ImageFormatConstraintsInfoFUCHSIA {
     u32 colorSpaceCount;
     SysmemColorSpaceFUCHSIA* pColorSpaces;
 
-    fn ImageFormatConstraintsInfoFUCHSIA(mut this)
+    fn ImageFormatConstraintsInfoFUCHSIA()
         : this.sType = vk::StructureType::eImageFormatConstraintsInfoFUCHSIA {}
 }
 
@@ -178,7 +178,7 @@ export class ImportMemoryBufferCollectionFUCHSIA {
     BufferCollectionFUCHSIA collection;
     u32 index;
 
-    fn ImportMemoryBufferCollectionFUCHSIA(mut this)
+    fn ImportMemoryBufferCollectionFUCHSIA()
         : this.sType = vk::StructureType::eImportMemoryBufferCollectionFUCHSIA {}
 }
 

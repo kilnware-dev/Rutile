@@ -20,7 +20,7 @@ export class ExternalFormatOHOS {
     mut void* pNext;
     u64 externalFormat;
 
-    fn ExternalFormatOHOS(mut this)
+    fn ExternalFormatOHOS()
         : this.sType = vk::StructureType::eExternalFormatOHOS {}
 }
 
@@ -29,7 +29,7 @@ export class MemoryGetNativeBufferInfoOHOS {
     void* pNext;
     DeviceMemory memory;
 
-    fn MemoryGetNativeBufferInfoOHOS(mut this)
+    fn MemoryGetNativeBufferInfoOHOS()
         : this.sType = vk::StructureType::eMemoryGetNativeBufferInfoOHOS {}
 }
 
@@ -45,7 +45,7 @@ export class NativeBufferFormatPropertiesOHOS {
     ChromaLocation suggestedXChromaOffset;
     ChromaLocation suggestedYChromaOffset;
 
-    fn NativeBufferFormatPropertiesOHOS(mut this)
+    fn NativeBufferFormatPropertiesOHOS()
         : this.sType = vk::StructureType::eNativeBufferFormatPropertiesOHOS {}
 }
 
@@ -55,7 +55,7 @@ export class NativeBufferPropertiesOHOS {
     DeviceSize allocationSize;
     u32 memoryTypeBits;
 
-    fn NativeBufferPropertiesOHOS(mut this)
+    fn NativeBufferPropertiesOHOS()
         : this.sType = vk::StructureType::eNativeBufferPropertiesOHOS {}
 }
 
@@ -64,7 +64,7 @@ export class NativeBufferUsageOHOS {
     mut void* pNext;
     u64 OHOSNativeBufferUsage;
 
-    fn NativeBufferUsageOHOS(mut this)
+    fn NativeBufferUsageOHOS()
         : this.sType = vk::StructureType::eNativeBufferUsageOHOS {}
 }
 

@@ -35,7 +35,7 @@ export class AndroidHardwareBufferFormatProperties2ANDROID {
     ChromaLocation suggestedXChromaOffset;
     ChromaLocation suggestedYChromaOffset;
 
-    fn AndroidHardwareBufferFormatProperties2ANDROID(mut this)
+    fn AndroidHardwareBufferFormatProperties2ANDROID()
         : this.sType = vk::StructureType::eANDROIDHardwareBufferFormatProperties2ANDROID {}
 }
 
@@ -51,7 +51,7 @@ export class AndroidHardwareBufferFormatPropertiesANDROID {
     ChromaLocation suggestedXChromaOffset;
     ChromaLocation suggestedYChromaOffset;
 
-    fn AndroidHardwareBufferFormatPropertiesANDROID(mut this)
+    fn AndroidHardwareBufferFormatPropertiesANDROID()
         : this.sType = vk::StructureType::eANDROIDHardwareBufferFormatPropertiesANDROID {}
 }
 
@@ -60,7 +60,7 @@ export class AndroidHardwareBufferFormatResolvePropertiesANDROID {
     mut void* pNext;
     Format colorAttachmentFormat;
 
-    fn AndroidHardwareBufferFormatResolvePropertiesANDROID(mut this)
+    fn AndroidHardwareBufferFormatResolvePropertiesANDROID()
         : this.sType = vk::StructureType::eANDROIDHardwareBufferFormatResolvePropertiesANDROID {}
 }
 
@@ -70,7 +70,7 @@ export class AndroidHardwareBufferPropertiesANDROID {
     DeviceSize allocationSize;
     u32 memoryTypeBits;
 
-    fn AndroidHardwareBufferPropertiesANDROID(mut this)
+    fn AndroidHardwareBufferPropertiesANDROID()
         : this.sType = vk::StructureType::eANDROIDHardwareBufferPropertiesANDROID {}
 }
 
@@ -79,7 +79,7 @@ export class AndroidHardwareBufferUsageANDROID {
     mut void* pNext;
     u64 androidHardwareBufferUsage;
 
-    fn AndroidHardwareBufferUsageANDROID(mut this)
+    fn AndroidHardwareBufferUsageANDROID()
         : this.sType = vk::StructureType::eANDROIDHardwareBufferUsageANDROID {}
 }
 
@@ -90,7 +90,7 @@ export class ExternalFormatANDROID {
     mut void* pNext;
     u64 externalFormat;
 
-    fn ExternalFormatANDROID(mut this)
+    fn ExternalFormatANDROID()
         : this.sType = vk::StructureType::eExternalFormatANDROID {}
 }
 
@@ -99,7 +99,7 @@ export class MemoryGetAndroidHardwareBufferInfoANDROID {
     void* pNext;
     DeviceMemory memory;
 
-    fn MemoryGetAndroidHardwareBufferInfoANDROID(mut this)
+    fn MemoryGetAndroidHardwareBufferInfoANDROID()
         : this.sType = vk::StructureType::eMemoryGetANDROIDHardwareBufferInfoANDROID {}
 }
 
@@ -108,7 +108,7 @@ export class PhysicalDeviceExternalFormatResolveFeaturesANDROID {
     mut void* pNext;
     Bool32 externalFormatResolve;
 
-    fn PhysicalDeviceExternalFormatResolveFeaturesANDROID(mut this)
+    fn PhysicalDeviceExternalFormatResolveFeaturesANDROID()
         : this.sType = vk::StructureType::ePhysicalDeviceExternalFormatResolveFeaturesANDROID {}
 }
 
@@ -119,7 +119,7 @@ export class PhysicalDeviceExternalFormatResolvePropertiesANDROID {
     ChromaLocation externalFormatResolveChromaOffsetX;
     ChromaLocation externalFormatResolveChromaOffsetY;
 
-    fn PhysicalDeviceExternalFormatResolvePropertiesANDROID(mut this)
+    fn PhysicalDeviceExternalFormatResolvePropertiesANDROID()
         : this.sType = vk::StructureType::ePhysicalDeviceExternalFormatResolvePropertiesANDROID {}
 }
 }

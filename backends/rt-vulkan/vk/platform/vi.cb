@@ -18,7 +18,7 @@ export class ViSurfaceCreateInfoNN {
     ViSurfaceCreateFlagsNN flags;
     mut void* window;
 
-    fn ViSurfaceCreateInfoNN(mut this)
+    fn ViSurfaceCreateInfoNN()
         : this.sType = vk::StructureType::eViSurfaceCreateInfoNN {}
 }
 }

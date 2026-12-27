@@ -30,7 +30,7 @@ export class ExportMetalObjectsInfoEXT {
     StructureType sType;
     void* pNext;
 
-    fn ExportMetalObjectsInfoEXT(mut this)
+    fn ExportMetalObjectsInfoEXT()
         : this.sType = vk::StructureType::eExportMetalObjectsInfoEXT {}
 }
 
@@ -40,7 +40,7 @@ export class ImportMemoryMetalHandleInfoEXT {
     ExternalMemoryHandleTypeFlagBits handleType;
     mut void* handle;
 
-    fn ImportMemoryMetalHandleInfoEXT(mut this)
+    fn ImportMemoryMetalHandleInfoEXT()
         : this.sType = vk::StructureType::eImportMemoryMetalHandleInfoEXT {}
 }
 
@@ -50,7 +50,7 @@ export class MemoryGetMetalHandleInfoEXT {
     DeviceMemory memory;
     ExternalMemoryHandleTypeFlagBits handleType;
 
-    fn MemoryGetMetalHandleInfoEXT(mut this)
+    fn MemoryGetMetalHandleInfoEXT()
         : this.sType = vk::StructureType::eMemoryGetMetalHandleInfoEXT {}
 }
 
@@ -59,7 +59,7 @@ export class MemoryMetalHandlePropertiesEXT {
     mut void* pNext;
     u32 memoryTypeBits;
 
-    fn MemoryMetalHandlePropertiesEXT(mut this)
+    fn MemoryMetalHandlePropertiesEXT()
         : this.sType = vk::StructureType::eMemoryMetalHandlePropertiesEXT {}
 }
 
@@ -79,7 +79,7 @@ export class ExportMetalObjectCreateInfoEXT {
     void* pNext;
     ExportMetalObjectTypeFlagBitsEXT exportObjectType;
 
-    fn ExportMetalObjectCreateInfoEXT(mut this)
+    fn ExportMetalObjectCreateInfoEXT()
         : this.sType = vk::StructureType::eExportMetalObjectCreateInfoEXT {}
 }
 }

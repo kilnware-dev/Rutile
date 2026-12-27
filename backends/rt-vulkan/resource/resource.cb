@@ -1,15 +1,25 @@
 import "rutile.cb";
+import <std::memory>;
+import <std::error>;
 import "context/main.cb";
 import "error.cb";
-import "resource/queue.cb";
 
 namespace rtvk {
+
+    export class queue;
 
     export class resource_base;
 
     export class resource_job;
 
     export using resource_destroy_proc = (fn(mut void*) -> void)*;
+
+    export fn allocate_storage(usize size, usize alignment) -> mut void* {
+        std::malloc(size, alignment) ?? {
+            case mut void* storage: return storage;
+            case std::allocation_failure: return nullptr;
+        };
+    }
 
     export fn alloc_resource(usize size) -> mut void*;
 

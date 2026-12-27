@@ -147,7 +147,7 @@ def generate(root, out):
                     if len(tokens) == 1:
                         stype = names[b][tokens[0]]
             if stype:
-                fields.extend(['', f'    fn {s}(mut this)', f'        : this.sType = vk::StructureType::{stype} {{}}'])
+                fields.extend(['', f'    fn {s}()', f'        : this.sType = vk::StructureType::{stype} {{}}'])
             return f'export class {s} {{\n'+'\n'.join(fields)+'\n}',d,'struct'
         if cat=='funcpointer':
             ret,_,_,b=decl(t.find('proto')); d.add(b); args=[]

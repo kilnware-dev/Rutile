@@ -1,0 +1,13 @@
+namespace rtvk {
+
+    export template<typename resource_t, typename handle_t>
+    fn from_handle(handle_t handle) -> mut resource_t* {
+        return (mut resource_t*)handle;
+    }
+
+    export template<typename handle_t, typename resource_t>
+    fn to_handle(mut resource_t* resource) -> handle_t {
+        return (handle_t)resource;
+    }
+
+}

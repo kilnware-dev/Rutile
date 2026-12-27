@@ -31,7 +31,7 @@ export class D3D12FenceSubmitInfoKHR {
     u32 signalSemaphoreValuesCount;
     u64* pSignalSemaphoreValues;
 
-    fn D3D12FenceSubmitInfoKHR(mut this)
+    fn D3D12FenceSubmitInfoKHR()
         : this.sType = vk::StructureType::eD3D12FenceSubmitInfoKHR {}
 }
 
@@ -41,7 +41,7 @@ export class FenceGetWin32HandleInfoKHR {
     Fence fence;
     ExternalFenceHandleTypeFlagBits handleType;
 
-    fn FenceGetWin32HandleInfoKHR(mut this)
+    fn FenceGetWin32HandleInfoKHR()
         : this.sType = vk::StructureType::eFenceGetWin32HandleInfoKHR {}
 }
 
@@ -58,7 +58,7 @@ export class MemoryGetWin32HandleInfoKHR {
     DeviceMemory memory;
     ExternalMemoryHandleTypeFlagBits handleType;
 
-    fn MemoryGetWin32HandleInfoKHR(mut this)
+    fn MemoryGetWin32HandleInfoKHR()
         : this.sType = vk::StructureType::eMemoryGetWin32HandleInfoKHR {}
 }
 
@@ -67,7 +67,7 @@ export class MemoryWin32HandlePropertiesKHR {
     mut void* pNext;
     u32 memoryTypeBits;
 
-    fn MemoryWin32HandlePropertiesKHR(mut this)
+    fn MemoryWin32HandlePropertiesKHR()
         : this.sType = vk::StructureType::eMemoryWin32HandlePropertiesKHR {}
 }
 
@@ -77,7 +77,7 @@ export class SemaphoreGetWin32HandleInfoKHR {
     Semaphore semaphore;
     ExternalSemaphoreHandleTypeFlagBits handleType;
 
-    fn SemaphoreGetWin32HandleInfoKHR(mut this)
+    fn SemaphoreGetWin32HandleInfoKHR()
         : this.sType = vk::StructureType::eSemaphoreGetWin32HandleInfoKHR {}
 }
 
@@ -86,7 +86,7 @@ export class SurfaceCapabilitiesFullScreenExclusiveEXT {
     mut void* pNext;
     Bool32 fullScreenExclusiveSupported;
 
-    fn SurfaceCapabilitiesFullScreenExclusiveEXT(mut this)
+    fn SurfaceCapabilitiesFullScreenExclusiveEXT()
         : this.sType = vk::StructureType::eSurfaceCapabilitiesFullScreenExclusiveEXT {}
 }
 
@@ -101,7 +101,7 @@ export class Win32KeyedMutexAcquireReleaseInfoKHR {
     DeviceMemory* pReleaseSyncs;
     u64* pReleaseKeys;
 
-    fn Win32KeyedMutexAcquireReleaseInfoKHR(mut this)
+    fn Win32KeyedMutexAcquireReleaseInfoKHR()
         : this.sType = vk::StructureType::eWin32KeyedMutexAcquireReleaseInfoKHR {}
 }
 
@@ -116,7 +116,7 @@ export class Win32KeyedMutexAcquireReleaseInfoNV {
     DeviceMemory* pReleaseSyncs;
     u64* pReleaseKeys;
 
-    fn Win32KeyedMutexAcquireReleaseInfoNV(mut this)
+    fn Win32KeyedMutexAcquireReleaseInfoNV()
         : this.sType = vk::StructureType::eWin32KeyedMutexAcquireReleaseInfoNV {}
 }
 
@@ -148,7 +148,7 @@ export class SurfaceFullScreenExclusiveInfoEXT {
     mut void* pNext;
     FullScreenExclusiveEXT fullScreenExclusive;
 
-    fn SurfaceFullScreenExclusiveInfoEXT(mut this)
+    fn SurfaceFullScreenExclusiveInfoEXT()
         : this.sType = vk::StructureType::eSurfaceFullScreenExclusiveInfoEXT {}
 }
 }

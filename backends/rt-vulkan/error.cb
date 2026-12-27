@@ -32,32 +32,32 @@ namespace rtvk {
     // Operations are borrowed static descriptions, not allocated error strings.
     export class device_lost {
         std::string_view operation;
-        fn device_lost(mut this, std::string_view operation)
+        fn device_lost(std::string_view operation)
             : this.operation = operation {}
     }
 
     export class out_of_host_memory {
         std::string_view operation;
-        fn out_of_host_memory(mut this, std::string_view operation)
+        fn out_of_host_memory(std::string_view operation)
             : this.operation = operation {}
     }
 
     export class out_of_device_memory {
         std::string_view operation;
-        fn out_of_device_memory(mut this, std::string_view operation)
+        fn out_of_device_memory(std::string_view operation)
             : this.operation = operation {}
     }
 
     export class surface_lost {
         std::string_view operation;
-        fn surface_lost(mut this, std::string_view operation)
+        fn surface_lost(std::string_view operation)
             : this.operation = operation {}
     }
 
     export class vulkan_failure {
         std::string_view operation;
         vk::Result result;
-        fn vulkan_failure(mut this, vk::Result result, std::string_view operation)
+        fn vulkan_failure(vk::Result result, std::string_view operation)
             : this.operation = operation, this.result = result {}
     }
 
@@ -113,6 +113,38 @@ namespace rtvk {
         set_error(code, message, std::string_view());
     }
 
+    export fn set_error(rt_error code, char* message) -> void {
+        set_error(code, std::string_view(message));
+    }
+
+    export fn report_error(loader_unavailable& failure) -> void {
+        set_error(rt_error::initialization_failed, "Vulkan loader unavailable");
+    }
+
+    export fn report_error(instance_functions_unavailable& failure) -> void {
+        set_error(rt_error::initialization_failed, "Vulkan instance functions unavailable");
+    }
+
+    export fn report_error(device_functions_unavailable& failure) -> void {
+        set_error(rt_error::initialization_failed, "Vulkan device functions unavailable");
+    }
+
+    export fn report_error(no_physical_device& failure) -> void {
+        set_error(rt_error::initialization_failed, "No Vulkan physical device");
+    }
+
+    export fn report_error(no_present_queue& failure) -> void {
+        set_error(rt_error::unsupported_platform, "No suitable Vulkan graphics queue");
+    }
+
+    export fn report_error(std::allocation_failure& failure) -> void {
+        set_error(rt_error::out_of_host_memory, "Host allocation failed");
+    }
+
+    export fn report_error(std::overflow& failure) -> void {
+        set_error(rt_error::out_of_host_memory, "Resource count overflow");
+    }
+
     export fn error_from_vk(vk::Result result) -> rt_error {
         if (result == vk::Result::eSuccess) { return rt_error::success; }
         if (result == vk::Result::eErrorOutOfHostMemory) { return rt_error::out_of_host_memory; }
@@ -136,6 +168,13 @@ namespace rtvk {
         if (result == vk::Result::eErrorOutOfDeviceMemory) { raise rtvk::out_of_device_memory(operation); }
         if (result == vk::Result::eErrorSurfaceLostKHR) { raise rtvk::surface_lost(operation); }
         raise rtvk::vulkan_failure(result, operation);
+    }
+
+    export fn check_result(vk::Result result, char* operation)
+        ! device_lost | out_of_host_memory | out_of_device_memory | surface_lost | vulkan_failure {
+        check_result(result, std::string_view(operation)) ?? {
+            default failure: raise failure;
+        };
     }
 
     export fn report_error(rtvk::device_lost& failure) -> void {
@@ -178,5 +217,9 @@ namespace rtvk {
             }
         };
         return true;
+    }
+
+    export fn vk_check(vk::Result result, char* operation) -> bool {
+        return vk_check(result, std::string_view(operation));
     }
 }

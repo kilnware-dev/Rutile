@@ -58,7 +58,7 @@ class GeneratorTests(unittest.TestCase):
             core = (output / "core.cb").read_text()
             self.assertIn("eSpecialAliasKHR = 42", core)
             self.assertIn("StructureType sType;\n    void* pNext;\n    u32 flags;", core)
-            self.assertIn("fn Example(mut this)\n        : this.sType = vk::StructureType::eSpecialAliasKHR {}", core)
+            self.assertIn("fn Example()\n        : this.sType = vk::StructureType::eSpecialAliasKHR {}", core)
             self.assertIn('export using PFN_Example = (extern "system" fn(Example*) -> void)*;', core)
             self.assertIn('export extern "system" dynamic fn vkExample(Example* info) -> void;', core)
             self.assertIn("Vulkan registry version: 1.4.372", core)
