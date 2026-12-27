@@ -400,6 +400,17 @@ fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::alloca
                operation == ir_opcode::multiply || operation == ir_opcode::divide || operation == ir_opcode::maximum) {
         ir_slot left = value_slot(invocation, a, false);
         ir_slot right = value_slot(invocation, b, false);
+        ir_type& left_type = program.types.data()[(usize)left.type];
+        if (operation == ir_opcode::multiply && left_type.kind == ir_type_kind::matrix) {
+            if (left_type.width != 4 || type.kind != ir_type_kind::vector || type.width != 4 ||
+                left_type.element != type.element || right.type != output.type ||
+                program.types.data()[(usize)type.element].kind != ir_type_kind::floating || left.count != 16 || output.count != 4)
+                raise invalid(invocation, "unsupported matrix multiplication shape");
+            multiply_mat4_vector(data + left.offset, data + right.offset, data + output.offset);
+            output.ready = true;
+            invocation.next_instruction = pc + 1;
+            return;
+        }
         ir_type_kind element = type.kind;
         bool splat_left = false;
         bool splat_right = false;
