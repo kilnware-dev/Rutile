@@ -1,0 +1,200 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "platform/main.cb";
+
+import "resource/resource.cb";
+
+import <std::string_view>;
+import <std::memory>;
+
+import "records.cb";
+
+namespace rtvk {
+
+    fn command_buffer_reset_state(mut rtvk::command_buffer& data) -> void {
+        data.target = nullptr;
+        data.target_serial = 0;
+        data.recording = false;
+        data.rendering = false;
+        data.ready = false;
+        data.clear = false;
+        data.requires_full_lowering = false;
+        data.mode = rt_command_buffer_mode::command_buffer_primary;
+        data.first = nullptr;
+        data.last = nullptr;
+        mut rtvk::clear_color& color = data.color;
+        color.r = 0.0;
+        color.g = 0.0;
+        color.b = 0.0;
+        color.a = 0.0;
+        mut rtvk::clear_color& cleared = data.cleared;
+        cleared.r = 0.0;
+        cleared.g = 0.0;
+        cleared.b = 0.0;
+        cleared.a = 0.0;
+    }
+
+    export fn command_buffer_create(mut rtvk::context* ctx) -> mut rtvk::command_buffer* {
+        clear_error();
+        mut rtvk::command_buffer* cb = (mut rtvk::command_buffer*)allocate_storage(
+            #sizeof(rtvk::command_buffer),
+            #alignof(rtvk::command_buffer)
+        );
+        if (cb == nullptr) {
+            set_error(rt_error::out_of_host_memory, std::string_view("command buffer"));
+            return nullptr;
+        }
+
+        discard new rtvk::command_buffer() @ (cb);
+
+        return cb;
+    }
+
+    export fn command_buffer_destroy(mut rtvk::context* ctx, mut rtvk::command_buffer* cb) -> void {
+        if (cb == nullptr) {
+            return;
+        }
+
+        discard $*cb;
+        std::free(cb);
+    }
+
+    export fn command_buffer_reset(mut rtvk::command_buffer& data) -> void {
+        clear_error();
+        command_buffer_release_resources(@data);
+        command_buffer_reset_state(@data);
+    }
+
+    export fn command_buffer_reset(mut rtvk::command_buffer* cb) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_reset(@data);
+    }
+
+    export fn command_buffer_begin(mut rtvk::command_buffer& data, rt_command_buffer_mode mode) -> void {
+        clear_error();
+        if (data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("already recording"));
+            return;
+        }
+
+        command_buffer_reset(@data);
+        data.mode = mode;
+        data.recording = true;
+        if (mode != rt_command_buffer_mode::command_buffer_primary) {
+            data.requires_full_lowering = true;
+        }
+    }
+
+    export fn command_buffer_begin(mut rtvk::command_buffer* cb, rt_command_buffer_mode mode) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_begin(@data, mode);
+    }
+
+    export fn command_buffer_continue(mut rtvk::command_buffer& data) -> void {
+        command_buffer_begin(@data, rt_command_buffer_mode::command_buffer_secondary);
+    }
+
+    export fn command_buffer_continue(mut rtvk::command_buffer* cb) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_continue(@data);
+    }
+
+    export fn command_buffer_continue_rendering(mut rtvk::command_buffer& data) -> void {
+        command_buffer_begin(@data, rt_command_buffer_mode::command_buffer_secondary_rendering);
+    }
+
+    export fn command_buffer_continue_rendering(mut rtvk::command_buffer* cb) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_continue_rendering(@data);
+    }
+
+    export fn command_buffer_end(mut rtvk::command_buffer& data) -> void {
+        if (!data.recording || data.rendering) {
+            set_error(rt_error::improper_usage, std::string_view("end requires recording outside rendering"));
+            return;
+        }
+
+        data.recording = false;
+        data.ready = error() == rt_error::success;
+    }
+
+    export fn command_buffer_end(mut rtvk::command_buffer* cb) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_end(@data);
+    }
+
+    export fn command_buffer_execute(
+        mut rtvk::command_buffer& data,
+        mut rtvk::command_buffer* secondary
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (secondary == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null secondary"));
+            return;
+        }
+        rtvk::command_buffer& other = *secondary;
+        if (!other.ready || other.mode == rt_command_buffer_mode::command_buffer_primary) {
+            set_error(rt_error::improper_usage, std::string_view("secondary buffer must be executable"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::execute, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_execute* payload = (mut rtvk::ir_execute*)command_payload(record);
+        discard new rtvk::ir_execute() @ (payload);
+        payload->secondary = secondary;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_execute(
+        mut rtvk::command_buffer* cb,
+        mut rtvk::command_buffer* secondary
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        if (cb == secondary) {
+            set_error(rt_error::improper_usage, std::string_view("cannot execute itself"));
+            return;
+        }
+
+        command_buffer_execute(@data, secondary);
+    }
+
+}

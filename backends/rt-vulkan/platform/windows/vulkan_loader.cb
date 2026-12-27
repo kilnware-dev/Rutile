@@ -25,6 +25,48 @@ namespace rtvk {
         vk::ImageSubresourceRange* ranges
     ) -> void;
 
+    // Generated RenderingAttachmentInfo is omitted because of its inline
+    // ClearValue union. The color-only reference path uses the four-f32 member
+    // view of the union (16 bytes, 4-byte alignment), not a new union ABI.
+    export class rendering_attachment_info {
+        vk::StructureType sType;
+        void* pNext;
+        vk::ImageView imageView;
+        vk::ImageLayout imageLayout;
+        vk::ResolveModeFlagBits resolveMode;
+        vk::ImageView resolveImageView;
+        vk::ImageLayout resolveImageLayout;
+        vk::AttachmentLoadOp loadOp;
+        vk::AttachmentStoreOp storeOp;
+        rtvk::clear_color clearValue;
+
+        fn rendering_attachment_info()
+            : this.sType = vk::StructureType::eRenderingAttachmentInfo {}
+    }
+
+    export class rendering_info {
+        vk::StructureType sType;
+        void* pNext;
+        vk::RenderingFlags flags;
+        vk::Rect2D renderArea;
+        u32 layerCount;
+        u32 viewMask;
+        u32 colorAttachmentCount;
+        rtvk::rendering_attachment_info* pColorAttachments;
+        rtvk::rendering_attachment_info* pDepthAttachment;
+        rtvk::rendering_attachment_info* pStencilAttachment;
+
+        fn rendering_info()
+            : this.sType = vk::StructureType::eRenderingInfo {}
+    }
+
+    export using pfn_begin_rendering = (extern "system" fn(vk::CommandBuffer, rtvk::rendering_info*) -> void)*;
+
+    export extern "system" dynamic fn vkCmdBeginRendering(
+        vk::CommandBuffer command_buffer,
+        rtvk::rendering_info* begin_info
+    ) -> void;
+
     extern "system" dynamic fn get_win32_presentation_support(vk::PhysicalDevice physical, u32 family) -> vk::Bool32;
 
     export fn platform_instance_extensions(mut std::vector<char*>& extensions) -> void | std::allocation_failure | std::overflow {
@@ -68,6 +110,16 @@ namespace rtvk {
 
         vk::vkEnumeratePhysicalDevices = (vk::PFN_EnumeratePhysicalDevices)vk::vkGetInstanceProcAddr(instance, "vkEnumeratePhysicalDevices");
         if (vk::vkEnumeratePhysicalDevices == nullptr) {
+            return false;
+        }
+
+        vk::vkGetPhysicalDeviceProperties = (vk::PFN_GetPhysicalDeviceProperties)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties");
+        if (vk::vkGetPhysicalDeviceProperties == nullptr) {
+            return false;
+        }
+
+        vk::vkGetPhysicalDeviceFeatures2 = (vk::PFN_GetPhysicalDeviceFeatures2)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceFeatures2");
+        if (vk::vkGetPhysicalDeviceFeatures2 == nullptr) {
             return false;
         }
 
@@ -124,6 +176,127 @@ namespace rtvk {
         }
 
         return true;
+    }
+
+    export fn supports_graphics_features(vk::PhysicalDevice physical) -> bool {
+        vk::PhysicalDeviceProperties properties;
+        vk::vkGetPhysicalDeviceProperties(physical, &properties);
+        if ((properties.apiVersion >> 29) != 0 || properties.apiVersion < (u32)vk::Version::eApiVersion13) {
+            return false;
+        }
+
+        vk::PhysicalDeviceTimelineSemaphoreFeatures timeline;
+        vk::PhysicalDeviceDynamicRenderingFeatures rendering;
+        rendering.pNext = &timeline;
+        vk::PhysicalDeviceFeatures2 features;
+        features.pNext = &rendering;
+        vk::vkGetPhysicalDeviceFeatures2(physical, &features);
+        return rendering.dynamicRendering != 0 && timeline.timelineSemaphore != 0;
+    }
+
+    fn load_graphics_device(vk::Device device) -> bool {
+        vk::vkCreateImageView = (vk::PFN_CreateImageView)vk::vkGetDeviceProcAddr(device, "vkCreateImageView");
+        if (vk::vkCreateImageView == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyImageView = (vk::PFN_DestroyImageView)vk::vkGetDeviceProcAddr(device, "vkDestroyImageView");
+        if (vk::vkDestroyImageView == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateShaderModule = (vk::PFN_CreateShaderModule)vk::vkGetDeviceProcAddr(device, "vkCreateShaderModule");
+        if (vk::vkCreateShaderModule == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyShaderModule = (vk::PFN_DestroyShaderModule)vk::vkGetDeviceProcAddr(device, "vkDestroyShaderModule");
+        if (vk::vkDestroyShaderModule == nullptr) {
+            return false;
+        }
+
+        vk::vkCreatePipelineLayout = (vk::PFN_CreatePipelineLayout)vk::vkGetDeviceProcAddr(device, "vkCreatePipelineLayout");
+        if (vk::vkCreatePipelineLayout == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyPipelineLayout = (vk::PFN_DestroyPipelineLayout)vk::vkGetDeviceProcAddr(device, "vkDestroyPipelineLayout");
+        if (vk::vkDestroyPipelineLayout == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateGraphicsPipelines = (vk::PFN_CreateGraphicsPipelines)vk::vkGetDeviceProcAddr(device, "vkCreateGraphicsPipelines");
+        if (vk::vkCreateGraphicsPipelines == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyPipeline = (vk::PFN_DestroyPipeline)vk::vkGetDeviceProcAddr(device, "vkDestroyPipeline");
+        if (vk::vkDestroyPipeline == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdBindPipeline = (vk::PFN_CmdBindPipeline)vk::vkGetDeviceProcAddr(device, "vkCmdBindPipeline");
+        if (vk::vkCmdBindPipeline == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdBindVertexBuffers = (vk::PFN_CmdBindVertexBuffers)vk::vkGetDeviceProcAddr(device, "vkCmdBindVertexBuffers");
+        if (vk::vkCmdBindVertexBuffers == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdSetViewport = (vk::PFN_CmdSetViewport)vk::vkGetDeviceProcAddr(device, "vkCmdSetViewport");
+        if (vk::vkCmdSetViewport == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdSetScissor = (vk::PFN_CmdSetScissor)vk::vkGetDeviceProcAddr(device, "vkCmdSetScissor");
+        if (vk::vkCmdSetScissor == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdDraw = (vk::PFN_CmdDraw)vk::vkGetDeviceProcAddr(device, "vkCmdDraw");
+        if (vk::vkCmdDraw == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdEndRendering = (vk::PFN_CmdEndRendering)vk::vkGetDeviceProcAddr(device, "vkCmdEndRendering");
+        if (vk::vkCmdEndRendering == nullptr) {
+            return false;
+        }
+
+        vk::vkGetSemaphoreCounterValue = (vk::PFN_GetSemaphoreCounterValue)vk::vkGetDeviceProcAddr(device, "vkGetSemaphoreCounterValue");
+        if (vk::vkGetSemaphoreCounterValue == nullptr) {
+            return false;
+        }
+
+        vk::vkWaitSemaphores = (vk::PFN_WaitSemaphores)vk::vkGetDeviceProcAddr(device, "vkWaitSemaphores");
+        if (vk::vkWaitSemaphores == nullptr) {
+            return false;
+        }
+
+        vkCmdBeginRendering = (rtvk::pfn_begin_rendering)vk::vkGetDeviceProcAddr(device, "vkCmdBeginRendering");
+        return vkCmdBeginRendering != nullptr;
+    }
+
+    fn unload_graphics_device() -> void {
+        vk::vkCreateImageView = nullptr;
+        vk::vkDestroyImageView = nullptr;
+        vk::vkCreateShaderModule = nullptr;
+        vk::vkDestroyShaderModule = nullptr;
+        vk::vkCreatePipelineLayout = nullptr;
+        vk::vkDestroyPipelineLayout = nullptr;
+        vk::vkCreateGraphicsPipelines = nullptr;
+        vk::vkDestroyPipeline = nullptr;
+        vk::vkCmdBindPipeline = nullptr;
+        vk::vkCmdBindVertexBuffers = nullptr;
+        vk::vkCmdSetViewport = nullptr;
+        vk::vkCmdSetScissor = nullptr;
+        vk::vkCmdDraw = nullptr;
+        vk::vkCmdEndRendering = nullptr;
+        vk::vkGetSemaphoreCounterValue = nullptr;
+        vk::vkWaitSemaphores = nullptr;
+        vkCmdBeginRendering = nullptr;
     }
 
     export fn load_device(vk::Device device, bool presentation) -> bool {
@@ -263,7 +436,11 @@ namespace rtvk {
         }
 
         vkCmdClearColorImage = (rtvk::pfn_clear_color_image)vk::vkGetDeviceProcAddr(device, "vkCmdClearColorImage");
-        return vkCmdClearColorImage != nullptr;
+        if (vkCmdClearColorImage == nullptr) {
+            return false;
+        }
+
+        return load_graphics_device(device);
     }
 
     export fn unload_vulkan() -> void {
@@ -276,6 +453,8 @@ namespace rtvk {
         vk::vkCreateInstance = nullptr;
         vk::vkDestroyInstance = nullptr;
         vk::vkEnumeratePhysicalDevices = nullptr;
+        vk::vkGetPhysicalDeviceProperties = nullptr;
+        vk::vkGetPhysicalDeviceFeatures2 = nullptr;
         vk::vkGetPhysicalDeviceQueueFamilyProperties = nullptr;
         vk::vkGetPhysicalDeviceSurfaceSupportKHR = nullptr;
         vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR = nullptr;
@@ -314,6 +493,7 @@ namespace rtvk {
         vk::vkQueueSubmit = nullptr;
         vk::vkQueueWaitIdle = nullptr;
         vkCmdClearColorImage = nullptr;
+        unload_graphics_device();
     }
 
 }

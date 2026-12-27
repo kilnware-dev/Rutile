@@ -1,0 +1,107 @@
+include <std>;
+
+include "vk/vulkan.cb";
+include "platform/main.cb";
+
+import <std::string_view>;
+
+import "vk/vulkan.cb";
+import "platform/main.cb";
+
+// Resolve every symbol except the named missing entry. The returned function
+// pointer is never invoked; it only witnesses a non-null resolution.
+char* missing = "";
+
+extern "system" fn stub() -> void {}
+
+extern "system" fn resolve(vk::Device device, char* name) -> vk::PFN_VoidFunction {
+    if (std::string_view(name).equals(missing)) { return nullptr; }
+    return &stub;
+}
+
+fn rejects_missing(char* name) -> bool {
+    missing = name;
+    vk::vkGetDeviceProcAddr = &resolve;
+    bool loaded = rtvk::load_device(nullptr, false);
+    rtvk::unload_vulkan();
+    return !loaded;
+}
+
+u32 advertised_version = (u32)vk::Version::eApiVersion13;
+bool dynamic_supported = true;
+bool timeline_supported = true;
+bool queried_features = false;
+
+extern "system" fn physical_properties(vk::PhysicalDevice device, mut vk::PhysicalDeviceProperties* properties) -> void {
+    properties->apiVersion = advertised_version;
+}
+
+extern "system" fn physical_features(vk::PhysicalDevice device, mut vk::PhysicalDeviceFeatures2* features) -> void {
+    queried_features = true;
+    if (features->sType != vk::StructureType::ePhysicalDeviceFeatures2 || features->pNext == nullptr) return;
+    mut vk::PhysicalDeviceDynamicRenderingFeatures* rendering = (mut vk::PhysicalDeviceDynamicRenderingFeatures*)features->pNext;
+    if (rendering->sType != vk::StructureType::ePhysicalDeviceDynamicRenderingFeatures || rendering->pNext == nullptr) return;
+    mut vk::PhysicalDeviceTimelineSemaphoreFeatures* timeline = (mut vk::PhysicalDeviceTimelineSemaphoreFeatures*)rendering->pNext;
+    if (timeline->sType != vk::StructureType::ePhysicalDeviceTimelineSemaphoreFeatures || timeline->pNext != nullptr) return;
+    if (dynamic_supported) rendering->dynamicRendering = 1;
+    if (timeline_supported) timeline->timelineSemaphore = 1;
+}
+
+fn main(i32 argc, char** argv) -> i32 {
+    // Windows x64 native ABI: RenderingAttachmentInfo has a 16-byte inline
+    // clear union at byte 52, with final padding to 72; RenderingInfo is 72.
+    if (#sizeof(rtvk::rendering_attachment_info) != 72 || #alignof(rtvk::rendering_attachment_info) != 8 ||
+        #sizeof(rtvk::rendering_info) != 72 || #alignof(rtvk::rendering_info) != 8 ||
+        #sizeof(rtvk::clear_color) != 16 || #alignof(rtvk::clear_color) != 4) return 1;
+
+    rtvk::rendering_attachment_info attachment;
+    rtvk::rendering_info begin;
+    if (attachment.sType != vk::StructureType::eRenderingAttachmentInfo ||
+        begin.sType != vk::StructureType::eRenderingInfo ||
+        (usize)&attachment.clearValue - (usize)&attachment != 52 ||
+        (usize)&begin.pColorAttachments - (usize)&begin != 48) return 2;
+
+    vk::vkGetPhysicalDeviceProperties = &physical_properties;
+    vk::vkGetPhysicalDeviceFeatures2 = &physical_features;
+    advertised_version = (u32)vk::Version::eApiVersion12;
+    if (rtvk::supports_graphics_features(nullptr) || queried_features) return 8;
+    advertised_version = (u32)vk::Version::eApiVersion13;
+    dynamic_supported = false;
+    if (rtvk::supports_graphics_features(nullptr) || !queried_features) return 9;
+    dynamic_supported = true;
+    timeline_supported = false;
+    if (rtvk::supports_graphics_features(nullptr)) return 10;
+    timeline_supported = true;
+    if (!rtvk::supports_graphics_features(nullptr)) return 11;
+
+    if (!rejects_missing("vkCreateImageView") || !rejects_missing("vkDestroyImageView") ||
+        !rejects_missing("vkCreateShaderModule") || !rejects_missing("vkDestroyShaderModule") ||
+        !rejects_missing("vkCreatePipelineLayout") || !rejects_missing("vkDestroyPipelineLayout") ||
+        !rejects_missing("vkCreateGraphicsPipelines") || !rejects_missing("vkDestroyPipeline") ||
+        !rejects_missing("vkCmdBindPipeline") || !rejects_missing("vkCmdBindVertexBuffers") ||
+        !rejects_missing("vkCmdSetViewport") || !rejects_missing("vkCmdSetScissor") ||
+        !rejects_missing("vkCmdDraw") || !rejects_missing("vkCmdEndRendering") ||
+        !rejects_missing("vkGetSemaphoreCounterValue") || !rejects_missing("vkWaitSemaphores") ||
+        !rejects_missing("vkCmdBeginRendering")) return 3;
+
+    missing = "vkCreateSwapchainKHR";
+    vk::vkGetDeviceProcAddr = &resolve;
+    if (!rtvk::load_device(nullptr, false)) return 4;
+    rtvk::pfn_begin_rendering begin_pass = rtvk::vkCmdBeginRendering;
+    if (begin_pass == nullptr || vk::vkCmdDraw == nullptr || vk::vkCreateSwapchainKHR != nullptr) return 5;
+    rtvk::unload_vulkan();
+    if (rtvk::vkCmdBeginRendering != nullptr || vk::vkCmdEndRendering != nullptr ||
+        vk::vkCreateImageView != nullptr || vk::vkDestroyImageView != nullptr ||
+        vk::vkCreateShaderModule != nullptr || vk::vkDestroyShaderModule != nullptr ||
+        vk::vkCreatePipelineLayout != nullptr || vk::vkDestroyPipelineLayout != nullptr ||
+        vk::vkCreateGraphicsPipelines != nullptr || vk::vkDestroyPipeline != nullptr ||
+        vk::vkCmdBindPipeline != nullptr || vk::vkCmdBindVertexBuffers != nullptr ||
+        vk::vkCmdSetViewport != nullptr || vk::vkCmdSetScissor != nullptr || vk::vkCmdDraw != nullptr ||
+        vk::vkGetSemaphoreCounterValue != nullptr || vk::vkWaitSemaphores != nullptr ||
+        vk::vkGetPhysicalDeviceFeatures2 != nullptr || vk::vkGetPhysicalDeviceProperties != nullptr) return 6;
+
+    vk::vkGetDeviceProcAddr = &resolve;
+    if (rtvk::load_device(nullptr, true)) return 7;
+    rtvk::unload_vulkan();
+    return 0;
+}

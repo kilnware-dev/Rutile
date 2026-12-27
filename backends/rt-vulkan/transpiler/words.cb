@@ -1,0 +1,51 @@
+include <rtsl_ir>;
+import <rtsl_ir>;
+// SPIR-V 1.0 words are serialized little-endian, independently of host layout.
+include <std>;
+import <std::string_view>;
+import <std::error>;
+
+
+export class words {
+    typed_pool<u32> data;
+
+    fn word(mut this, u32 value) ! std::allocation_failure | std::overflow {
+        i32 index = @this.data.try_append();
+        this.data[index] = value;
+    }
+
+    fn header(mut this, u32 operation, u32 operands) ! std::allocation_failure | std::overflow {
+        @this.word(((operands + 1) << 16) | operation);
+    }
+
+    fn op(mut this, u32 operation, initializer_list<u32> operands) ! std::allocation_failure | std::overflow {
+        @this.header(operation, (u32)operands.size());
+        for (usize index = 0; index < operands.size(); ++index)
+            @this.word(operands.data()[index]);
+    }
+
+    fn text(mut this, std::string_view value) ! std::allocation_failure | std::overflow {
+        u32 packed = 0;
+        u32 shift = 0;
+        for (usize index = 0; index < value.size(); ++index) {
+            packed |= (u32)(u08)value.data()[index] << shift;
+            shift += 8;
+            if (shift == 32) {
+                @this.word(packed);
+                packed = 0;
+                shift = 0;
+            }
+        }
+        // Always terminate the string, including an exact word boundary.
+        @this.word(packed);
+    }
+
+    fn copy(this, mut u32* destination, usize cursor) -> usize {
+        for (i32 index = 0; index < this.data.size(); ++index) {
+            destination[cursor] = this.data[index];
+            ++cursor;
+        }
+        return cursor;
+    }
+
+}

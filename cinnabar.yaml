@@ -34,6 +34,8 @@ profiles:
 
 providers:
   - type: directory
+    path: ../RTSL/libs
+  - type: directory
     path: ../libs
   - type: directory
     path: C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64
@@ -76,3 +78,22 @@ targets:
   test_incomplete_backend:
     type: shared
     entry: tests/backend_loading/incomplete.cb
+
+  test_vulkan_loader:
+    type: executable
+    entry: tests/vulkan_loader/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_vulkan_timeline:
+    type: executable
+    entry: tests/timeline/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_vulkan_transpiler:
+    type: executable
+    entry: tests/vulkan_transpiler/linked.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .

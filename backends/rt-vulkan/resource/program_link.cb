@@ -1,0 +1,137 @@
+import "rutile.cb";
+import "error.cb";
+
+import "resource/program_state.cb";
+import "transpiler/main.cb";
+
+import <rtsl_ir>;
+
+import <std::vector>;
+import <std::string_view>;
+import <std::error>;
+
+namespace rtvk {
+
+    fn vertex_input_format(ir_module& ir, i32 index) -> rt_format {
+        ir_type& input = ir.types[index];
+        if (input.kind == type_kind::floating) { return rt_format::r32_sfloat; }
+        if (input.kind != type_kind::vector || ir.types[input.element].kind != type_kind::floating) {
+            return rt_format::unknown;
+        }
+        if (input.width == 2) { return rt_format::rg32_sfloat; }
+        if (input.width == 3) { return rt_format::rgb32_sfloat; }
+        if (input.width == 4) { return rt_format::rgba32_sfloat; }
+        return rt_format::unknown;
+    }
+
+    export fn link_program(mut program& resource) -> bool {
+        if (resource.finalized() || resource.source().empty()) {
+            set_error(rt_error::improper_usage, "program already finalized or missing linked shader artifact");
+            return false;
+        }
+
+        ir_module ir;
+        identifier_table names;
+        read_ir(resource.source(), @ir, @names) ?? {
+            case void: yield;
+            case invalid_artifact failure:
+                set_error(rt_error::shader_link_failed, failure.message);
+                return false;
+            default:
+                set_error(rt_error::out_of_host_memory, "linked shader artifact storage");
+                return false;
+        };
+
+        // One backend-neutral linked IR artifact contains both stages. The
+        // Vulkan transpiler consumes that IR rather than recompiling source.
+        mut i32 vertex = -1;
+        mut i32 fragment = -1;
+        std::string_view requested = resource.entry_name();
+        for (i32 index = 0; index < ir.functions.size(); ++index) {
+            ir_function& function = ir.functions[index];
+            if (function.stage == shader_stage::helper) { continue; }
+            if (!names.find(function.name).equals(requested)) {
+                set_error(rt_error::shader_link_failed, "linked shader entry point does not match");
+                return false;
+            }
+            if (function.stage == shader_stage::vertex) {
+                if (vertex != -1) {
+                    set_error(rt_error::shader_link_failed, "duplicate vertex stage");
+                    return false;
+                }
+                vertex = index;
+            } else if (function.stage == shader_stage::fragment) {
+                if (fragment != -1) {
+                    set_error(rt_error::shader_link_failed, "duplicate fragment stage");
+                    return false;
+                }
+                fragment = index;
+            }
+        }
+        if (vertex == -1 || fragment == -1) {
+            set_error(rt_error::shader_link_failed, "linked vertex and fragment stages are required");
+            return false;
+        }
+
+        spirv_module vertex_spirv;
+        spirv_module fragment_spirv;
+        bool vertex_ok = lower_spirv(ir, names, shader_stage::vertex, @vertex_spirv) ?? {
+            case bool value: yield value;
+            default:
+                set_error(rt_error::out_of_host_memory, "vertex shader translation storage");
+                return false;
+        };
+        bool fragment_ok = lower_spirv(ir, names, shader_stage::fragment, @fragment_spirv) ?? {
+            case bool value: yield value;
+            default:
+                set_error(rt_error::out_of_host_memory, "fragment shader translation storage");
+                return false;
+        };
+        if (!vertex_ok || !fragment_ok) {
+            set_error(rt_error::shader_compilation_failed, "Vulkan transpiler rejected linked shader");
+            return false;
+        }
+
+        // Match the declared host input to the compiler-assigned interface.
+        @resource.reset_vertex_mapping();
+        for (i32 index = 0; index < ir.interfaces.size(); ++index) {
+            ir_interface& interface = ir.interfaces[index];
+            if (interface.function != vertex || interface.direction != interface_direction::input) { continue; }
+            rt_format format = vertex_input_format(ir, interface.type);
+            if (interface.member < 0 || interface.location < 0 || interface.span != 1 || format == rt_format::unknown) {
+                set_error(rt_error::feature_not_supported, "unsupported vertex shader input");
+                return false;
+            }
+            std::string_view name = names.find(ir.fields[interface.member].name);
+            if (!@resource.map_vertex_input(name, (u32)interface.location, format)) {
+                return false;
+            }
+        }
+
+        std::vector<u32> vertex_words;
+        std::vector<u32> fragment_words;
+        @vertex_words.resize(vertex_spirv.word_count()) ?? {
+            case void: yield;
+            default: {
+                set_error(rt_error::out_of_host_memory, "vertex shader words");
+                return false;
+            }
+        };
+        @fragment_words.resize(fragment_spirv.word_count()) ?? {
+            case void: yield;
+            default: {
+                set_error(rt_error::out_of_host_memory, "fragment shader words");
+                return false;
+            }
+        };
+        if (!vertex_spirv.copy(@vertex_words.data(), vertex_words.size())
+            || !fragment_spirv.copy(@fragment_words.data(), fragment_words.size())) {
+            set_error(rt_error::shader_compilation_failed, "SPIR-V serialization failed");
+            return false;
+        }
+
+        return @resource.install_linked_shaders(vertex_words.data(), vertex_words.size(),
+            fragment_words.data(), fragment_words.size());
+    }
+
+}

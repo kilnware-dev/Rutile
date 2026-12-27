@@ -1,0 +1,41 @@
+import "context/main.cb";
+import "error.cb";
+
+import "resource/image.cb";
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // The native swapchain owns the borrowed image. Each generation owns its
+    // finished semaphore and color image view.
+    export class swapchain_image : public image_base {
+        vk::Semaphore finished;
+        vk::ImageView view;
+    }
+
+    export fn create_swapchain_image_view(context& ctx, mut swapchain_image& image) -> bool {
+        vk::ImageViewCreateInfo view_info;
+        view_info.image = image.image;
+        view_info.viewType = vk::ImageViewType::e2D;
+        view_info.format = image.format;
+        mut vk::ImageSubresourceRange& range = view_info.subresourceRange;
+        range.aspectMask = (u32)vk::ImageAspectFlagBits::eColor;
+        range.levelCount = 1;
+        range.layerCount = 1;
+        vk::ImageView view;
+        if (!vk_check(vk::vkCreateImageView(ctx.device, &view_info, nullptr, &view), "create swapchain image view")) {
+            return false;
+        }
+
+        image.view = view;
+        return true;
+    }
+
+    // Called only after the swapchain owner has waited for pending native work.
+    export fn destroy_swapchain_image(context& ctx, swapchain_image& image) {
+        vk::vkDestroyImageView(ctx.device, image.view, nullptr);
+        vk::vkDestroySemaphore(ctx.device, image.finished, nullptr);
+    }
+
+}

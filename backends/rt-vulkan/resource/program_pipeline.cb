@@ -1,0 +1,120 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    export fn create_shader_module(context& ctx, u32* words, usize count) -> vk::ShaderModule {
+        if (words == nullptr || count < 5 || count > 0x3fffffff || words[0] != 0x07230203) {
+            set_error(rt_error::shader_compilation_failed, "invalid SPIR-V module");
+            return nullptr;
+        }
+
+        vk::ShaderModuleCreateInfo info;
+        info.codeSize = count * #sizeof(u32);
+        info.pCode = words;
+        vk::ShaderModule shader;
+        if (!vk_check(vk::vkCreateShaderModule(ctx.device, &info, nullptr, &shader), "create shader module")) {
+            return nullptr;
+        }
+        return shader;
+    }
+
+    export fn create_graphics_pipeline(
+        context& ctx,
+        vk::Format color_format,
+        vk::PipelineLayout layout,
+        vk::ShaderModule vertex,
+        char* vertex_entry,
+        vk::ShaderModule fragment,
+        char* fragment_entry,
+        vk::VertexInputBindingDescription& binding,
+        vk::VertexInputAttributeDescription* attributes,
+        u32 attribute_count,
+        rt_cull_mode cull_mode,
+        rt_front_face front_face
+    ) -> vk::Pipeline {
+        vk::PipelineShaderStageCreateInfo[2] stages;
+        stages[0].stage = vk::ShaderStageFlagBits::eVertex;
+        stages[0].module_ = vertex;
+        stages[0].pName = vertex_entry;
+        stages[1].stage = vk::ShaderStageFlagBits::eFragment;
+        stages[1].module_ = fragment;
+        stages[1].pName = fragment_entry;
+
+        vk::PipelineVertexInputStateCreateInfo input;
+        input.vertexBindingDescriptionCount = 1;
+        input.pVertexBindingDescriptions = &binding;
+        input.vertexAttributeDescriptionCount = attribute_count;
+        input.pVertexAttributeDescriptions = attributes;
+
+        vk::PipelineInputAssemblyStateCreateInfo assembly;
+        assembly.topology = vk::PrimitiveTopology::eTriangleList;
+
+        vk::PipelineViewportStateCreateInfo viewport;
+        viewport.viewportCount = 1;
+        viewport.scissorCount = 1;
+
+        vk::PipelineRasterizationStateCreateInfo raster;
+        raster.polygonMode = vk::PolygonMode::eFill;
+        raster.cullMode = (u32)vk::CullModeFlagBits::eNone;
+        if (cull_mode == rt_cull_mode::front) {
+            raster.cullMode = (u32)vk::CullModeFlagBits::eFront;
+        } else if (cull_mode == rt_cull_mode::back) {
+            raster.cullMode = (u32)vk::CullModeFlagBits::eBack;
+        }
+        raster.frontFace = vk::FrontFace::eCounterClockwise;
+        if (front_face == rt_front_face::cw) {
+            raster.frontFace = vk::FrontFace::eClockwise;
+        }
+        raster.lineWidth = 1.0;
+
+        vk::PipelineMultisampleStateCreateInfo multisample;
+        multisample.rasterizationSamples = vk::SampleCountFlagBits::e1;
+
+        vk::PipelineColorBlendAttachmentState color;
+        color.colorWriteMask = (u32)vk::ColorComponentFlagBits::eR | (u32)vk::ColorComponentFlagBits::eG
+            | (u32)vk::ColorComponentFlagBits::eB | (u32)vk::ColorComponentFlagBits::eA;
+
+        vk::PipelineColorBlendStateCreateInfo blend;
+        blend.attachmentCount = 1;
+        blend.pAttachments = &color;
+
+        vk::DynamicState[2] dynamic_states;
+        dynamic_states[0] = vk::DynamicState::eViewport;
+        dynamic_states[1] = vk::DynamicState::eScissor;
+        vk::PipelineDynamicStateCreateInfo dynamics;
+        dynamics.dynamicStateCount = 2;
+        dynamics.pDynamicStates = &dynamic_states[0];
+
+        vk::PipelineRenderingCreateInfo rendering;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachmentFormats = &color_format;
+
+        vk::GraphicsPipelineCreateInfo info;
+        info.pNext = &rendering;
+        info.stageCount = 2;
+        info.pStages = &stages[0];
+        info.pVertexInputState = &input;
+        info.pInputAssemblyState = &assembly;
+        info.pViewportState = &viewport;
+        info.pRasterizationState = &raster;
+        info.pMultisampleState = &multisample;
+        info.pColorBlendState = &blend;
+        info.pDynamicState = &dynamics;
+        info.layout = layout;
+        info.basePipelineIndex = -1;
+
+        // vkCreateGraphicsPipelines specifies null for failed individual
+        // pipelines, but successful outputs remain owned by the caller.
+        vk::Pipeline pipeline;
+        if (!vk_check(vk::vkCreateGraphicsPipelines(ctx.device, nullptr, 1, &info, nullptr, &pipeline), "create graphics pipeline")) {
+            vk::vkDestroyPipeline(ctx.device, pipeline, nullptr);
+            return nullptr;
+        }
+        return pipeline;
+    }
+
+}

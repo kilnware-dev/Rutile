@@ -1,0 +1,229 @@
+import "rutile.cb";
+import "error.cb";
+import "platform/main.cb";
+
+import <std::string_view>;
+
+import "records.cb";
+
+namespace rtvk {
+
+    export fn command_buffer_draw(mut rtvk::command_buffer& data, usize count, usize first) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (!data.rendering && data.mode != rt_command_buffer_mode::command_buffer_secondary_rendering) {
+            set_error(rt_error::improper_usage, std::string_view("command requires rendering scope"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_draw* payload = (mut rtvk::ir_draw*)command_payload(record);
+        discard new rtvk::ir_draw() @ (payload);
+        payload->count = count;
+        payload->first = first;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_draw(mut rtvk::command_buffer* cb, usize count, usize first) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_draw(@data, count, first);
+    }
+
+    export fn command_buffer_draw_instanced(
+        mut rtvk::command_buffer& data,
+        usize count,
+        usize instances,
+        usize first,
+        usize first_instance
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (!data.rendering && data.mode != rt_command_buffer_mode::command_buffer_secondary_rendering) {
+            set_error(rt_error::improper_usage, std::string_view("command requires rendering scope"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_instanced, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_draw_instanced* payload = (mut rtvk::ir_draw_instanced*)command_payload(record);
+        discard new rtvk::ir_draw_instanced() @ (payload);
+        payload->count = count;
+        payload->instances = instances;
+        payload->first = first;
+        payload->first_instance = first_instance;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_draw_instanced(
+        mut rtvk::command_buffer* cb,
+        usize count,
+        usize instances,
+        usize first,
+        usize first_instance
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_draw_instanced(@data, count, instances, first, first_instance);
+    }
+
+    export fn command_buffer_draw_indexed(
+        mut rtvk::command_buffer& data,
+        usize count,
+        usize first,
+        ptrdiff vertex_offset
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (!data.rendering && data.mode != rt_command_buffer_mode::command_buffer_secondary_rendering) {
+            set_error(rt_error::improper_usage, std::string_view("command requires rendering scope"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_indexed, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_draw_indexed* payload = (mut rtvk::ir_draw_indexed*)command_payload(record);
+        discard new rtvk::ir_draw_indexed() @ (payload);
+        payload->count = count;
+        payload->first = first;
+        payload->vertex_offset = vertex_offset;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_draw_indexed(
+        mut rtvk::command_buffer* cb,
+        usize count,
+        usize first,
+        ptrdiff vertex_offset
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_draw_indexed(@data, count, first, vertex_offset);
+    }
+
+    export fn command_buffer_draw_indexed_instanced(
+        mut rtvk::command_buffer& data,
+        usize count,
+        usize instances,
+        usize first,
+        ptrdiff vertex_offset,
+        usize first_instance
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (!data.rendering && data.mode != rt_command_buffer_mode::command_buffer_secondary_rendering) {
+            set_error(rt_error::improper_usage, std::string_view("command requires rendering scope"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_indexed_instanced, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_draw_indexed_instanced* payload = (mut rtvk::ir_draw_indexed_instanced*)command_payload(record);
+        discard new rtvk::ir_draw_indexed_instanced() @ (payload);
+        payload->count = count;
+        payload->instances = instances;
+        payload->first = first;
+        payload->vertex_offset = vertex_offset;
+        payload->first_instance = first_instance;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_draw_indexed_instanced(
+        mut rtvk::command_buffer* cb,
+        usize count,
+        usize instances,
+        usize first,
+        ptrdiff vertex_offset,
+        usize first_instance
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_draw_indexed_instanced(@data, count, instances, first, vertex_offset, first_instance);
+    }
+
+    export fn command_buffer_dispatch(
+        mut rtvk::command_buffer& data,
+        usize group_count_x,
+        usize group_count_y,
+        usize group_count_z
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (data.rendering) {
+            set_error(rt_error::improper_usage, std::string_view("dispatch requires outside rendering"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::dispatch, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_dispatch* payload = (mut rtvk::ir_dispatch*)command_payload(record);
+        discard new rtvk::ir_dispatch() @ (payload);
+        payload->group_count_x = group_count_x;
+        payload->group_count_y = group_count_y;
+        payload->group_count_z = group_count_z;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_dispatch(
+        mut rtvk::command_buffer* cb,
+        usize group_count_x,
+        usize group_count_y,
+        usize group_count_z
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_dispatch(@data, group_count_x, group_count_y, group_count_z);
+    }
+
+}

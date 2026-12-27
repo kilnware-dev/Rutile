@@ -6,12 +6,17 @@ import "platform/main.cb";
 import "resource/resource.cb";
 import "resource/handles.cb";
 import "resource/image.cb";
+import "resource/buffer.cb";
+import "resource/program_state.cb";
 import "resource/swapchain.cb";
-import "resource/command_buffer.cb";
+import "resource/swapchain_rendering.cb";
+import "resource/command_buffer/records.cb";
+import "resource/command_buffer/lowering.cb";
 
 import <std::string_view>;
 import <std::memory>;
 import <std::vector>;
+import <std::limits>;
 
 import "vk/vulkan.cb";
 
@@ -56,10 +61,15 @@ namespace rtvk {
     export class queue;
 
     export class virtual_queue {
-        bool valid;
+        fn virtual_queue(mut context& ctx)
+            : this.owner = &ctx {}
 
-        fn virtual_queue()
-            : this.valid = true {}
+        fn owned_by(this, context* ctx) -> bool {
+            return this.owner == ctx;
+        }
+
+      private:
+        mut context* owner;
     }
 
     export fn virtual_queue_create(
@@ -81,7 +91,7 @@ namespace rtvk {
             return nullptr;
         }
 
-        discard new rtvk::virtual_queue() @ (q);
+        discard new rtvk::virtual_queue(@*ctx) @ (q);
 
         return q;
     }
@@ -102,13 +112,22 @@ namespace rtvk {
             return (rt_timepoint)0;
         }
 
-        if (ctx == nullptr || cb == nullptr || queue == nullptr) {
+        if (ctx == nullptr || cb == nullptr || queue == nullptr || !queue->owned_by(ctx)) {
             set_error(rt_error::improper_usage, std::string_view("invalid queue submission"));
             return (rt_timepoint)0;
         }
 
         mut rtvk::context& c = *ctx;
         mut rtvk::command_buffer& data = *cb;
+        if (c.submitted == u64::max) {
+            set_error(rt_error::improper_usage, "queue timeline exhausted");
+            return (rt_timepoint)0;
+        }
+        if (data.target == nullptr || !data.target->owned_by(ctx) || !data.target->acquired
+            || data.target->submitted || data.target->unusable || data.target_serial != data.target->serial) {
+            set_error(rt_error::improper_usage, "stale or invalid acquired frame");
+            return (rt_timepoint)0;
+        }
         mut rtvk::lowered_command_buffer lowered;
         command_buffer_lower(c, @data, @lowered);
         if (error() != rt_error::success || lowered.command == nullptr) {
@@ -116,28 +135,41 @@ namespace rtvk {
         }
 
         mut rtvk::swapchain& s = *data.target;
-        mut vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eTransfer;
+        mut vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eTransfer | (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput;
+
+        u64 next = c.submitted + 1;
+        vk::Semaphore[2] signals;
+        signals[0] = s.images.data()[(usize)s.index].finished;
+        signals[1] = c.timeline;
+        u64[2] signal_values;
+        signal_values[0] = 0;
+        signal_values[1] = next;
+        u64 binary_wait = 0;
+        vk::TimelineSemaphoreSubmitInfo timeline;
+        timeline.waitSemaphoreValueCount = 1;
+        timeline.pWaitSemaphoreValues = &binary_wait;
+        timeline.signalSemaphoreValueCount = 2;
+        timeline.pSignalSemaphoreValues = &signal_values[0];
 
         mut vk::SubmitInfo submit;
+        submit.pNext = &timeline;
         submit.waitSemaphoreCount = 1;
         submit.pWaitSemaphores = &s.available;
         submit.pWaitDstStageMask = &stage;
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &lowered.command;
-        submit.signalSemaphoreCount = 1;
-        submit.pSignalSemaphores = &s.images.data()[(usize)s.index].finished;
+        submit.signalSemaphoreCount = 2;
+        submit.pSignalSemaphores = &signals[0];
         if (!vk_check(vk::vkQueueSubmit(c.queue, 1, &submit, nullptr), std::string_view("queue submit"))) {
             return (rt_timepoint)0;
         }
+        c.submitted = next;
+        s.last_submission = next;
         s.submitted = true;
-        // Serialized bootstrap path: actual completion before command storage is reused.
-        if (!vk_check(vk::vkQueueWaitIdle(c.queue), std::string_view("queue wait"))) {
-            return (rt_timepoint)0;
-        }
-
+        s.rendered = (rt_timepoint)next;
+        if (lowered.shader != nullptr) { @lowered.shader->mark_used(next); }
+        if (lowered.vertices != nullptr) { @lowered.vertices->mark_used(next); }
         lowered_command_buffer_destroy(c, @lowered);
-        c.completed = c.completed + 1;
-        s.rendered = (rt_timepoint)c.completed;
         data.ready = false;
         return s.rendered;
     }
@@ -147,13 +179,15 @@ namespace rtvk {
             return false;
         }
         rtvk::context& c = *ctx;
-        return (u64)timepoint <= c.completed;
+        return c.reached((u64)timepoint);
     }
 
     export fn timepoint_wait_public(mut rtvk::context* ctx, rt_timepoint timepoint) -> void {
-        if (!timepoint_reached_public(ctx, timepoint)) {
-            set_error(rt_error::improper_usage, std::string_view("unknown timepoint"));
+        if (ctx == nullptr) {
+            set_error(rt_error::improper_usage, "invalid context");
+            return;
         }
+        discard ctx->wait_value((u64)timepoint);
     }
 
     export fn virtual_queue_wait(
@@ -161,16 +195,44 @@ namespace rtvk {
         mut rtvk::virtual_queue* queue,
         rt_timepoint timepoint
     ) -> void {
-        timepoint_wait_public(ctx, timepoint);
+        if (ctx == nullptr || queue == nullptr || !queue->owned_by(ctx)) {
+            set_error(rt_error::improper_usage, "invalid queue");
+            return;
+        }
+        // Every virtual queue currently maps to this one native queue. A GPU
+        // timeline wait orders later work without stalling the host.
+        u64 value = (u64)timepoint;
+        if (value == 0) { return; }
+        if (value > ctx->submitted || ctx->submitted == u64::max) {
+            set_error(rt_error::improper_usage, "unknown timepoint or exhausted queue timeline");
+            return;
+        }
+        u64 next = ctx->submitted + 1;
+        vk::TimelineSemaphoreSubmitInfo timeline;
+        timeline.waitSemaphoreValueCount = 1;
+        timeline.pWaitSemaphoreValues = &value;
+        timeline.signalSemaphoreValueCount = 1;
+        timeline.pSignalSemaphoreValues = &next;
+        vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eAllCommands;
+        vk::SubmitInfo submit;
+        submit.pNext = &timeline;
+        submit.waitSemaphoreCount = 1;
+        submit.pWaitSemaphores = &ctx->timeline;
+        submit.pWaitDstStageMask = &stage;
+        submit.signalSemaphoreCount = 1;
+        submit.pSignalSemaphores = &ctx->timeline;
+        if (vk_check(vk::vkQueueSubmit(ctx->queue, 1, &submit, nullptr), "queue timeline wait")) {
+            ctx->submitted = next;
+        }
     }
 
     export fn virtual_queue_flush(mut rtvk::context* ctx, mut rtvk::virtual_queue* queue) -> rt_timepoint {
-        if (ctx == nullptr || queue == nullptr) {
+        if (ctx == nullptr || queue == nullptr || !queue->owned_by(ctx)) {
             set_error(rt_error::improper_usage, std::string_view("invalid queue"));
             return (rt_timepoint)0;
         }
         rtvk::context& c = *ctx;
-        return (rt_timepoint)c.completed;
+        return (rt_timepoint)c.submitted;
     }
 
     export fn queue_create(

@@ -1,5 +1,6 @@
 include <std>;
 include <clib>;
+include <rtsl_ir>;
 include "api/constants.cb";
 include "api/glfw.cb";
 include "config.cb";
@@ -7,8 +8,9 @@ include "context/main.cb";
 include "core.cb";
 include "error.cb";
 include "extensions/glfw/main.cb";
+include "extensions/glfw/swapchain.cb";
 include "platform/main.cb";
 include "rutile.cb";
 include "resource/main.cb";
-include "transpiler/transpiler.cb";
+include "transpiler/main.cb";
 include "vk/vulkan.cb";

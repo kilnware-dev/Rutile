@@ -1,0 +1,427 @@
+import "rutile.cb";
+import "context/main.cb";
+import "platform/main.cb";
+
+import "resource/handles.cb";
+import "resource/image.cb";
+import "resource/swapchain.cb";
+import "resource/buffer.cb";
+import "resource/program.cb";
+import "resource/program_state.cb";
+import "resource/sampler.cb";
+import "resource/texture.cb";
+
+import "records.cb";
+import "lifecycle.cb";
+import "buffer_commands.cb";
+import "texture_commands.cb";
+import "rendering.cb";
+import "bindings.cb";
+import "draw.cb";
+
+export extern "C" fn rtCommandBufferCreate() -> rt_command_buffer {
+    return rtvk::to_handle<rt_command_buffer, rtvk::command_buffer>(rtvk::command_buffer_create(rtvk::get_current_context()));
+}
+
+export extern "C" fn rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void {
+    rtvk::command_buffer_destroy(
+        rtvk::get_current_context(),
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer)
+    );
+}
+
+export extern "C" fn rtCommandBufferReset(rt_command_buffer command_buffer) -> void {
+    rtvk::command_buffer_reset(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer));
+}
+
+export extern "C" fn rtCommandBufferBegin(
+    rt_command_buffer command_buffer,
+    rt_command_buffer_mode mode
+) -> void {
+    rtvk::command_buffer_begin(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer), mode);
+}
+
+export extern "C" fn rtCommandBufferContinue(rt_command_buffer command_buffer) -> void {
+    rtvk::command_buffer_continue(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer));
+}
+
+export extern "C" fn rtCommandBufferContinueRendering(rt_command_buffer command_buffer) -> void {
+    rtvk::command_buffer_continue_rendering(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer));
+}
+
+export extern "C" fn rtCommandBufferEnd(rt_command_buffer command_buffer) -> void {
+    rtvk::command_buffer_end(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer));
+}
+
+export extern "C" fn rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary) -> void {
+    rtvk::command_buffer_execute(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::command_buffer*)secondary
+    );
+}
+
+export extern "C" fn rtCmdBufferData(
+    rt_command_buffer command_buffer,
+    rt_buffer buffer,
+    rt_buffer_range range,
+    u08* data
+) -> void {
+    rtvk::command_buffer_buffer_data(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::buffer*)buffer,
+        range,
+        data
+    );
+}
+
+export extern "C" fn rtCmdBufferCopy(
+    rt_command_buffer command_buffer,
+    rt_buffer src,
+    rt_buffer_range src_range,
+    rt_buffer dst,
+    rt_buffer_range dst_range
+) -> void {
+    rtvk::command_buffer_buffer_copy(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::buffer*)src,
+        src_range,
+        (mut rtvk::buffer*)dst,
+        dst_range
+    );
+}
+
+export extern "C" fn rtCmdBufferCopyToTexture(
+    rt_command_buffer command_buffer,
+    rt_buffer src,
+    rt_buffer_range src_range,
+    rt_texture dst,
+    rt_texture_range dst_range
+) -> void {
+    rtvk::command_buffer_buffer_copy_to_texture(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::buffer*)src,
+        src_range,
+        (mut rtvk::texture*)dst,
+        dst_range
+    );
+}
+
+export extern "C" fn rtCmdBufferBarrier(
+    rt_command_buffer command_buffer,
+    rt_buffer buffer,
+    rt_buffer_range range,
+    rt_access src,
+    rt_access dst
+) -> void {
+    rtvk::command_buffer_buffer_barrier(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::buffer*)buffer,
+        range,
+        src,
+        dst
+    );
+}
+
+export extern "C" fn rtCmdTextureCopy(
+    rt_command_buffer command_buffer,
+    rt_texture src,
+    rt_texture_range src_range,
+    rt_texture dst,
+    rt_texture_range dst_range
+) -> void {
+    rtvk::command_buffer_texture_copy(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::texture*)src,
+        src_range,
+        (mut rtvk::texture*)dst,
+        dst_range
+    );
+}
+
+export extern "C" fn rtCmdTextureData(
+    rt_command_buffer command_buffer,
+    rt_texture texture,
+    rt_texture_range range,
+    u08* data
+) -> void {
+    rtvk::command_buffer_texture_data(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::texture*)texture,
+        range,
+        data
+    );
+}
+
+export extern "C" fn rtCmdTextureCopyToBuffer(
+    rt_command_buffer command_buffer,
+    rt_texture src,
+    rt_texture_range src_range,
+    rt_buffer dst,
+    rt_buffer_range dst_range
+) -> void {
+    rtvk::command_buffer_texture_copy_to_buffer(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::texture*)src,
+        src_range,
+        (mut rtvk::buffer*)dst,
+        dst_range
+    );
+}
+
+export extern "C" fn rtCmdTextureBarrier(
+    rt_command_buffer command_buffer,
+    rt_texture texture,
+    rt_texture_range range,
+    rt_access src,
+    rt_access dst
+) -> void {
+    rtvk::command_buffer_texture_barrier(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::texture*)texture,
+        range,
+        src,
+        dst
+    );
+}
+
+export extern "C" fn rtCmdBeginRendering(
+    rt_command_buffer command_buffer,
+    rt_framebuffer framebuffer
+) -> void {
+    rtvk::command_buffer_begin_rendering(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::swapchain*)framebuffer
+    );
+}
+
+export extern "C" fn rtCmdClearColor(
+    rt_command_buffer command_buffer,
+    rt_location location,
+    f32 r,
+    f32 g,
+    f32 b,
+    f32 a
+) -> void {
+    rtvk::command_buffer_clear_color(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer), location, r, g, b, a);
+}
+
+export extern "C" fn rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth) -> void {
+    rtvk::command_buffer_clear_depth(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer), depth);
+}
+
+export extern "C" fn rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil) -> void {
+    rtvk::command_buffer_clear_stencil(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer), stencil);
+}
+
+export extern "C" fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void {
+    rtvk::command_buffer_clear(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer), attachments);
+}
+
+export extern "C" fn rtCmdSetViewport(
+    rt_command_buffer command_buffer,
+    usize x,
+    usize y,
+    usize width,
+    usize height,
+    f32 min_depth,
+    f32 max_depth
+) -> void {
+    rtvk::command_buffer_set_viewport(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        x,
+        y,
+        width,
+        height,
+        min_depth,
+        max_depth
+    );
+}
+
+export extern "C" fn rtCmdSetScissor(
+    rt_command_buffer command_buffer,
+    usize x,
+    usize y,
+    usize width,
+    usize height
+) -> void {
+    rtvk::command_buffer_set_scissor(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer), x, y, width, height);
+}
+
+export extern "C" fn rtCmdEndRendering(rt_command_buffer command_buffer) -> void {
+    rtvk::command_buffer_end_rendering(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer));
+}
+
+export extern "C" fn rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program) -> void {
+    rtvk::command_buffer_use_program(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::program*)program
+    );
+}
+
+export extern "C" fn rtCmdSetUniformData(
+    rt_command_buffer command_buffer,
+    rt_location location,
+    u08* data,
+    usize size
+) -> void {
+    rtvk::command_buffer_program_data(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        location,
+        data,
+        size,
+        rtvk::program_data_kind::uniform,
+        rtvk::command_opcode::uniform_data
+    );
+}
+
+export extern "C" fn rtCmdSetStorageData(
+    rt_command_buffer command_buffer,
+    rt_location location,
+    u08* data,
+    usize size
+) -> void {
+    rtvk::command_buffer_program_data(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        location,
+        data,
+        size,
+        rtvk::program_data_kind::storage,
+        rtvk::command_opcode::storage_data
+    );
+}
+
+export extern "C" fn rtCmdBindBuffer(
+    rt_command_buffer command_buffer,
+    rt_location location,
+    rt_buffer buffer,
+    rt_buffer_range range
+) -> void {
+    rtvk::command_buffer_bind_buffer(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        location,
+        (mut rtvk::buffer*)buffer,
+        range
+    );
+}
+
+export extern "C" fn rtCmdBindTexture(
+    rt_command_buffer command_buffer,
+    rt_location location,
+    rt_texture_view texture_view
+) -> void {
+    rtvk::command_buffer_bind_texture(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        location,
+        (mut rtvk::texture_view*)texture_view
+    );
+}
+
+export extern "C" fn rtCmdBindSampler(
+    rt_command_buffer command_buffer,
+    rt_location location,
+    rt_sampler sampler
+) -> void {
+    rtvk::command_buffer_bind_sampler(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        location,
+        (mut rtvk::sampler*)sampler
+    );
+}
+
+export extern "C" fn rtCmdSetVertexBuffer(
+    rt_command_buffer command_buffer,
+    rt_location location,
+    rt_buffer buffer,
+    rt_buffer_range range
+) -> void {
+    rtvk::command_buffer_vertex_buffer(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        location,
+        (mut rtvk::buffer*)buffer,
+        range
+    );
+}
+
+export extern "C" fn rtCmdSetIndexBuffer(
+    rt_command_buffer command_buffer,
+    rt_buffer buffer,
+    rt_buffer_range range,
+    rt_index_format format
+) -> void {
+    rtvk::command_buffer_index_buffer(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        (mut rtvk::buffer*)buffer,
+        range,
+        format
+    );
+}
+
+export extern "C" fn rtCmdDraw(
+    rt_command_buffer command_buffer,
+    usize vertex_count,
+    usize first_vertex
+) -> void {
+    rtvk::command_buffer_draw(rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer), vertex_count, first_vertex);
+}
+
+export extern "C" fn rtCmdDrawInstanced(
+    rt_command_buffer command_buffer,
+    usize vertex_count,
+    usize instance_count,
+    usize first_vertex,
+    usize first_instance
+) -> void {
+    rtvk::command_buffer_draw_instanced(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        vertex_count,
+        instance_count,
+        first_vertex,
+        first_instance
+    );
+}
+
+export extern "C" fn rtCmdDrawIndexed(
+    rt_command_buffer command_buffer,
+    usize index_count,
+    usize first_index,
+    ptrdiff vertex_offset
+) -> void {
+    rtvk::command_buffer_draw_indexed(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        index_count,
+        first_index,
+        vertex_offset
+    );
+}
+
+export extern "C" fn rtCmdDrawIndexedInstanced(
+    rt_command_buffer command_buffer,
+    usize index_count,
+    usize instance_count,
+    usize first_index,
+    ptrdiff vertex_offset,
+    usize first_instance
+) -> void {
+    rtvk::command_buffer_draw_indexed_instanced(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        index_count,
+        instance_count,
+        first_index,
+        vertex_offset,
+        first_instance
+    );
+}
+
+export extern "C" fn rtCmdDispatch(
+    rt_command_buffer command_buffer,
+    usize group_count_x,
+    usize group_count_y,
+    usize group_count_z
+) -> void {
+    rtvk::command_buffer_dispatch(
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        group_count_x,
+        group_count_y,
+        group_count_z
+    );
+}
