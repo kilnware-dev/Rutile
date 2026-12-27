@@ -1,4 +1,4 @@
-import "constants.cb";
+import <rutile_abi>;
 
 export class rt_swapchain_t;
 

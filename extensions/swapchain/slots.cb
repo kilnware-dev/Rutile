@@ -1,5 +1,5 @@
 import <rutile>;
-export import <rutile_swapchain_abi>;
+import "api/swapchain.cb";
 
 export extern "C" dynamic fn rtSwapchainCreate() -> rt_swapchain;
 export extern "C" dynamic fn rtSwapchainDestroy(rt_swapchain swapchain) -> void;

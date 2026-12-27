@@ -95,3 +95,7 @@ export extern "C" fn rtTextureViewSetFilter(rt_texture_view texture_view, rt_fil
 export extern "C" fn rtTextureViewSetAddress(rt_texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {  }
 export extern "C" fn rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy) -> void {  }
 export extern "C" fn rtTextureViewSetLod(rt_texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {  }
+
+module rutile_abi {
+    import "api/constants.cb";
+}

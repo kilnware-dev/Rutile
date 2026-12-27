@@ -1,12 +1,13 @@
 include <rutile>;
 include <std>;
+include "api/swapchain.cb";
 include "binding.cb";
 include "slots.cb";
 include "swapchain.cb";
 include "dependency.cb";
 
 module rutile_ext_swapchain {
-    import <rutile_swapchain_abi>;
+    import "api/swapchain.cb";
     import "binding.cb";
     import "slots.cb";
     import "swapchain.cb";

@@ -1,5 +1,6 @@
 import <rutile>;
 import <rutile_internal>;
+import "api/swapchain.cb";
 import "slots.cb";
 import "dependency.cb";
 

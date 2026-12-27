@@ -15,3 +15,7 @@ include "rutile.cb";
 include "resource/main.cb";
 include "transpiler/main.cb";
 include "vk/vulkan.cb";
+
+module rutile_abi {
+    import "api/constants.cb";
+}
