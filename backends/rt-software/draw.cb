@@ -1,0 +1,101 @@
+import "api/constants.cb";
+import "state.cb";
+import "image.cb";
+import "buffer.cb";
+import "program.cb";
+
+import "interpreter/module.cb";
+import "interpreter/invocation.cb";
+import "interpreter/raster.cb";
+
+import <std::bytes>;
+import <std::string_view>;
+import <std::vector>;
+import <std::error>;
+
+namespace rtsoft {
+    export class draw_packet {
+        mut program* shader;
+        mut buffer* vertices;
+        rt_buffer_range range;
+        usize first_vertex;
+    }
+
+    fn rasterize_vertex(program& shader, buffer& vertices, usize offset) -> raster_vertex ! var {
+        ir_component[64] input;
+        for (usize index = 0; index < shader.attributes.size(); ++index) {
+            vertex_attribute& attr = shader.attributes.data()[index];
+            for (usize lane = 0; lane < attr.components; ++lane) {
+                std::bytes::copy(&input[attr.component_offset + lane].floating,
+                    vertices.bytes.data() + offset + attr.offset + lane * 4, 4);
+            }
+        }
+        ir_invocation invocation = begin_invocation(shader.linked, shader.vertex_function);
+        usize count = shader.linked.types.data()[(usize)shader.vertex_input].components;
+        set_parameter(@invocation, 0, shader.vertex_input, &input[0], count);
+        for (usize step_number = 0; step_number < 1024 && !invocation.complete; ++step_number)
+            step(@invocation);
+        ir_value_view output = inspect_result(invocation) ?? {
+            case ir_value_view view: yield view;
+            default: raise raster_failure("software vertex instruction budget or result");
+        };
+        if (output.count != 7 || output.data[3].floating != 1.0)
+            raise raster_failure("software reference requires clip w equal to one");
+        raster_vertex result;
+        result.x = output.data[0].floating;
+        result.y = output.data[1].floating;
+        result.depth = output.data[2].floating;
+        for (usize lane = 0; lane < 3; ++lane) result.color[lane] = output.data[4 + lane].floating;
+        return result;
+    }
+
+    fn draw_triangle(draw_packet& packet, mut image& target) ! var {
+        program& shader = *packet.shader;
+        buffer& vertices = *packet.vertices;
+        usize offset = packet.range.offset + packet.first_vertex * shader.stride;
+        raster_vertex a = rasterize_vertex(shader, vertices, offset);
+        raster_vertex b = rasterize_vertex(shader, vertices, offset + shader.stride);
+        raster_vertex c = rasterize_vertex(shader, vertices, offset + shader.stride * 2);
+        // No depth attachment is exposed by this reference slice. Every
+        // clipped z in [0,1] may write; subsequent draws replace the color.
+        std::vector<raster_pixel> pixels;
+        usize count = target.width * target.height;
+        @pixels.resize(count) ?? {
+            case void: yield;
+            default failure: raise $failure;
+        };
+        mut raster_pixel* temporary = @pixels.data();
+        for (usize index = 0; index < count; ++index) temporary[index].depth = 2.0;
+        discard raster_triangle(shader.linked, shader.fragment_function, a, b, c,
+                                temporary, count, target.width, target.height, 1024);
+        for (usize index = 0; index < count; ++index) {
+            if (temporary[index].depth == 2.0) continue;
+            for (usize lane = 0; lane < 4; ++lane) {
+                if (!not_nan(temporary[index].color[lane]))
+                    raise raster_failure("NaN software fragment color");
+            }
+        }
+        mut u08* destination = @target.pixels.data();
+        for (usize index = 0; index < count; ++index) {
+            if (temporary[index].depth == 2.0) continue;
+            for (usize lane = 0; lane < 4; ++lane)
+                destination[index * 4 + lane] = color_channel(temporary[index].color[lane]);
+        }
+    }
+
+    export fn execute_draw(draw_packet& packet, mut framebuffer& target) -> bool {
+        draw_triangle(packet, @*target.color->source) ?? {
+            case void: yield;
+            case std::allocation_failure:
+                set_error(rt_error::out_of_host_memory, "allocating software raster storage");
+                return false;
+            case std::overflow:
+                set_error(rt_error::out_of_host_memory, "software raster storage overflow");
+                return false;
+            default:
+                unsupported("software reference could not execute the linked triangle");
+                return false;
+        };
+        return true;
+    }
+}

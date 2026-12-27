@@ -2,15 +2,20 @@ import "api/constants.cb";
 import "state.cb";
 import "registry.cb";
 import "image.cb";
+import "buffer.cb";
+import "program.cb";
+import "draw.cb";
 
 import <std::vector>;
 import <std::limits>;
 import <std::error>;
 
 namespace rtsoft {
-    class clear_record {
+    class command_record {
+        bool drawing;
         mut framebuffer* target;
         u08[4] color;
+        draw_packet packet;
     }
 
     class command_buffer {
@@ -18,19 +23,47 @@ namespace rtsoft {
         bool executable;
         mut framebuffer* active;
         u08[4] pending_color;
-        std::vector<clear_record> clears;
+        mut program* shader;
+        mut buffer* vertices;
+        rt_buffer_range vertex_range;
+        bool viewport_set;
+        bool scissor_set;
+        std::vector<command_record> records;
+
+        fn release_vertices(mut this) {
+            if (this.vertices == nullptr) return;
+            this.vertices->recordings -= 1;
+            this.vertices = nullptr;
+        }
+
+        fn release_bindings(mut this) {
+            @this.release_vertices();
+            if (this.shader != nullptr) {
+                this.shader->recordings -= 1;
+                this.shader = nullptr;
+            }
+        }
 
         fn release_active(mut this) {
             if (this.active == nullptr) return;
             this.active->recordings -= 1;
             this.active = nullptr;
+            @this.release_bindings();
+            this.viewport_set = false;
+            this.scissor_set = false;
         }
 
         fn reset(mut this) {
             @this.release_active();
-            for (usize index = 0; index < this.clears.size(); ++index)
-                this.clears.data()[index].target->recordings -= 1;
-            @this.clears.clear();
+            for (usize index = 0; index < this.records.size(); ++index) {
+                command_record& record = this.records.data()[index];
+                record.target->recordings -= 1;
+                if (record.drawing) {
+                    record.packet.shader->recordings -= 1;
+                    record.packet.vertices->recordings -= 1;
+                }
+            }
+            @this.records.clear();
             this.recording = false;
             this.executable = false;
             for (usize index = 0; index < 4; ++index) this.pending_color[index] = 0;
@@ -54,16 +87,6 @@ namespace rtsoft {
             return nullptr;
         }
         return target;
-    }
-
-    fn channel(f32 value) -> u08 {
-        if (value <= 0.0) return 0;
-        if (value >= 1.0) return 255;
-        return (u08)(value * 255.0 + 0.5);
-    }
-
-    fn not_nan(f32 value) -> bool {
-        return value <= 0.0 || value >= 0.0;
     }
 
     fn wait_point(rt_timepoint timepoint) {
@@ -153,10 +176,10 @@ export extern "C" fn rtCmdClearColor(rt_command_buffer command_buffer, rt_locati
         rtsoft::set_error(rt_error::improper_usage, "NaN software clear color");
         return;
     }
-    target->pending_color[0] = rtsoft::channel(r);
-    target->pending_color[1] = rtsoft::channel(g);
-    target->pending_color[2] = rtsoft::channel(b);
-    target->pending_color[3] = rtsoft::channel(a);
+    target->pending_color[0] = rtsoft::color_channel(r);
+    target->pending_color[1] = rtsoft::color_channel(g);
+    target->pending_color[2] = rtsoft::color_channel(b);
+    target->pending_color[3] = rtsoft::color_channel(a);
 }
 
 export extern "C" fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void {
@@ -167,10 +190,10 @@ export extern "C" fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag 
         rtsoft::unsupported("software backend supports color clear only");
         return;
     }
-    rtsoft::clear_record record;
+    rtsoft::command_record record;
     record.target = target->active;
     for (usize index = 0; index < 4; ++index) record.color[index] = target->pending_color[index];
-    @target->clears.push_back(record) ?? {
+    @target->records.push_back(record) ?? {
         case void: yield;
         default:
             rtsoft::set_error(rt_error::out_of_host_memory, "recording software color clear");
@@ -203,9 +226,13 @@ export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buf
         rtsoft::set_error(rt_error::improper_usage, "software command buffer cannot be submitted");
         return (rt_timepoint)0;
     }
-    for (usize index = 0; index < target->clears.size(); ++index) {
-        rtsoft::clear_record& record = target->clears.data()[index];
-        rtsoft::clear_color(@*record.target, &record.color[0]);
+    for (usize index = 0; index < target->records.size(); ++index) {
+        rtsoft::command_record& record = target->records.data()[index];
+        if (record.drawing) {
+            if (!rtsoft::execute_draw(record.packet, @*record.target)) return (rt_timepoint)0;
+        } else {
+            rtsoft::clear_color(@*record.target, &record.color[0]);
+        }
     }
     rtsoft::completed += 1;
     return (rt_timepoint)rtsoft::completed;
@@ -229,4 +256,95 @@ export extern "C" fn rtTimepointWait(rt_timepoint timepoint) -> void {
 export extern "C" fn rtTimepointReached(rt_timepoint timepoint) -> bool {
     if (!rtsoft::ready()) return false;
     return (u64)timepoint <= rtsoft::completed;
+}
+
+export extern "C" fn rtCmdSetViewport(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    if (x != 0 || y != 0 || width != target->active->color->source->width ||
+        height != target->active->color->source->height || min_depth != 0.0 || max_depth != 1.0) {
+        rtsoft::unsupported("software reference supports full viewport only");
+        return;
+    }
+    target->viewport_set = true;
+}
+
+export extern "C" fn rtCmdSetScissor(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    if (x != 0 || y != 0 || width != target->active->color->source->width ||
+        height != target->active->color->source->height) {
+        rtsoft::unsupported("software reference supports full scissor only");
+        return;
+    }
+    target->scissor_set = true;
+}
+
+export extern "C" fn rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    mut rtsoft::program* shader = rtsoft::checked_program(program);
+    if (shader == nullptr) return;
+    if (!shader->finalized) {
+        rtsoft::set_error(rt_error::improper_usage, "finalize software program before binding");
+        return;
+    }
+    @target->release_bindings();
+    target->shader = shader;
+    shader->recordings += 1;
+}
+
+export extern "C" fn rtCmdSetVertexBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    mut rtsoft::buffer* vertices = rtsoft::checked_buffer(buffer);
+    if (vertices == nullptr) return;
+    if (target->shader == nullptr || location != rtsoft::vertex_location(target->shader) ||
+        vertices->mapped || !rtsoft::valid_range(*vertices, range)) {
+        rtsoft::set_error(rt_error::improper_usage, "invalid software vertex binding");
+        return;
+    }
+    @target->release_vertices();
+    target->vertices = vertices;
+    target->vertex_range = range;
+    vertices->recordings += 1;
+}
+
+export extern "C" fn rtCmdDraw(rt_command_buffer command_buffer, usize vertex_count, usize first_vertex) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    if (vertex_count != 3) {
+        rtsoft::unsupported("software reference draws one triangle per draw command");
+        return;
+    }
+    if (target->shader == nullptr || target->vertices == nullptr || !target->viewport_set || !target->scissor_set) {
+        rtsoft::set_error(rt_error::improper_usage, "incomplete software draw state");
+        return;
+    }
+    usize count = target->vertex_range.size / target->shader->stride;
+    if (first_vertex > count || vertex_count > count - first_vertex) {
+        rtsoft::set_error(rt_error::improper_usage, "software draw exceeds the bound vertex range");
+        return;
+    }
+    rtsoft::command_record record;
+    record.drawing = true;
+    record.target = target->active;
+    record.packet.shader = target->shader;
+    record.packet.vertices = target->vertices;
+    record.packet.range = target->vertex_range;
+    record.packet.first_vertex = first_vertex;
+    @target->records.push_back(record) ?? {
+        case void: yield;
+        default:
+            rtsoft::set_error(rt_error::out_of_host_memory, "recording software draw");
+            return;
+    };
+    target->active->recordings += 1;
+    target->shader->recordings += 1;
+    target->vertices->recordings += 1;
 }

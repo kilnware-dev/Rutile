@@ -1,37 +1,14 @@
 include "module.cb";
+include "invocation_types.cb";
+include "value_ops.cb";
 
 import "module.cb";
+export import "invocation_types.cb";
+import "value_ops.cb";
 import <std::vector>;
 import <std::error>;
 import <std::string_view>;
 import <std::limits>;
-import <std::bytes>;
-
-// The debugger reads these values according to the corresponding IR type.
-// The reference engine favors transparent typed values over bit-punning.
-export class ir_component {
-    bool boolean;
-    i32 signed_integer;
-    u32 unsigned_integer;
-    f32 floating;
-}
-
-export class ir_slot {
-    i32 type;
-    usize offset;
-    usize count;
-    bool address;
-    bool ready;
-}
-
-export class execution_failure {
-    i32 function;
-    i32 instruction;
-    std::string_view reason;
-
-    fn execution_failure(i32 function, i32 instruction, std::string_view reason)
-        : this.function = function, this.instruction = instruction, this.reason = reason {}
-}
 
 // A suspended caller owns its original slots and component range. The
 // active child's ranges are appended, never aliasing caller storage.
@@ -62,13 +39,6 @@ export class ir_invocation {
     std::vector<ir_call_frame> frames;
 }
 
-// A stopped debugger can borrow typed views of the active frame. Stepping
-// can reallocate the backing storage; reacquire views after every step.
-export class ir_value_view {
-    i32 type;
-    ir_component* data;
-    usize count;
-}
 fn inspect_slot(ir_invocation& invocation, ir_slot slot) -> ir_value_view | std::no_value {
     if (!slot.ready || slot.address) { return std::no_value(); }
     ir_value_view view;
@@ -274,51 +244,6 @@ fn member_slot(ir_invocation& invocation, ir_slot base, i32 member, i32 result_t
     return base;
 }
 
-// Float literals were rounded once by the compiler and decoded by the
-// reader. Materialize those bits, never reinterpret their source spelling.
-fn literal_value(ir_invocation& invocation, ir_instruction& instruction) -> ir_component ! execution_failure {
-    ir_component value;
-    ir_type_kind kind = invocation.program->types.data()[(usize)instruction.type].kind;
-    if (kind == ir_type_kind::floating) {
-        u32 bits = instruction.floating_bits;
-        std::bytes::copy(&value.floating, &bits, #sizeof(u32));
-        return value;
-    }
-    std::string_view text = invocation.program->spelling(instruction.literal);
-    if (kind == ir_type_kind::boolean) {
-        if (text.equals("true")) { value.boolean = true; return value; }
-        if (text.equals("false")) { return value; }
-        raise invalid(invocation, "invalid boolean literal");
-    }
-    if (kind != ir_type_kind::signed_integer && kind != ir_type_kind::unsigned_integer) {
-        raise invalid(invocation, "literal type not implemented by reference engine");
-    }
-    if (text.size() == 0) { raise invalid(invocation, "empty literal"); }
-    usize start = 0;
-    bool negative = text.data()[0] == '-';
-    if (negative) { ++start; }
-    if (start == text.size()) { raise invalid(invocation, "invalid integer literal"); }
-    u64 magnitude = 0;
-    for (usize index = start; index < text.size(); ++index) {
-        char digit = text.data()[index];
-        if (digit < '0' || digit > '9') { raise invalid(invocation, "invalid integer literal"); }
-        magnitude = magnitude * 10 + (u64)(digit - '0');
-        if (magnitude > (u64)u32::max) { raise invalid(invocation, "integer literal out of range"); }
-    }
-    if (kind == ir_type_kind::signed_integer) {
-        i64 number = (i64)magnitude;
-        if (negative) { number = -number; }
-        if (number < (i64)i32::min || number > (i64)i32::max) {
-            raise invalid(invocation, "signed literal out of range");
-        }
-        value.signed_integer = (i32)number;
-    } else {
-        if (negative) { raise invalid(invocation, "negative unsigned literal"); }
-        value.unsigned_integer = (u32)magnitude;
-    }
-    return value;
-}
-
 // A backend/debugger may supply a correctly typed flattened input without
 // exposing native memory addresses. The caller retains its components.
 export fn set_parameter(mut ir_invocation& invocation, i32 index, i32 type,
@@ -357,102 +282,6 @@ export fn set_uniform(mut ir_invocation& invocation, usize index, i32 type,
     slot.ready = true;
 }
 
-fn arithmetic(ir_invocation& invocation, ir_opcode operation, ir_type_kind kind,
-              ir_component left, ir_component right) -> ir_component ! execution_failure {
-    ir_component result;
-    if (kind == ir_type_kind::signed_integer) {
-        i64 a = (i64)left.signed_integer;
-        i64 b = (i64)right.signed_integer;
-        i64 value;
-        switch (operation) {
-            case ir_opcode::add: value = a + b; break;
-            case ir_opcode::subtract: value = a - b; break;
-            case ir_opcode::multiply: value = a * b; break;
-            case ir_opcode::divide:
-                if (b == 0) { raise invalid(invocation, "integer division by zero"); }
-                value = a / b;
-                break;
-            case ir_opcode::maximum:
-                value = a;
-                if (a < b) { value = b; }
-                break;
-            default: raise invalid(invocation, "invalid signed operation");
-        }
-        if (value < (i64)i32::min || value > (i64)i32::max) {
-            raise invalid(invocation, "signed arithmetic overflow");
-        }
-        result.signed_integer = (i32)value;
-    } else if (kind == ir_type_kind::unsigned_integer) {
-        u64 a = (u64)left.unsigned_integer;
-        u64 b = (u64)right.unsigned_integer;
-        u64 value;
-        switch (operation) {
-            case ir_opcode::add: value = a + b; break;
-            case ir_opcode::subtract: value = a - b; break;
-            case ir_opcode::multiply: value = a * b; break;
-            case ir_opcode::divide:
-                if (b == 0) { raise invalid(invocation, "integer division by zero"); }
-                value = a / b;
-                break;
-            case ir_opcode::maximum:
-                value = a;
-                if (a < b) { value = b; }
-                break;
-            default: raise invalid(invocation, "invalid unsigned operation");
-        }
-        result.unsigned_integer = (u32)(value & (u64)u32::max);
-    } else if (kind == ir_type_kind::floating) {
-        f32 a = left.floating;
-        f32 b = right.floating;
-        switch (operation) {
-            case ir_opcode::add: result.floating = a + b; break;
-            case ir_opcode::subtract: result.floating = a - b; break;
-            case ir_opcode::multiply: result.floating = a * b; break;
-            case ir_opcode::divide: result.floating = a / b; break;
-            case ir_opcode::maximum:
-                result.floating = a;
-                if (a < b) { result.floating = b; }
-                break;
-            default: raise invalid(invocation, "invalid floating operation");
-        }
-    } else {
-        raise invalid(invocation, "arithmetic operand is not numeric");
-    }
-    return result;
-}
-
-fn compare_result(ir_invocation& invocation, ir_opcode operation, bool equal, bool less, bool greater) -> bool ! execution_failure {
-    switch (operation) {
-        case ir_opcode::equal: return equal;
-        case ir_opcode::not_equal: return !equal;
-        case ir_opcode::less: return less;
-        case ir_opcode::less_equal: return less || equal;
-        case ir_opcode::greater: return greater;
-        case ir_opcode::greater_equal: return greater || equal;
-        default: raise invalid(invocation, "invalid comparison");
-    }
-}
-
-fn compare(ir_invocation& invocation, ir_opcode operation, ir_type_kind kind,
-           ir_component left, ir_component right) -> bool ! execution_failure {
-    if (kind == ir_type_kind::signed_integer) {
-        return compare_result(invocation, operation, left.signed_integer == right.signed_integer,
-                              left.signed_integer < right.signed_integer, left.signed_integer > right.signed_integer);
-    } else if (kind == ir_type_kind::unsigned_integer) {
-        return compare_result(invocation, operation, left.unsigned_integer == right.unsigned_integer,
-                              left.unsigned_integer < right.unsigned_integer, left.unsigned_integer > right.unsigned_integer);
-    } else if (kind == ir_type_kind::floating) {
-        return compare_result(invocation, operation, left.floating == right.floating,
-                              left.floating < right.floating, left.floating > right.floating);
-    } else if (kind == ir_type_kind::boolean) {
-        if (operation != ir_opcode::equal && operation != ir_opcode::not_equal) {
-            raise invalid(invocation, "boolean ordering");
-        }
-        return compare_result(invocation, operation, left.boolean == right.boolean, false, false);
-    }
-    raise invalid(invocation, "comparison operands are not scalar");
-}
-
 fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::allocation_failure | std::overflow {
     ir_module& program = *invocation.program;
     ir_function& function = program.functions.data()[(usize)invocation.function_id];
@@ -481,7 +310,10 @@ fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::alloca
 
     if (operation == ir_opcode::literal) {
         if (output.count != 1) { raise invalid(invocation, "invalid literal type"); }
-        data[output.offset] = literal_value(invocation, instruction);
+        std::string_view text;
+        if (type.kind != ir_type_kind::floating) text = program.spelling(instruction.literal);
+        data[output.offset] = literal_value(invocation.function_id, invocation.next_instruction,
+            type.kind, instruction.floating_bits, text);
         output.ready = true;
     } else if (operation == ir_opcode::zero) {
         if (type.kind == ir_type_kind::void_type) { raise invalid(invocation, "invalid zero type"); }
@@ -559,7 +391,7 @@ fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::alloca
                 if (element == ir_type_kind::floating) {
                     data[output.offset + index].floating = -data[source.offset + index].floating;
                 } else {
-                    data[output.offset + index] = arithmetic(invocation, ir_opcode::subtract, element, zero, data[source.offset + index]);
+                    data[output.offset + index] = arithmetic(invocation.function_id, invocation.next_instruction, ir_opcode::subtract, element, zero, data[source.offset + index]);
                 }
             }
         }
@@ -583,7 +415,7 @@ fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::alloca
             usize right_index = index;
             if (splat_left) { left_index = 0; }
             if (splat_right) { right_index = 0; }
-            data[output.offset + index] = arithmetic(invocation, operation, element,
+            data[output.offset + index] = arithmetic(invocation.function_id, invocation.next_instruction, operation, element,
                 data[left.offset + left_index], data[right.offset + right_index]);
         }
         output.ready = true;
@@ -594,7 +426,7 @@ fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::alloca
         ir_slot right = value_slot(invocation, b, false);
         if (left.type != right.type || type.kind != ir_type_kind::boolean ||
             left.count != 1 || right.count != 1) { raise invalid(invocation, "comparison type mismatch"); }
-        data[output.offset].boolean = compare(invocation, operation, program.types.data()[(usize)left.type].kind,
+        data[output.offset].boolean = compare(invocation.function_id, invocation.next_instruction, operation, program.types.data()[(usize)left.type].kind,
                                              data[left.offset], data[right.offset]);
         output.ready = true;
     } else if (operation == ir_opcode::dot) {

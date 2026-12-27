@@ -1,0 +1,148 @@
+include "module.cb";
+include "invocation_types.cb";
+
+import "module.cb";
+import "invocation_types.cb";
+import <std::string_view>;
+import <std::limits>;
+import <std::bytes>;
+
+// Float literals were rounded once by the compiler and decoded by the
+// reader. Materialize those bits, never reinterpret their source spelling.
+export fn literal_value(i32 function, i32 instruction, ir_type_kind kind,
+                        u32 floating_bits, std::string_view text) -> ir_component ! execution_failure {
+    ir_component value;
+    if (kind == ir_type_kind::floating) {
+        u32 bits = floating_bits;
+        std::bytes::copy(&value.floating, &bits, #sizeof(u32));
+        return value;
+    }
+    if (kind == ir_type_kind::boolean) {
+        if (text.equals("true")) { value.boolean = true; return value; }
+        if (text.equals("false")) { return value; }
+        raise execution_failure(function, instruction, "invalid boolean literal");
+    }
+    if (kind != ir_type_kind::signed_integer && kind != ir_type_kind::unsigned_integer) {
+        raise execution_failure(function, instruction, "literal type not implemented by reference engine");
+    }
+    if (text.size() == 0) { raise execution_failure(function, instruction, "empty literal"); }
+    usize start = 0;
+    bool negative = text.data()[0] == '-';
+    if (negative) { ++start; }
+    if (start == text.size()) { raise execution_failure(function, instruction, "invalid integer literal"); }
+    u64 magnitude = 0;
+    for (usize index = start; index < text.size(); ++index) {
+        char digit = text.data()[index];
+        if (digit < '0' || digit > '9') { raise execution_failure(function, instruction, "invalid integer literal"); }
+        magnitude = magnitude * 10 + (u64)(digit - '0');
+        if (magnitude > (u64)u32::max) { raise execution_failure(function, instruction, "integer literal out of range"); }
+    }
+    if (kind == ir_type_kind::signed_integer) {
+        i64 number = (i64)magnitude;
+        if (negative) { number = -number; }
+        if (number < (i64)i32::min || number > (i64)i32::max) {
+            raise execution_failure(function, instruction, "signed literal out of range");
+        }
+        value.signed_integer = (i32)number;
+    } else {
+        if (negative) { raise execution_failure(function, instruction, "negative unsigned literal"); }
+        value.unsigned_integer = (u32)magnitude;
+    }
+    return value;
+}
+
+export fn arithmetic(i32 function, i32 instruction, ir_opcode operation, ir_type_kind kind,
+              ir_component left, ir_component right) -> ir_component ! execution_failure {
+    ir_component result;
+    if (kind == ir_type_kind::signed_integer) {
+        i64 a = (i64)left.signed_integer;
+        i64 b = (i64)right.signed_integer;
+        i64 value;
+        switch (operation) {
+            case ir_opcode::add: value = a + b; break;
+            case ir_opcode::subtract: value = a - b; break;
+            case ir_opcode::multiply: value = a * b; break;
+            case ir_opcode::divide:
+                if (b == 0) { raise execution_failure(function, instruction, "integer division by zero"); }
+                value = a / b;
+                break;
+            case ir_opcode::maximum:
+                value = a;
+                if (a < b) { value = b; }
+                break;
+            default: raise execution_failure(function, instruction, "invalid signed operation");
+        }
+        if (value < (i64)i32::min || value > (i64)i32::max) {
+            raise execution_failure(function, instruction, "signed arithmetic overflow");
+        }
+        result.signed_integer = (i32)value;
+    } else if (kind == ir_type_kind::unsigned_integer) {
+        u64 a = (u64)left.unsigned_integer;
+        u64 b = (u64)right.unsigned_integer;
+        u64 value;
+        switch (operation) {
+            case ir_opcode::add: value = a + b; break;
+            case ir_opcode::subtract: value = a - b; break;
+            case ir_opcode::multiply: value = a * b; break;
+            case ir_opcode::divide:
+                if (b == 0) { raise execution_failure(function, instruction, "integer division by zero"); }
+                value = a / b;
+                break;
+            case ir_opcode::maximum:
+                value = a;
+                if (a < b) { value = b; }
+                break;
+            default: raise execution_failure(function, instruction, "invalid unsigned operation");
+        }
+        result.unsigned_integer = (u32)(value & (u64)u32::max);
+    } else if (kind == ir_type_kind::floating) {
+        f32 a = left.floating;
+        f32 b = right.floating;
+        switch (operation) {
+            case ir_opcode::add: result.floating = a + b; break;
+            case ir_opcode::subtract: result.floating = a - b; break;
+            case ir_opcode::multiply: result.floating = a * b; break;
+            case ir_opcode::divide: result.floating = a / b; break;
+            case ir_opcode::maximum:
+                result.floating = a;
+                if (a < b) { result.floating = b; }
+                break;
+            default: raise execution_failure(function, instruction, "invalid floating operation");
+        }
+    } else {
+        raise execution_failure(function, instruction, "arithmetic operand is not numeric");
+    }
+    return result;
+}
+
+fn compare_result(i32 function, i32 instruction, ir_opcode operation, bool equal, bool less, bool greater) -> bool ! execution_failure {
+    switch (operation) {
+        case ir_opcode::equal: return equal;
+        case ir_opcode::not_equal: return !equal;
+        case ir_opcode::less: return less;
+        case ir_opcode::less_equal: return less || equal;
+        case ir_opcode::greater: return greater;
+        case ir_opcode::greater_equal: return greater || equal;
+        default: raise execution_failure(function, instruction, "invalid comparison");
+    }
+}
+
+export fn compare(i32 function, i32 instruction, ir_opcode operation, ir_type_kind kind,
+           ir_component left, ir_component right) -> bool ! execution_failure {
+    if (kind == ir_type_kind::signed_integer) {
+        return compare_result(function, instruction, operation, left.signed_integer == right.signed_integer,
+                              left.signed_integer < right.signed_integer, left.signed_integer > right.signed_integer);
+    } else if (kind == ir_type_kind::unsigned_integer) {
+        return compare_result(function, instruction, operation, left.unsigned_integer == right.unsigned_integer,
+                              left.unsigned_integer < right.unsigned_integer, left.unsigned_integer > right.unsigned_integer);
+    } else if (kind == ir_type_kind::floating) {
+        return compare_result(function, instruction, operation, left.floating == right.floating,
+                              left.floating < right.floating, left.floating > right.floating);
+    } else if (kind == ir_type_kind::boolean) {
+        if (operation != ir_opcode::equal && operation != ir_opcode::not_equal) {
+            raise execution_failure(function, instruction, "boolean ordering");
+        }
+        return compare_result(function, instruction, operation, left.boolean == right.boolean, false, false);
+    }
+    raise execution_failure(function, instruction, "comparison operands are not scalar");
+}

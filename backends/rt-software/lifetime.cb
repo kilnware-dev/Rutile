@@ -2,6 +2,8 @@ import "api/constants.cb";
 import "state.cb";
 import "image.cb";
 import "commands.cb";
+import "buffer.cb";
+import "program.cb";
 
 export extern "C" fn rtInit(char** features, usize feature_count) -> void {
     rtsoft::clear_error();
@@ -24,7 +26,7 @@ export extern "C" fn rtInit(char** features, usize feature_count) -> void {
 export extern "C" fn rtExit() -> void {
     rtsoft::clear_error();
     if (!rtsoft::initialized) return;
-    if (rtsoft::images_live() || rtsoft::commands_live()) {
+    if (rtsoft::images_live() || rtsoft::commands_live() || rtsoft::buffers_live() || rtsoft::programs_live()) {
         rtsoft::set_error(rt_error::improper_usage, "destroy software resources before exiting");
         return;
     }

@@ -87,6 +87,21 @@ targets:
     entry: tests/software_clear/main.cb
     source-paths:
       - .
+  test_software_draw:
+    type: executable
+    entry: tests/software_draw/main.cb
+    source-paths:
+      - .
+  test_software_rasterizer:
+    type: executable
+    entry: tests/software_rasterizer/main.cb
+    source-paths:
+      - .
+  test_software_triangle:
+    type: executable
+    entry: tests/software_triangle/main.cb
+    source-paths:
+      - .
   test_software_loader:
     type: executable
     entry: tests/software_loader/main.cb

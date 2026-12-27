@@ -24,7 +24,7 @@ fn main(i32 argc, char** argv) -> i32 {
     if (rtError() != rt_error::unsupported_feature) return 1;
     rtInit(nullptr, 0);
     if (!ok()) return 2;
-    if (rtProgramCreate() != nullptr || rtError() != rt_error::feature_not_supported) return 3;
+    if (rtSamplerCreate() != nullptr || rtError() != rt_error::feature_not_supported) return 3;
 
     rt_texture texture = rtTextureCreate();
     if (!ok() || texture == nullptr) return 4;
