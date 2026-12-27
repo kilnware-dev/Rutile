@@ -39,13 +39,14 @@ namespace rtsoft {
             case ir_value_view view: yield view;
             default: raise raster_failure("software vertex instruction budget or result");
         };
-        if (output.count != 7 || output.data[3].floating != 1.0)
-            raise raster_failure("software reference requires clip w equal to one");
+        if (output.count < 5 || output.count > 36)
+            raise raster_failure("software reference vertex varying width");
         raster_vertex result;
         result.x = output.data[0].floating;
         result.y = output.data[1].floating;
         result.depth = output.data[2].floating;
-        for (usize lane = 0; lane < 3; ++lane) result.color[lane] = output.data[4 + lane].floating;
+        result.w = output.data[3].floating;
+        for (usize lane = 0; lane < output.count - 4; ++lane) result.varyings[lane] = output.data[4 + lane].floating;
         return result;
     }
 
@@ -67,7 +68,7 @@ namespace rtsoft {
         mut raster_pixel* temporary = @pixels.data();
         for (usize index = 0; index < count; ++index) temporary[index].depth = 2.0;
         discard raster_triangle(shader.linked, shader.fragment_function, a, b, c,
-                                temporary, count, target.width, target.height, 1024);
+                                temporary, count, target.width, target.height, 1024, false);
         for (usize index = 0; index < count; ++index) {
             if (temporary[index].depth == 2.0) continue;
             for (usize lane = 0; lane < 4; ++lane) {

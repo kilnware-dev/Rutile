@@ -35,12 +35,13 @@ fn vertex(ir_module& program, f32 x, f32 y, usize lane) -> raster_vertex ! var {
     result.x = output.data[0].floating;
     result.y = output.data[1].floating;
     result.depth = output.data[2].floating;
+    result.w = output.data[3].floating;
     for (usize i = 0; i < 3; ++i) {
         f32 expected = 0.0;
         if (i == lane) expected = 1.0;
         if (output.data[4 + i].floating != expected)
             raise raster_failure("incorrect vertex varying");
-        result.color[i] = output.data[4 + i].floating;
+        result.varyings[i] = output.data[4 + i].floating;
     }
     return result;
 }
@@ -83,7 +84,7 @@ fn main(i32 argc, char** argv) -> i32 {
     bool reject_position = false;
     if (argc > 1) reject_position = std::string_view(argv[1]) == "reject-position";
     if (reject_position) {
-        discard raster_triangle(program, 1, a, b, c, pixels, 16384, 128, 128, 64) ?? {
+        discard raster_triangle(program, 1, a, b, c, pixels, 16384, 128, 128, 64, true) ?? {
             case raster_failure failure: {
                 if (failure.reason == "fragment Position is unavailable in reference rasterizer") return 0;
                 return 12;
@@ -92,7 +93,7 @@ fn main(i32 argc, char** argv) -> i32 {
         };
         return 14;
     }
-    usize written = raster_triangle(program, 1, a, b, c, pixels, 16384, 128, 128, 64) ?? { default: return 7; };
+    usize written = raster_triangle(program, 1, a, b, c, pixels, 16384, 128, 128, 64, true) ?? { default: return 7; };
     if (written != 3528) return 8;
     if (pixels[0].depth != 1.0 || !near(pixels[0].color[0], 0.1) ||
         !near(pixels[0].color[1], 0.3) || !near(pixels[0].color[2], 0.65)) return 9;

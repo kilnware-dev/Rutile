@@ -5,16 +5,18 @@ import <std::error>;
 import <std::vector>;
 import <std::string_view>;
 
-// Private reference path: already clipped triangles, w=1, one smooth
-// float4 or Position-derived float3 varying, and a float4 fragment result.
+// Private reference path: homogeneous triangles wholly inside the clip volume,
+// bounded flattened smooth float varyings, and a float4 fragment result.
 // The derived fragment must not observe its Position member.
 export class raster_vertex {
     f32 x;
     f32 y;
     f32 depth;
-    f32[4] color;
+    f32 w;
+    f32[32] varyings;
 }
 export class raster_pixel {
+    bool written;
     f32 depth;
     f32[4] color;
 }
@@ -33,12 +35,16 @@ fn raster_includes(raster_point a, raster_point b, i64 edge) -> bool {
     return edge > 0 || (edge == 0 && (b.y < a.y || (b.y == a.y && b.x > a.x)));
 }
 fn raster_position(raster_vertex& vertex, usize width, usize height) -> raster_point ! raster_failure {
-    // Ordered comparisons reject NaN and infinities before integer conversion.
-    if (!(vertex.x >= -1.0 && vertex.x <= 1.0 && vertex.y >= -1.0 && vertex.y <= 1.0 &&
-          vertex.depth >= 0.0 && vertex.depth <= 1.0)) raise raster_failure("vertex outside reference viewport");
+    // Reject crossing or invalid triangles instead of pretending to clip.
+    // The full draw stages its pixels, so rejection never commits a partial draw.
+    if (!(vertex.w > 0.0 && vertex.w - vertex.w == 0.0 &&
+          vertex.x >= -vertex.w && vertex.x <= vertex.w &&
+          vertex.y >= -vertex.w && vertex.y <= vertex.w &&
+          vertex.depth >= 0.0 && vertex.depth <= vertex.w))
+        raise raster_failure("vertex outside supported homogeneous clip volume");
     raster_point p;
-    p.x = (i64)(((f64)vertex.x + 1.0) * (f64)width * 128.0 + 0.5);
-    p.y = (i64)((1.0 - (f64)vertex.y) * (f64)height * 128.0 + 0.5);
+    p.x = (i64)(((f64)vertex.x / (f64)vertex.w + 1.0) * (f64)width * 128.0 + 0.5);
+    p.y = (i64)((1.0 - (f64)vertex.y / (f64)vertex.w) * (f64)height * 128.0 + 0.5);
     return p;
 }
 fn raster_float_vector(ir_module& program, i32 type, i32 width) -> bool {
@@ -49,43 +55,91 @@ fn raster_float_vector(ir_module& program, i32 type, i32 width) -> bool {
 export fn raster_input_type(ir_module& program, i32 function) -> i32 ! raster_failure {
     if (function < 0 || (usize)function >= program.functions.size()) raise raster_failure("invalid fragment function");
     ir_function& definition = program.functions.data()[(usize)function];
-    if (definition.stage != 2 || definition.parameter_count != 1 || !program.uniforms.empty() ||
+    if (definition.stage != 2 || definition.parameter_count != 1 ||
         !raster_float_vector(program, definition.result, 4)) raise raster_failure("unsupported reference fragment signature");
     i32 input = program.locals.data()[(usize)definition.first_local].type;
     ir_type& record = program.types.data()[(usize)input];
     if (record.kind != ir_type_kind::record)
         raise raster_failure("unsupported reference fragment input");
-    if (record.base == -1 && record.field_count == 1 &&
-        raster_float_vector(program, program.fields.data()[(usize)record.first_field].type, 4)) return input;
-    if (record.base < 0 || record.field_count != 2 ||
-        !program.fields.data()[(usize)record.first_field].position ||
-        !raster_float_vector(program, program.fields.data()[(usize)record.first_field].type, 4) ||
-        program.fields.data()[(usize)(record.first_field + 1)].position ||
-        !raster_float_vector(program, program.fields.data()[(usize)(record.first_field + 1)].type, 3))
-        raise raster_failure("unsupported reference fragment input");
+    bool derived = record.base >= 0;
+    if (!derived) {
+        if (record.field_count != 1 ||
+            !raster_float_vector(program, program.fields.data()[(usize)record.first_field].type, 4))
+            raise raster_failure("unsupported reference fragment input");
+    } else {
+        if (record.field_count < 2 || record.components > 36 ||
+            !program.fields.data()[(usize)record.first_field].position ||
+            !raster_float_vector(program, program.fields.data()[(usize)record.first_field].type, 4))
+            raise raster_failure("unsupported reference fragment input");
+        for (i32 member = 1; member < record.field_count; ++member) {
+            ir_field& field = program.fields.data()[(usize)(record.first_field + member)];
+            ir_type& type = program.types.data()[(usize)field.type];
+            if (field.position || !(type.kind == ir_type_kind::floating ||
+                (type.kind == ir_type_kind::vector && type.width >= 2 && type.width <= 4 &&
+                program.types.data()[(usize)type.element].kind == ir_type_kind::floating)))
+                raise raster_failure("unsupported reference varying type");
+        }
+    }
     // Do not assign semantics to fragment Position. Only allow direct field
     // access to the varying; no whole-record operations or calls that could
     // observe the unprovided Position components.
     for (i32 i = 0; i < definition.instruction_count; ++i) {
         ir_instruction& instruction = program.instructions.data()[(usize)(definition.first_instruction + i)];
-        if (instruction.operation == ir_opcode::call ||
-            (instruction.type == input && instruction.operation != ir_opcode::local_address))
+        if (instruction.operation == ir_opcode::uniform_value || instruction.operation == ir_opcode::call ||
+            (derived && instruction.type == input && instruction.operation != ir_opcode::local_address))
             raise raster_failure("unsupported reference fragment record operation");
-        if (instruction.operation == ir_opcode::member_address) {
+        if (derived && instruction.operation == ir_opcode::member_address) {
             ir_instruction& base = program.instructions.data()[(usize)instruction.operands[0]];
-            if (base.type == input && instruction.operands[1] != 1)
+            if (base.type == input && instruction.operands[1] == 0)
                 raise raster_failure("fragment Position is unavailable in reference rasterizer");
         }
     }
     return input;
 }
+// Keep per-fragment temporaries in their own invocation scope.
+fn shade_pixel(ir_module& program, i32 fragment, i32 input_type, usize varying_offset, usize varying_width,
+               raster_vertex& first, raster_vertex& second, raster_vertex& third,
+               f64 wa, f64 wb, f64 wc, f32 depth, mut raster_pixel& pixel,
+               usize step_budget) ! raster_failure | execution_failure | std::allocation_failure | std::overflow {
+    raster_vertex* a = &first;
+    raster_vertex* b = &second;
+    raster_vertex* c = &third;
+    // z/w is affine in screen space; the ordinary varying values
+    // use the reciprocal-w weights and their normalized sum.
+    ir_component[36] input;
+    if (a->w != 1.0 || b->w != 1.0 || c->w != 1.0) {
+        f64 aa = wa / (f64)a->w;
+        f64 bb = wb / (f64)b->w;
+        f64 cc = wc / (f64)c->w;
+        f64 denominator = aa + bb + cc;
+        for (usize lane = 0; lane < varying_width; ++lane)
+            input[varying_offset + lane].floating = (f32)((aa * (f64)a->varyings[lane] +
+                bb * (f64)b->varyings[lane] + cc * (f64)c->varyings[lane]) / denominator);
+    } else {
+        for (usize lane = 0; lane < varying_width; ++lane)
+            input[varying_offset + lane].floating = (f32)(wa * (f64)a->varyings[lane] +
+                wb * (f64)b->varyings[lane] + wc * (f64)c->varyings[lane]);
+    }
+    ir_invocation invocation = begin_invocation(program, fragment);
+    set_parameter(@invocation, 0, input_type, &input[0], varying_offset + varying_width);
+    for (usize instruction = 0; instruction < step_budget && !invocation.complete; ++instruction) step(@invocation);
+    if (!invocation.complete) raise raster_failure("fragment instruction budget exhausted");
+    ir_value_view result = inspect_result(invocation) ?? {
+        case ir_value_view view: yield view;
+        default: raise raster_failure("fragment result unavailable");
+    };
+    for (usize lane = 0; lane < 4; ++lane) pixel.color[lane] = result.data[lane].floating;
+    pixel.depth = depth;
+    pixel.written = true;
+}
+
 // Caller supplies initialized color/depth storage and an immutable verified IR
 // module. A failing fragment does not commit its pixel; previously completed
 // pixels remain written. Strict less depth preserves the first equal-depth hit.
 export fn raster_triangle(ir_module& program, i32 fragment, raster_vertex& first,
                           raster_vertex& second, raster_vertex& third,
                           mut raster_pixel* pixels, usize count, usize width, usize height,
-                          usize step_budget) -> usize ! raster_failure | execution_failure | std::allocation_failure | std::overflow {
+                          usize step_budget, bool depth_test) -> usize ! raster_failure | execution_failure | std::allocation_failure | std::overflow {
     if (width == 0 || height == 0 || width > 8192 || height > 8192 || count != width * height ||
         pixels == nullptr || step_budget == 0) raise raster_failure("invalid reference framebuffer or budget");
     i32 input_type = raster_input_type(program, fragment);
@@ -94,7 +148,7 @@ export fn raster_triangle(ir_module& program, i32 fragment, raster_vertex& first
     usize varying_width = 4;
     if (derived_input) {
         varying_offset = 4;
-        varying_width = 3;
+        varying_width = program.types.data()[(usize)input_type].components - 4;
     }
     raster_vertex* a = &first;
     raster_vertex* b = &second;
@@ -136,22 +190,11 @@ export fn raster_triangle(ir_module& program, i32 fragment, raster_vertex& first
             f64 wa = (f64)ea / (f64)area;
             f64 wb = (f64)eb / (f64)area;
             f64 wc = (f64)ec / (f64)area;
-            f32 depth = (f32)(wa * (f64)a->depth + wb * (f64)b->depth + wc * (f64)c->depth);
+            f32 depth = (f32)(wa * (f64)a->depth / (f64)a->w + wb * (f64)b->depth / (f64)b->w + wc * (f64)c->depth / (f64)c->w);
             usize index = y * width + x;
-            if (!(depth < pixels[index].depth)) continue;
-            ir_component[7] input;
-            for (usize lane = 0; lane < varying_width; ++lane)
-                input[varying_offset + lane].floating = (f32)(wa * (f64)a->color[lane] + wb * (f64)b->color[lane] + wc * (f64)c->color[lane]);
-            ir_invocation invocation = begin_invocation(program, fragment);
-            set_parameter(@invocation, 0, input_type, &input[0], varying_offset + varying_width);
-            for (usize instruction = 0; instruction < step_budget && !invocation.complete; ++instruction) step(@invocation);
-            if (!invocation.complete) raise raster_failure("fragment instruction budget exhausted");
-            ir_value_view result = inspect_result(invocation) ?? {
-                case ir_value_view view: yield view;
-                default: raise raster_failure("fragment result unavailable");
-            };
-            for (usize lane = 0; lane < 4; ++lane) pixels[index].color[lane] = result.data[lane].floating;
-            pixels[index].depth = depth;
+            if (depth_test && !(depth < pixels[index].depth)) continue;
+            shade_pixel(program, fragment, input_type, varying_offset, varying_width,
+                        *a, *b, *c, wa, wb, wc, depth, @pixels[index], step_budget);
             ++written;
         }
     }

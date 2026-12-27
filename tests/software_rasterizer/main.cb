@@ -9,9 +9,12 @@ import "backends/rt-software/interpreter/raster.cb";
 
 fn vertex(f32 x, f32 y, f32 depth, usize lane) -> raster_vertex {
     raster_vertex result;
-    result.x = x; result.y = y; result.depth = depth;
-    result.color[lane] = 1.0;
+    result.x = x; result.y = y; result.depth = depth; result.w = 1.0;
+    result.varyings[lane] = 1.0;
     return result;
+}
+fn near(f32 value, f32 expected) -> bool {
+    return value >= expected - 0.0001 && value <= expected + 0.0001;
 }
 fn main(i32 argc, char** argv) -> i32 {
     // RTSL compiler artifact from tests/software_interpreter/fragment.rtsl.
@@ -23,40 +26,62 @@ fn main(i32 argc, char** argv) -> i32 {
     raster_pixel[4] first;
     raster_pixel[4] second;
     for (usize i = 0; i < 4; ++i) { first[i].depth = 1.0; second[i].depth = 1.0; }
-    usize left = raster_triangle(program, 0, a, b, c, &first[0], 4, 2, 2, 16) ?? { default: return 2; };
-    usize right = raster_triangle(program, 0, d, c, b, &second[0], 4, 2, 2, 16) ?? { default: return 3; };
+    usize left = raster_triangle(program, 0, a, b, c, &first[0], 4, 2, 2, 16, true) ?? { default: return 2; };
+    usize right = raster_triangle(program, 0, d, c, b, &second[0], 4, 2, 2, 16, true) ?? { default: return 3; };
     if (left + right != 4) return 4;
     for (usize i = 0; i < 4; ++i)
         if ((first[i].depth < 1.0) == (second[i].depth < 1.0)) return 5;
     raster_pixel[16] target;
     for (usize i = 0; i < 16; ++i) target[i].depth = 1.0;
-    usize written = raster_triangle(program, 0, a, b, c, &target[0], 16, 4, 4, 16) ?? { default: return 6; };
+    usize written = raster_triangle(program, 0, a, b, c, &target[0], 16, 4, 4, 16, true) ?? { default: return 6; };
     if (written == 0 || target[0].color[0] != 0.75 || target[0].color[1] != 0.125 ||
         target[0].color[2] != 0.125 || target[0].depth != 0.34375) return 7;
     raster_pixel[16] reversed;
     for (usize i = 0; i < 16; ++i) reversed[i].depth = 1.0;
-    if ((raster_triangle(program, 0, a, c, b, &reversed[0], 16, 4, 4, 16) ?? { default: return 20; }) != written) return 21;
+    if ((raster_triangle(program, 0, a, c, b, &reversed[0], 16, 4, 4, 16, true) ?? { default: return 20; }) != written) return 21;
     for (usize i = 0; i < 16; ++i) {
         if (reversed[i].depth != target[i].depth) return 22;
         for (usize lane = 0; lane < 4; ++lane)
             if (reversed[i].color[lane] != target[i].color[lane]) return 23;
     }
-    if ((raster_triangle(program, 0, a, c, b, &target[0], 16, 4, 4, 16) ?? { default: return 8; }) != 0) return 9;
-    if ((raster_triangle(program, 0, a, b, b, &target[0], 16, 4, 4, 16) ?? { default: return 10; }) != 0) return 11;
+    if ((raster_triangle(program, 0, a, c, b, &target[0], 16, 4, 4, 16, true) ?? { default: return 8; }) != 0) return 9;
+    if ((raster_triangle(program, 0, a, b, b, &target[0], 16, 4, 4, 16, true) ?? { default: return 10; }) != 0) return 11;
     a.depth = 0.9; b.depth = 0.9; c.depth = 0.9;
-    if ((raster_triangle(program, 0, a, b, c, &target[0], 16, 4, 4, 16) ?? { default: return 12; }) != 0) return 13;
+    if ((raster_triangle(program, 0, a, b, c, &target[0], 16, 4, 4, 16, true) ?? { default: return 12; }) != 0) return 13;
     a.depth = 0.125; b.depth = 0.125; c.depth = 0.125;
-    a.color[0] = 0.0; a.color[3] = 1.0;
-    if ((raster_triangle(program, 0, a, b, c, &target[0], 16, 4, 4, 16) ?? { default: return 14; }) != written) return 15;
+    a.varyings[0] = 0.0; a.varyings[3] = 1.0;
+    if ((raster_triangle(program, 0, a, b, c, &target[0], 16, 4, 4, 16, true) ?? { default: return 14; }) != written) return 15;
     if (target[0].depth != 0.125 || target[0].color[0] != 0.0 || target[0].color[3] != 0.75) return 16;
     raster_pixel[16] failure;
     for (usize i = 0; i < 16; ++i) { failure[i].depth = 1.0; failure[i].color[0] = 0.5; }
-    raster_triangle(program, 0, a, b, c, &failure[0], 16, 4, 4, 1) ?? {
+    raster_triangle(program, 0, a, b, c, &failure[0], 16, 4, 4, 1, true) ?? {
         case raster_failure: yield;
         case usize result: return 19;
         default: return 17;
     };
     for (usize i = 0; i < 16; ++i)
         if (failure[i].depth != 1.0 || failure[i].color[0] != 0.5) return 18;
+    // Same screen triangle, unequal homogeneous w. At pixel (0,0), the
+    // affine screen weights are 3/4, 1/8, 1/8. Perspective weights therefore
+    // normalize 3/4, 1/16, 1/32 by their sum 27/32.
+    raster_vertex pa = vertex(-1.0, 1.0, 0.25, 0);
+    raster_vertex pb = vertex(2.0, 2.0, 1.0, 1);
+    raster_vertex pc = vertex(-4.0, -4.0, 3.0, 2);
+    pb.w = 2.0;
+    pc.w = 4.0;
+    raster_pixel[16] perspective;
+    for (usize i = 0; i < 16; ++i) perspective[i].depth = 1.0;
+    usize projected = raster_triangle(program, 0, pa, pb, pc, &perspective[0], 16, 4, 4, 16, true) ?? { default: return 24; };
+    if (projected != written || !perspective[0].written || perspective[0].depth != 0.34375 ||
+        !near(perspective[0].color[0], 8.0 / 9.0) ||
+        !near(perspective[0].color[1], 2.0 / 27.0) ||
+        !near(perspective[0].color[2], 1.0 / 27.0)) return 25;
+    pb.x = 2.1;
+    raster_triangle(program, 0, pa, pb, pc, &perspective[0], 16, 4, 4, 16, true) ?? {
+        case raster_failure: yield;
+        case usize result: return 26;
+        default: return 27;
+    };
+    if (!near(perspective[0].color[0], 8.0 / 9.0)) return 28;
     return 0;
 }

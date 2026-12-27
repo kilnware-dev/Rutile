@@ -223,8 +223,8 @@ namespace rtsoft {
                 return false;
         };
         ir_type& output = resource.linked.types.data()[(usize)vertex_definition.result];
-        if (vertex_definition.result != fragment_input || output.base < 0 || output.components != 7) {
-            unsupported("software reference requires Position and a single float3 varying");
+        if (vertex_definition.result != fragment_input || output.base < 0 || output.components < 5 || output.components > 36) {
+            unsupported("software reference requires Position and bounded float varyings");
             return false;
         }
         resource.vertex_function = vertex;
