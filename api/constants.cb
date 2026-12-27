@@ -363,19 +363,10 @@ export class rt_proc_chain {
 
 export using rt_output = (extern "C" fn(char*, mut void*) -> void)*;
 
-// Swapchains and clear masks
+// Clear masks
 export enum class rt_clear_flag : i32 {
     none = 0,
     color = 1,
     depth = 2,
     stencil = 4,
 };
-
-export class rt_swapchain_t;
-
-export using rt_swapchain = mut rt_swapchain_t*;
-
-export class rt_swapchain_acquire_result {
-    rt_framebuffer framebuffer;
-    rt_timepoint timepoint;
-}

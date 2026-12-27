@@ -1,24 +1,31 @@
 import <rutile>;
+import <rutile_internal>;
+import <rutile_ext_swapchain>;
+import <rutile_swapchain_internal>;
 export import "api/glfw.cb";
 
 export extern "C" dynamic fn rtInit_EXT_GLFW(get_proc resolver) -> bool;
 export extern "C" dynamic fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) -> void;
 
 export namespace rt {
-    export fn rtLoad_EXT_GLFW() -> bool {
-        rtInit_EXT_GLFW = ((extern "C" fn(get_proc) -> bool)*)GetProcAddress("rtInit_EXT_GLFW");
-        rtSwapchainBindGLFW = ((extern "C" fn(rt_swapchain, mut GLFWwindow*) -> void)*)GetProcAddress("rtSwapchainBindGLFW");
-
-        if (rtInit_EXT_GLFW == nullptr || rtSwapchainBindGLFW == nullptr) {
-            rtUnload_EXT_GLFW();
-            return false;
-        }
-
-        return true;
-    }
-
     export fn rtUnload_EXT_GLFW() -> void {
+        if (rtInit_EXT_GLFW != nullptr) detail::release_swapchain_dependency();
         rtInit_EXT_GLFW = nullptr;
         rtSwapchainBindGLFW = nullptr;
+    }
+
+    export fn rtLoad_EXT_GLFW() -> bool {
+        if (rtInit_EXT_GLFW != nullptr) return true;
+        var init = ((extern "C" fn(get_proc) -> bool)*)GetProcAddress("rtInit_EXT_GLFW");
+        var bind = ((extern "C" fn(rt_swapchain, mut GLFWwindow*) -> void)*)GetProcAddress("rtSwapchainBindGLFW");
+        if (init == nullptr || bind == nullptr) return false;
+        if (!detail::retain_swapchain_dependency()) return false;
+        if (!detail::register_extension_cleanup(&rtUnload_EXT_GLFW)) {
+            detail::release_swapchain_dependency();
+            return false;
+        }
+        rtInit_EXT_GLFW = init;
+        rtSwapchainBindGLFW = bind;
+        return true;
     }
 }

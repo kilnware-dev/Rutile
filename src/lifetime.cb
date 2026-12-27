@@ -1,5 +1,6 @@
 import "api/constants.cb";
 import "detail/core.cb";
+import "detail/extension_lifetime.cb";
 import <std::lib>;
 import <std::memory>;
 import <std::error>;
@@ -141,11 +142,6 @@ export namespace rt {
         resolve_core(library, @rtCommandBufferContinue, "rtCommandBufferContinue", publish);
         resolve_core(library, @rtCommandBufferContinueRendering, "rtCommandBufferContinueRendering", publish);
         resolve_core(library, @rtCmdClear, "rtCmdClear", publish);
-        resolve_core(library, @rtSwapchainCreate, "rtSwapchainCreate", publish);
-        resolve_core(library, @rtSwapchainDestroy, "rtSwapchainDestroy", publish);
-        resolve_core(library, @rtSwapchainResize, "rtSwapchainResize", publish);
-        resolve_core(library, @rtSwapchainAcquire, "rtSwapchainAcquire", publish);
-        resolve_core(library, @rtSwapchainPresent, "rtSwapchainPresent", publish);
         resolve_core(library, @rtTextureViewSetFilter, "rtTextureViewSetFilter", publish);
         resolve_core(library, @rtTextureViewSetAddress, "rtTextureViewSetAddress", publish);
         resolve_core(library, @rtTextureViewSetAnisotropy, "rtTextureViewSetAnisotropy", publish);
@@ -252,17 +248,13 @@ export namespace rt {
         rtCommandBufferContinue = nullptr;
         rtCommandBufferContinueRendering = nullptr;
         rtCmdClear = nullptr;
-        rtSwapchainCreate = nullptr;
-        rtSwapchainDestroy = nullptr;
-        rtSwapchainResize = nullptr;
-        rtSwapchainAcquire = nullptr;
-        rtSwapchainPresent = nullptr;
         rtTextureViewSetFilter = nullptr;
         rtTextureViewSetAddress = nullptr;
         rtTextureViewSetAnisotropy = nullptr;
         rtTextureViewSetLod = nullptr;
     }
     fn release_backend() -> void {
+        detail::clear_extension_cleanups();
         clear_core_functions();
         @backend_library.reset();
     }

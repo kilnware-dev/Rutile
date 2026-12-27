@@ -1,6 +1,7 @@
 include <clib>;
 include <std>;
 include "api/constants.cb";
+include "api/swapchain.cb";
 include "detail/core.cb";
 include "handles.cb";
 include "lifetime.cb";
@@ -14,7 +15,7 @@ include "buffer.cb";
 include "texture.cb";
 include "texture_view.cb";
 include "sampler.cb";
-include "swapchain.cb";
+include "detail/extension_lifetime.cb";
 
 module rutile {
     import "api/constants.cb";
@@ -30,5 +31,12 @@ module rutile {
     import "texture.cb";
     import "texture_view.cb";
     import "sampler.cb";
-    import "swapchain.cb";
+}
+
+module rutile_swapchain_abi {
+    import "api/swapchain.cb";
+}
+
+module rutile_internal {
+    import "detail/extension_lifetime.cb";
 }

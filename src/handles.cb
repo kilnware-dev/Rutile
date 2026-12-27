@@ -10,6 +10,5 @@ export namespace rt {
     using texture = rt_texture;
     using texture_view = rt_texture_view;
     using sampler = rt_sampler;
-    using swapchain = rt_swapchain;
     using location = rt_location;
 }

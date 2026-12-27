@@ -169,15 +169,10 @@ export extern "C" dynamic fn rtSamplerSetAddress(rt_sampler sampler, rt_address_
 export extern "C" dynamic fn rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy) -> void;
 export extern "C" dynamic fn rtSamplerSetLod(rt_sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void;
 
-// Additional core commands and swapchain operations (no window-system extension).
+// Additional core commands
 export extern "C" dynamic fn rtCommandBufferContinue(rt_command_buffer command_buffer) -> void;
 export extern "C" dynamic fn rtCommandBufferContinueRendering(rt_command_buffer command_buffer) -> void;
 export extern "C" dynamic fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void;
-export extern "C" dynamic fn rtSwapchainCreate() -> rt_swapchain;
-export extern "C" dynamic fn rtSwapchainDestroy(rt_swapchain swapchain) -> void;
-export extern "C" dynamic fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) -> void;
-export extern "C" dynamic fn rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result;
-export extern "C" dynamic fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) -> void;
 export extern "C" dynamic fn rtTextureViewSetFilter(rt_texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void;
 export extern "C" dynamic fn rtTextureViewSetAddress(rt_texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void;
 export extern "C" dynamic fn rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy) -> void;

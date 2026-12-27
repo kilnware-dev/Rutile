@@ -50,6 +50,12 @@ targets:
     type: library-interface
     entry: extensions/glfw/binding.cb
     native-library: ../libs/glfw3.lib
+  rutile_ext_swapchain:
+    type: static
+    entry: extensions/swapchain/main.cb
+    source-paths:
+      - extensions/swapchain
+      - .
   rutile_ext_glfw:
     type: static
     entry: extensions/glfw/main.cb
@@ -96,4 +102,24 @@ targets:
     entry: tests/vulkan_transpiler/linked.cb
     source-paths:
       - backends/rt-vulkan
+      - .
+  test_headless_backend:
+    type: shared
+    entry: tests/backend_loading/headless_core.cb
+    source-paths:
+      - .
+  test_partial_swapchain_backend:
+    type: shared
+    entry: tests/backend_loading/partial_swapchain.cb
+    source-paths:
+      - .
+  test_presentation_backend:
+    type: shared
+    entry: tests/backend_loading/presentation.cb
+    source-paths:
+      - .
+  test_extension_loading:
+    type: executable
+    entry: tests/backend_loading/extensions.cb
+    source-paths:
       - .

@@ -1,3 +1,4 @@
+import "api/swapchain.cb";
 import "resource/resource.cb";
 import "resource/handles.cb";
 import "resource/image.cb";

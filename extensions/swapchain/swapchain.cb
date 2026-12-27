@@ -1,6 +1,7 @@
-import "api/constants.cb";
-import "detail/core.cb";
-import "handles.cb";
+import <rutile>;
+export import <rutile_swapchain_abi>;
+import "binding.cb";
+import "slots.cb";
 
 export namespace rt {
     export namespace Swapchain {
