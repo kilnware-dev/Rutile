@@ -37,6 +37,8 @@ export class ir_invocation {
     std::vector<ir_slot> values;
     std::vector<ir_component> components;
     std::vector<ir_call_frame> frames;
+
+    fn depth(this) -> usize { return this.frames.size(); }
 }
 
 fn inspect_slot(ir_invocation& invocation, ir_slot slot) -> ir_value_view | std::no_value {

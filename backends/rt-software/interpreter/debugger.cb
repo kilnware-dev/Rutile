@@ -1,0 +1,84 @@
+include "invocation.cb";
+
+import "invocation.cb";
+import "module.cb";
+import <std::error>;
+import <std::string_view>;
+import <std::vector>;
+
+// Private tooling protocol: positions identify instructions in one immutable
+// linked artifact. They are not source locations or native addresses.
+export class debug_position {
+    i32 function;
+    i32 instruction;
+    usize depth;
+}
+
+export class debug_breakpoint {
+    i32 function;
+    i32 instruction;
+}
+
+export enum class debug_stop : i32 {
+    breakpoint, budget, complete
+}
+
+export class debug_run_result {
+    debug_stop reason;
+    usize executed;
+}
+
+export fn current_position(ir_invocation& invocation) -> debug_position {
+    debug_position position;
+    position.function = invocation.function_id;
+    position.instruction = invocation.next_instruction;
+    position.depth = invocation.depth();
+    return position;
+}
+
+fn matches_breakpoint(ir_invocation& invocation, debug_breakpoint* points, usize count) -> bool {
+    for (usize index = 0; index < count; ++index) {
+        if (points[index].function == invocation.function_id &&
+            points[index].instruction == invocation.next_instruction) return true;
+    }
+    return false;
+}
+
+// Stops before the matching instruction, leaving the same invocation live.
+// A caller that wants to continue past a stopped breakpoint first calls
+// step explicitly. A finite budget permits an adapter to yield to its event
+// loop even when a shader has no reachable breakpoint. No replay is needed.
+export fn continue_invocation(mut ir_invocation& invocation, debug_breakpoint* points,
+    usize count, usize budget) -> debug_run_result ! execution_failure | std::allocation_failure | std::overflow {
+    if (invocation.failed)
+        raise execution_failure(invocation.function_id, invocation.next_instruction, "invocation has failed");
+    if (count != 0 && points == nullptr)
+        raise execution_failure(invocation.function_id, invocation.next_instruction, "missing breakpoint list");
+    for (usize index = 0; index < count; ++index) {
+        debug_breakpoint point = points[index];
+        if (point.function < 0 || (usize)point.function >= invocation.program->functions.size())
+            raise execution_failure(point.function, point.instruction, "invalid breakpoint function");
+        ir_function& definition = invocation.program->functions.data()[(usize)point.function];
+        if (point.instruction < definition.first_instruction ||
+            point.instruction - definition.first_instruction >= definition.instruction_count)
+            raise execution_failure(point.function, point.instruction, "breakpoint outside function");
+    }
+    debug_run_result result;
+    while (true) {
+        if (invocation.complete) {
+            result.reason = debug_stop::complete;
+            break;
+        }
+        if (matches_breakpoint(invocation, points, count)) {
+            result.reason = debug_stop::breakpoint;
+            break;
+        }
+        if (result.executed == budget) {
+            result.reason = debug_stop::budget;
+            break;
+        }
+        step(@invocation);
+        ++result.executed;
+    }
+    return result;
+}

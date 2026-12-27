@@ -1,7 +1,7 @@
 include <clib>;
 include <std>;
 include "backends/rt-software/interpreter/reader.cb";
-include "backends/rt-software/interpreter/invocation.cb";
+include "backends/rt-software/interpreter/debugger.cb";
 
 import <clib>;
 import <std::vector>;
@@ -10,6 +10,7 @@ import <std::error>;
 import "backends/rt-software/interpreter/reader.cb";
 import "backends/rt-software/interpreter/module.cb";
 import "backends/rt-software/interpreter/invocation.cb";
+import "backends/rt-software/interpreter/debugger.cb";
 
 fn near(f32 value, f32 expected) -> bool {
     return value >= expected - 0.0001 && value <= expected + 0.0001;
@@ -65,8 +66,45 @@ fn main(i32 argc, char** argv) -> i32 {
     i32 first = program.functions.data()[(usize)vertex].first_local;
     set_parameter(@invocation, 0, program.locals.data()[(usize)first].type, &point[0], 9) ?? { default: return 6; };
     set_uniform(@invocation, 0, program.uniforms.data()[0].type, &matrix[0], 16) ?? { default: return 7; };
-    for (usize i = 0; i < 256 && !invocation.complete; ++i)
-        step(@invocation) ?? { default: return 8; };
+    // The real matrix multiply is our instruction-level breakpoint. Locate
+    // it by its typed operands rather than hardcoding a source-line claim.
+    ir_function& definition = program.functions.data()[(usize)vertex];
+    i32 multiply = -1;
+    for (i32 id = definition.first_instruction; id < definition.first_instruction + definition.instruction_count; ++id) {
+        ir_instruction& instruction = program.instructions.data()[(usize)id];
+        if (instruction.operation != ir_opcode::multiply) continue;
+        i32 left = instruction.operands[0];
+        i32 type = program.instructions.data()[(usize)left].type;
+        if (program.types.data()[(usize)type].kind == ir_type_kind::matrix) multiply = id;
+    }
+    if (multiply < 0) return 17;
+    debug_breakpoint point_breakpoint;
+    point_breakpoint.function = vertex;
+    point_breakpoint.instruction = multiply;
+    debug_run_result paused = continue_invocation(@invocation, &point_breakpoint, 1, 2) ?? { default: return 18; };
+    if (paused.reason != debug_stop::budget || paused.executed != 2 || invocation.complete) return 19;
+    paused = continue_invocation(@invocation, &point_breakpoint, 1, 256) ?? { default: return 20; };
+    debug_position position = current_position(invocation);
+    if (paused.reason != debug_stop::breakpoint || position.function != vertex || position.instruction != multiply || position.depth != 0) return 21;
+    ir_instruction& operation = program.instructions.data()[(usize)multiply];
+    ir_value_view left = inspect_value(invocation, operation.operands[0]) ?? { case ir_value_view value: yield value; default: return 22; };
+    ir_value_view right = inspect_value(invocation, operation.operands[1]) ?? { case ir_value_view value: yield value; default: return 23; };
+    ir_value_view local = inspect_local(invocation, 0) ?? { case ir_value_view value: yield value; default: return 24; };
+    if (left.count != 16 || !near(left.data[15].floating, 4.0) || right.count != 4 ||
+        !near(right.data[0].floating, -1.0) || !near(right.data[3].floating, 1.0) ||
+        local.count != 9 || !near(local.data[8].floating, 1.0)) return 25;
+    if (!(program.spelling(program.locals.data()[(usize)first].name) == "point")) return 26;
+    // Repeated continue stops at exactly the same instruction until the
+    // adapter explicitly steps. It must not skip or execute it twice.
+    paused = continue_invocation(@invocation, &point_breakpoint, 1, 256) ?? { default: return 27; };
+    if (paused.reason != debug_stop::breakpoint || paused.executed != 0 || current_position(invocation).instruction != multiply) return 28;
+    inspect_value(invocation, multiply) ?? { case ir_value_view: return 29; case std::no_value: yield; };
+    step(@invocation) ?? { default: return 30; };
+    ir_value_view product = inspect_value(invocation, multiply) ?? { case ir_value_view value: yield value; default: return 31; };
+    if (product.count != 4 || !near(product.data[0].floating, -1.73205080757) ||
+        !near(product.data[3].floating, 3.0) || current_position(invocation).instruction != multiply + 1) return 32;
+    paused = continue_invocation(@invocation, &point_breakpoint, 1, 256) ?? { default: return 8; };
+    if (paused.reason != debug_stop::complete || !invocation.complete) return 33;
     ir_value_view output = inspect_result(invocation) ?? { case ir_value_view value: yield value; default: return 9; };
     if (output.count != 10 || !near(output.data[0].floating, -1.73205080757) ||
         !near(output.data[1].floating, -1.73205080757) ||
@@ -75,11 +113,45 @@ fn main(i32 argc, char** argv) -> i32 {
         !near(output.data[6].floating, 0.24) || !near(output.data[7].floating, 0.0) ||
         !near(output.data[8].floating, 0.0) || !near(output.data[9].floating, 1.0)) return 11;
 
+    ir_invocation direct = begin_invocation(program, vertex) ?? { default: return 34; };
+    set_parameter(@direct, 0, program.locals.data()[(usize)first].type, &point[0], 9) ?? { default: return 35; };
+    set_uniform(@direct, 0, program.uniforms.data()[0].type, &matrix[0], 16) ?? { default: return 36; };
+    for (usize i = 0; i < 256 && !direct.complete; ++i)
+        step(@direct) ?? { default: return 37; };
+    ir_value_view expected = inspect_result(direct) ?? { case ir_value_view value: yield value; default: return 38; };
+    if (expected.count != output.count) return 39;
+    for (usize i = 0; i < output.count; ++i) {
+        if (output.data[i].floating != expected.data[i].floating) return 40;
+    }
     ir_invocation shade = begin_invocation(program, fragment) ?? { default: return 12; };
     i32 fragment_local = program.functions.data()[(usize)fragment].first_local;
     set_parameter(@shade, 0, program.locals.data()[(usize)fragment_local].type, output.data, output.count) ?? { default: return 13; };
-    for (usize i = 0; i < 256 && !shade.complete; ++i)
-        step(@shade) ?? { default: return 14; };
+    debug_breakpoint return_breakpoint;
+    return_breakpoint.function = fragment;
+    ir_function& fragment_definition = program.functions.data()[(usize)fragment];
+    return_breakpoint.instruction = fragment_definition.first_instruction + fragment_definition.instruction_count - 1;
+    // Reject invalid function/instruction pairs without advancing the frame.
+    debug_breakpoint invalid = return_breakpoint;
+    invalid.function = vertex;
+    bool rejected = false;
+    discard continue_invocation(@shade, &invalid, 1, 256) ?? {
+        case execution_failure failure:
+            if (failure.function != vertex || failure.instruction != invalid.instruction) return 41;
+            rejected = true;
+            yield paused;
+        default: return 42;
+    };
+    if (!rejected || shade.started || shade.failed || current_position(shade).instruction != fragment_definition.first_instruction) return 43;
+    paused = continue_invocation(@shade, &return_breakpoint, 1, 0) ?? { default: return 44; };
+    if (paused.reason != debug_stop::budget || paused.executed != 0 || shade.started) return 45;
+    paused = continue_invocation(@shade, &return_breakpoint, 1, 256) ?? { default: return 14; };
+    if (paused.reason != debug_stop::breakpoint || current_position(shade).instruction != return_breakpoint.instruction) return 46;
+    ir_value_view light = inspect_local(shade, 1) ?? { case ir_value_view value: yield value; default: return 47; };
+    if (light.count != 1 || !near(light.data[0].floating, 0.68) ||
+        !(program.spelling(program.locals.data()[(usize)fragment_local + 1].name) == "light")) return 48;
+    step(@shade) ?? { default: return 49; };
+    paused = continue_invocation(@shade, nullptr, 0, 0) ?? { default: return 50; };
+    if (paused.reason != debug_stop::complete || paused.executed != 0) return 51;
     ir_value_view color = inspect_result(shade) ?? { case ir_value_view value: yield value; default: return 15; };
     if (color.count != 4 || !near(color.data[0].floating, 0.7504) ||
         !near(color.data[1].floating, 0.22512) || !near(color.data[2].floating, 0.180096) ||
