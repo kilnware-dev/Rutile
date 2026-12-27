@@ -11,6 +11,7 @@ import "platform/main.cb";
 import <std::memory>;
 import <std::error>;
 import <std::vector>;
+import <std::limits>;
 
 export extern "C" fn rtSwapchainCreate() -> rt_swapchain {
     return rtvk::to_handle<rt_swapchain, rtvk::swapchain>(rtvk::swapchain_create(rtvk::get_current_context()));
@@ -206,7 +207,7 @@ namespace rtvk {
             vk::Extent2D& max_extent = caps.maxImageExtent;
             extent.width = current_extent.width;
             extent.height = current_extent.height;
-            u32 undefined_extent = 0xffffffff;
+            u32 undefined_extent = u32::max;
             if (current_extent.width == undefined_extent) {
                 extent.width = width;
                 extent.height = height;
@@ -394,7 +395,7 @@ namespace rtvk {
             return result;
         }
 
-        u64 infinite_timeout = 0xffffffffffffffff;
+        u64 infinite_timeout = u64::max;
         vk::Result code = vk::vkAcquireNextImageKHR(owner_context.device, target.native_swapchain, infinite_timeout, target.available, nullptr, &target.index);
         if (code == vk::Result::eErrorOutOfDateKHR) {
             return result;

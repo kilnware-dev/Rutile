@@ -2397,7 +2397,7 @@ namespace rtvk {
         mut vk::ImageMemoryBarrier barrier;
         barrier.oldLayout = vk::ImageLayout::eUndefined;
         barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
-        u32 queue_family_ignored = 0xffffffff;
+        u32 queue_family_ignored = u32::max;
         barrier.srcQueueFamilyIndex = queue_family_ignored;
         barrier.dstQueueFamilyIndex = queue_family_ignored;
         barrier.image = s.images.data()[(usize)s.index].image;
