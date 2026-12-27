@@ -1,0 +1,232 @@
+import "api/constants.cb";
+import "state.cb";
+import "registry.cb";
+import "image.cb";
+
+import <std::vector>;
+import <std::limits>;
+import <std::error>;
+
+namespace rtsoft {
+    class clear_record {
+        mut framebuffer* target;
+        u08[4] color;
+    }
+
+    class command_buffer {
+        bool recording;
+        bool executable;
+        mut framebuffer* active;
+        u08[4] pending_color;
+        std::vector<clear_record> clears;
+
+        fn release_active(mut this) {
+            if (this.active == nullptr) return;
+            this.active->recordings -= 1;
+            this.active = nullptr;
+        }
+
+        fn reset(mut this) {
+            @this.release_active();
+            for (usize index = 0; index < this.clears.size(); ++index)
+                this.clears.data()[index].target->recordings -= 1;
+            @this.clears.clear();
+            this.recording = false;
+            this.executable = false;
+            for (usize index = 0; index < 4; ++index) this.pending_color[index] = 0;
+        }
+    }
+
+    class queue {}
+
+    registry<command_buffer> commands;
+    registry<queue> queues;
+
+    export fn commands_live() -> bool {
+        return !commands.empty() || !queues.empty();
+    }
+
+    fn recording(rt_command_buffer handle, bool rendering) -> mut command_buffer* {
+        mut command_buffer* target = commands.find((mut void*)handle);
+        if (target == nullptr) return nullptr;
+        if (!target->recording || (rendering && target->active == nullptr)) {
+            set_error(rt_error::improper_usage, "software command buffer is not recording this operation");
+            return nullptr;
+        }
+        return target;
+    }
+
+    fn channel(f32 value) -> u08 {
+        if (value <= 0.0) return 0;
+        if (value >= 1.0) return 255;
+        return (u08)(value * 255.0 + 0.5);
+    }
+
+    fn not_nan(f32 value) -> bool {
+        return value <= 0.0 || value >= 0.0;
+    }
+
+    fn wait_point(rt_timepoint timepoint) {
+        if ((u64)timepoint > completed)
+            set_error(rt_error::improper_usage, "unknown software timepoint");
+    }
+}
+
+export extern "C" fn rtCommandBufferCreate() -> rt_command_buffer {
+    if (!rtsoft::ready()) return nullptr;
+    return (rt_command_buffer)@rtsoft::commands.create();
+}
+
+export extern "C" fn rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void {
+    if (!rtsoft::ready() || command_buffer == nullptr) return;
+    mut rtsoft::command_buffer* target = rtsoft::commands.find((mut void*)command_buffer);
+    if (target == nullptr) return;
+    @target->reset();
+    @rtsoft::commands.destroy(target);
+}
+
+export extern "C" fn rtCommandBufferReset(rt_command_buffer command_buffer) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::commands.find((mut void*)command_buffer);
+    if (target == nullptr) return;
+    @target->reset();
+}
+
+export extern "C" fn rtCommandBufferBegin(rt_command_buffer command_buffer, rt_command_buffer_mode mode) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::commands.find((mut void*)command_buffer);
+    if (target == nullptr) return;
+    if (mode != rt_command_buffer_mode::command_buffer_primary) {
+        rtsoft::unsupported("software backend supports primary commands");
+        return;
+    }
+    if (target->recording) {
+        rtsoft::set_error(rt_error::improper_usage, "software command buffer already recording");
+        return;
+    }
+    @target->reset();
+    target->recording = true;
+}
+
+export extern "C" fn rtCommandBufferEnd(rt_command_buffer command_buffer) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, false);
+    if (target == nullptr) return;
+    if (target->active != nullptr) {
+        rtsoft::set_error(rt_error::improper_usage, "end software rendering first");
+        return;
+    }
+    target->recording = false;
+    target->executable = true;
+}
+
+export extern "C" fn rtCmdBeginRendering(rt_command_buffer command_buffer, rt_framebuffer framebuffer) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, false);
+    if (target == nullptr) return;
+    mut rtsoft::framebuffer* image = rtsoft::checked_framebuffer(framebuffer);
+    if (image == nullptr) return;
+    if (target->active != nullptr || !rtsoft::has_color(*image)) {
+        rtsoft::set_error(rt_error::improper_usage, "invalid software color rendering pass");
+        return;
+    }
+    target->active = image;
+    image->recordings += 1;
+}
+
+export extern "C" fn rtCmdEndRendering(rt_command_buffer command_buffer) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    @target->release_active();
+}
+
+export extern "C" fn rtCmdClearColor(rt_command_buffer command_buffer, rt_location location, f32 r, f32 g, f32 b, f32 a) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr) return;
+    if (location != nullptr) {
+        rtsoft::unsupported("software clear supports one color attachment");
+        return;
+    }
+    if (!rtsoft::not_nan(r) || !rtsoft::not_nan(g) || !rtsoft::not_nan(b) || !rtsoft::not_nan(a)) {
+        rtsoft::set_error(rt_error::improper_usage, "NaN software clear color");
+        return;
+    }
+    target->pending_color[0] = rtsoft::channel(r);
+    target->pending_color[1] = rtsoft::channel(g);
+    target->pending_color[2] = rtsoft::channel(b);
+    target->pending_color[3] = rtsoft::channel(a);
+}
+
+export extern "C" fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void {
+    if (!rtsoft::ready()) return;
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    if (target == nullptr || attachments == rt_clear_flag::none) return;
+    if (attachments != rt_clear_flag::color) {
+        rtsoft::unsupported("software backend supports color clear only");
+        return;
+    }
+    rtsoft::clear_record record;
+    record.target = target->active;
+    for (usize index = 0; index < 4; ++index) record.color[index] = target->pending_color[index];
+    @target->clears.push_back(record) ?? {
+        case void: yield;
+        default:
+            rtsoft::set_error(rt_error::out_of_host_memory, "recording software color clear");
+            return;
+    };
+    target->active->recordings += 1;
+}
+
+export extern "C" fn rtQueueCreate(rt_queue_capability capability) -> rt_queue {
+    if (!rtsoft::ready()) return nullptr;
+    if (capability != rt_queue_capability::graphics) {
+        rtsoft::unsupported("software backend supports a synchronous graphics queue");
+        return nullptr;
+    }
+    return (rt_queue)@rtsoft::queues.create();
+}
+
+export extern "C" fn rtQueueDestroy(rt_queue queue) -> void {
+    if (!rtsoft::ready() || queue == nullptr) return;
+    mut rtsoft::queue* resource = rtsoft::queues.find((mut void*)queue);
+    if (resource != nullptr) @rtsoft::queues.destroy(resource);
+}
+
+export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer) -> rt_timepoint {
+    if (!rtsoft::ready()) return (rt_timepoint)0;
+    if (rtsoft::queues.find((mut void*)queue) == nullptr) return (rt_timepoint)0;
+    mut rtsoft::command_buffer* target = rtsoft::commands.find((mut void*)command_buffer);
+    if (target == nullptr) return (rt_timepoint)0;
+    if (!target->executable || target->recording || rtsoft::completed == u64::max) {
+        rtsoft::set_error(rt_error::improper_usage, "software command buffer cannot be submitted");
+        return (rt_timepoint)0;
+    }
+    for (usize index = 0; index < target->clears.size(); ++index) {
+        rtsoft::clear_record& record = target->clears.data()[index];
+        rtsoft::clear_color(@*record.target, &record.color[0]);
+    }
+    rtsoft::completed += 1;
+    return (rt_timepoint)rtsoft::completed;
+}
+
+export extern "C" fn rtQueueWait(rt_queue queue, rt_timepoint timepoint) -> void {
+    if (!rtsoft::ready() || rtsoft::queues.find((mut void*)queue) == nullptr) return;
+    rtsoft::wait_point(timepoint);
+}
+
+export extern "C" fn rtQueueFlush(rt_queue queue) -> rt_timepoint {
+    if (!rtsoft::ready() || rtsoft::queues.find((mut void*)queue) == nullptr) return (rt_timepoint)0;
+    return (rt_timepoint)rtsoft::completed;
+}
+
+export extern "C" fn rtTimepointWait(rt_timepoint timepoint) -> void {
+    if (!rtsoft::ready()) return;
+    rtsoft::wait_point(timepoint);
+}
+
+export extern "C" fn rtTimepointReached(rt_timepoint timepoint) -> bool {
+    if (!rtsoft::ready()) return false;
+    return (u64)timepoint <= rtsoft::completed;
+}

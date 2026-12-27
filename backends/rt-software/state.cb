@@ -1,0 +1,63 @@
+import "api/constants.cb";
+
+namespace rtsoft {
+    export bool initialized;
+    export u64 completed;
+
+    thread_local rt_error current_error;
+    thread_local char* current_message;
+    rt_output output_callback;
+    mut void* output_data;
+
+    export fn clear_error() {
+        current_error = rt_error::success;
+        current_message = "";
+    }
+
+    export fn set_error(rt_error code, char* message) {
+        current_error = code;
+        current_message = message;
+        if (output_callback != nullptr) output_callback(message, output_data);
+    }
+
+    export fn unsupported(char* operation) {
+        set_error(rt_error::feature_not_supported, operation);
+    }
+
+    export fn ready() -> bool {
+        clear_error();
+        if (initialized) return true;
+        set_error(rt_error::improper_usage, "initialize software backend first");
+        return false;
+    }
+
+    export fn error() -> rt_error {
+        return current_error;
+    }
+
+    export fn error_message() -> char* {
+        if (current_message == nullptr) return "";
+        return current_message;
+    }
+
+    export fn set_output(rt_output callback, mut void* data) {
+        output_callback = callback;
+        output_data = data;
+    }
+}
+
+export extern "C" fn rtSetOutput(rt_output output, mut void* user_data) -> void {
+    rtsoft::set_output(output, user_data);
+}
+
+export extern "C" fn rtError() -> rt_error {
+    return rtsoft::error();
+}
+
+export extern "C" fn rtErrorMessage() -> char* {
+    return rtsoft::error_message();
+}
+
+export extern "C" fn rtClearError() -> void {
+    rtsoft::clear_error();
+}

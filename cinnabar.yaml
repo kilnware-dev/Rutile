@@ -65,6 +65,12 @@ targets:
   rt_opengl:
     type: shared
     entry: backends/rt-opengl/main.cb
+  rt_software:
+    type: shared
+    entry: backends/rt-software/main.cb
+    source-paths:
+      - backends/rt-software
+      - .
   rt_vulkan:
     type: shared
     entry: backends/rt-vulkan/main.cb
@@ -74,6 +80,16 @@ targets:
   01_triangle:
     type: executable
     entry: examples/01-triangle/main.cb
+    source-paths:
+      - .
+  test_software_clear:
+    type: executable
+    entry: tests/software_clear/main.cb
+    source-paths:
+      - .
+  test_software_loader:
+    type: executable
+    entry: tests/software_loader/main.cb
     source-paths:
       - .
   test_backend_loading:

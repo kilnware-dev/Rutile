@@ -1,0 +1,60 @@
+import "api/constants.cb";
+import "state.cb";
+
+import <std::vector>;
+import <std::memory>;
+import <std::error>;
+
+namespace rtsoft {
+    // All handles are checked against the live registry before dereference.
+    // Backends, like the core loader, are used by an exclusive caller here.
+    export template<typename resource_t>
+    class registry {
+        std::vector<mut resource_t*> entries;
+
+        fn empty(this) -> bool {
+            return this.entries.empty();
+        }
+
+        fn find(this, mut void* handle) -> mut resource_t* {
+            for (usize index = 0; index < this.entries.size(); ++index) {
+                mut resource_t* resource = this.entries.data()[index];
+                if ((mut void*)resource == handle) return resource;
+            }
+            set_error(rt_error::improper_usage, "invalid software resource handle");
+            return nullptr;
+        }
+
+        fn create(mut this) -> mut resource_t* {
+            mut void* storage = std::malloc(#sizeof(resource_t), #alignof(resource_t)) ?? {
+                case mut void* value: yield value;
+                default:
+                    set_error(rt_error::out_of_host_memory, "allocating software resource");
+                    return nullptr;
+            };
+            mut resource_t* resource = (mut resource_t*)storage;
+            discard new resource_t() @ (resource);
+            @this.entries.push_back(resource) ?? {
+                case void: yield;
+                default:
+                    discard $*resource;
+                    std::free(storage);
+                    set_error(rt_error::out_of_host_memory, "registering software resource");
+                    return nullptr;
+            };
+            return resource;
+        }
+
+        fn destroy(mut this, mut resource_t* resource) {
+            for (usize index = 0; index < this.entries.size(); ++index) {
+                if (this.entries.data()[index] != resource) continue;
+                mut resource_t** entries = @this.entries.data();
+                entries[index] = entries[this.entries.size() - 1];
+                @this.entries.pop_back();
+                discard $*resource;
+                std::free(resource);
+                return;
+            }
+        }
+    }
+}
