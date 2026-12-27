@@ -1,14 +1,18 @@
-import "resource/resource.cb";
-import "resource/handles.cb";
-import <std::string_view>;
-import "resource/swapchain.cb";
-import "platform/main.cb";
-import <std::memory>;
-import <std::vector>;
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
+import "platform/main.cb";
+
+import "resource/resource.cb";
+import "resource/handles.cb";
+import "resource/image.cb";
+import "resource/swapchain.cb";
 import "resource/command_buffer.cb";
+
+import <std::string_view>;
+import <std::memory>;
+import <std::vector>;
+
 import "vk/vulkan.cb";
 
 export extern "C" fn rtQueueCreate(rt_queue_capability capability) -> rt_queue {

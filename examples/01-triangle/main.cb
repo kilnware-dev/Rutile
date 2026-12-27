@@ -38,7 +38,7 @@ fn render_window(mut GLFWwindow* window) -> i32 {
     mut i32 last_width = 0;
     mut i32 last_height = 0;
 
-    while (!glfwWindowShouldClose(window)) {
+    while (glfwWindowShouldClose(window) == 0) {
         glfwPollEvents();
 
         mut i32 width = 0;

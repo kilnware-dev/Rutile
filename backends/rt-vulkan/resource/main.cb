@@ -7,4 +7,5 @@ include "resource.cb";
 include "sampler.cb";
 include "swapchain.cb";
 include "handles.cb";
+include "image.cb";
 include "texture.cb";

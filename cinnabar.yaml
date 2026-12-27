@@ -44,6 +44,10 @@ targets:
     source-paths:
       - src
       - .
+  glfw3:
+    type: library-interface
+    entry: extensions/glfw/binding.cb
+    native-library: ../libs/glfw3.lib
   rutile_ext_glfw:
     type: static
     entry: extensions/glfw/main.cb

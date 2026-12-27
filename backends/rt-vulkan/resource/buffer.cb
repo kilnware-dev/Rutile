@@ -56,12 +56,8 @@ namespace rtvk {
             if (this.mapped != nullptr) {
                 vk::vkUnmapMemory(this.owner->device, this.memory);
             }
-            if (this.native_buffer != nullptr) {
-                vk::vkDestroyBuffer(this.owner->device, this.native_buffer, nullptr);
-            }
-            if (this.memory != nullptr) {
-                vk::vkFreeMemory(this.owner->device, this.memory, nullptr);
-            }
+            vk::vkDestroyBuffer(this.owner->device, this.native_buffer, nullptr);
+            vk::vkFreeMemory(this.owner->device, this.memory, nullptr);
         }
 
         mut context* owner;

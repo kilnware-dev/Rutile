@@ -1,0 +1,3 @@
+// The C ABI declarations are kept in static.cb and api/glfw.cb.
+// This interface provides the native link dependency without duplicating them.
+module glfw3 {}

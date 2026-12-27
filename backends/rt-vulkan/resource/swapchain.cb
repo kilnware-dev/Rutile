@@ -1,5 +1,6 @@
 import "resource/resource.cb";
 import "resource/handles.cb";
+import "resource/image.cb";
 import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
@@ -42,8 +43,8 @@ export extern "C" fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow*
 
 namespace rtvk {
 
-    export class swapchain_image {
-        vk::Image image; // Borrowed from the native swapchain.
+    // The native swapchain owns the image inherited from image_base.
+    export class swapchain_image : public image_base {
         vk::Semaphore finished;
     }
 
@@ -78,22 +79,14 @@ namespace rtvk {
             if (this.native_swapchain != nullptr) {
                 discard vk::vkQueueWaitIdle(ctx.queue);
             }
-            if (this.pool != nullptr) {
-                vk::vkDestroyCommandPool(ctx.device, this.pool, nullptr);
-            }
-            if (this.available != nullptr) {
-                vk::vkDestroySemaphore(ctx.device, this.available, nullptr);
-            }
+            vk::vkDestroyCommandPool(ctx.device, this.pool, nullptr);
+            vk::vkDestroySemaphore(ctx.device, this.available, nullptr);
             for (usize index = 0; index < this.images.size(); ++index) {
                 swapchain_image& image = this.images.data()[index];
-                if (image.finished != nullptr) {
-                    vk::vkDestroySemaphore(ctx.device, image.finished, nullptr);
-                }
+                vk::vkDestroySemaphore(ctx.device, image.finished, nullptr);
             }
             @this.images.clear();
-            if (this.native_swapchain != nullptr) {
-                vk::vkDestroySwapchainKHR(ctx.device, this.native_swapchain, nullptr);
-            }
+            vk::vkDestroySwapchainKHR(ctx.device, this.native_swapchain, nullptr);
 
             this.pool = nullptr;
             this.command = nullptr;
@@ -109,9 +102,7 @@ namespace rtvk {
 
         fn ~swapchain() {
             @this.release_images();
-            if (this.surface != nullptr) {
-                vk::vkDestroySurfaceKHR(this.owner->instance(), this.surface, nullptr);
-            }
+            vk::vkDestroySurfaceKHR(this.owner->instance(), this.surface, nullptr);
             this.owner->live_swapchains -= 1;
         }
 
@@ -128,173 +119,204 @@ namespace rtvk {
         bool submitted;
         rt_timepoint rendered;
 
+        fn resize(mut this, u32 width, u32 height) -> bool {
+            if (this.surface == nullptr || this.acquired) {
+                set_error(rt_error::improper_usage, "bind surface and finish frame before resize");
+                return false;
+            }
+            if (width == 0 || height == 0) {
+                return true;
+            }
+            @this.release_images();
+            bool built = @this.build_images(width, height);
+            if (!built) {
+                @this.release_images();
+                return false;
+            }
+            return true;
+        }
+
       private:
+        fn build_images(mut this, u32 width, u32 height) -> bool {
+            context& ctx = *this.owner;
+            if (width == 0 || height == 0) {
+                return false;
+            }
+
+            mut vk::SurfaceCapabilitiesKHR caps;
+            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx.physical, this.surface, &caps), "surface capabilities")) {
+                return false;
+            }
+
+            if ((caps.supportedUsageFlags & (u32)vk::ImageUsageFlagBits::eTransferDst) == 0) {
+                set_error(rt_error::feature_not_supported, "swapchain transfer destination unsupported");
+                return false;
+            }
+
+            mut u32 count = 0;
+            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(ctx.physical, this.surface, &count, nullptr), "surface formats")) {
+                return false;
+            }
+
+            if (count == 0) {
+                set_error(rt_error::unsupported_platform, "no surface formats");
+                return false;
+            }
+
+            std::vector<vk::SurfaceFormatKHR> formats;
+            @formats.resize((usize)count) ?? {
+                case void: yield;
+                case std::allocation_failure failure:
+                    report_error(failure);
+                    return false;
+                case std::overflow failure:
+                    report_error(failure);
+                    return false;
+            };
+            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(ctx.physical, this.surface, &count, @formats.data()), "surface formats") || count == 0) {
+                return false;
+            }
+
+            vk::Format format = formats.data()[0].format;
+            vk::ColorSpaceKHR colorspace = formats.data()[0].colorSpace;
+            if (format == vk::Format::eUndefined) {
+                format = vk::Format::eB8G8R8A8Unorm;
+            }
+            for (usize index = 0; index < (usize)count; ++index) {
+                vk::SurfaceFormatKHR& candidate = formats.data()[index];
+                if (candidate.format == vk::Format::eB8G8R8A8Unorm && candidate.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear) {
+                    format = candidate.format;
+                    colorspace = candidate.colorSpace;
+                    break;
+                }
+            }
+
+            mut vk::SwapchainCreateInfoKHR info;
+            info.surface = this.surface;
+            info.minImageCount = caps.minImageCount + 1;
+            if (caps.maxImageCount != 0 && info.minImageCount > caps.maxImageCount) {
+                info.minImageCount = caps.maxImageCount;
+            }
+
+            info.imageFormat = format;
+            info.imageColorSpace = colorspace;
+            mut vk::Extent2D& extent = info.imageExtent;
+            vk::Extent2D& current_extent = caps.currentExtent;
+            vk::Extent2D& min_extent = caps.minImageExtent;
+            vk::Extent2D& max_extent = caps.maxImageExtent;
+            extent.width = current_extent.width;
+            extent.height = current_extent.height;
+            u32 undefined_extent = 0xffffffff;
+            if (current_extent.width == undefined_extent) {
+                extent.width = width;
+                extent.height = height;
+                if (width < min_extent.width) { extent.width = min_extent.width; }
+                if (width > max_extent.width) { extent.width = max_extent.width; }
+                if (height < min_extent.height) { extent.height = min_extent.height; }
+                if (height > max_extent.height) { extent.height = max_extent.height; }
+            }
+
+            if (extent.width == 0 || extent.height == 0) {
+                return false;
+            }
+
+            info.imageArrayLayers = 1;
+            info.imageUsage = (u32)vk::ImageUsageFlagBits::eTransferDst;
+            info.imageSharingMode = vk::SharingMode::eExclusive;
+            info.preTransform = caps.currentTransform;
+            mut u32 alpha = 1;
+            while ((caps.supportedCompositeAlpha & alpha) == 0 && alpha < 8) {
+                alpha = alpha << 1;
+            }
+
+            if ((caps.supportedCompositeAlpha & alpha) == 0) {
+                set_error(rt_error::unsupported_platform, "surface alpha mode");
+                return false;
+            }
+
+            info.compositeAlpha = (vk::CompositeAlphaFlagBitsKHR)alpha;
+            info.presentMode = vk::PresentModeKHR::eFifo;
+            info.clipped = 1;
+            vk::SwapchainKHR native_swapchain;
+            if (!vk_check(vk::vkCreateSwapchainKHR(ctx.device, &info, nullptr, &native_swapchain), "create swapchain")) {
+                return false;
+            }
+            this.native_swapchain = native_swapchain;
+
+            this.width = extent.width;
+            this.height = extent.height;
+            mut u32 image_count;
+            if (!vk_check(vk::vkGetSwapchainImagesKHR(ctx.device, this.native_swapchain, &image_count, nullptr), "swapchain images") || image_count == 0) {
+                return false;
+            }
+            std::vector<vk::Image> native_images;
+            @native_images.resize((usize)image_count) ?? {
+                case void: yield;
+                case std::allocation_failure failure:
+                    report_error(failure);
+                    return false;
+                case std::overflow failure:
+                    report_error(failure);
+                    return false;
+            };
+            if (!vk_check(vk::vkGetSwapchainImagesKHR(ctx.device, this.native_swapchain, &image_count, @native_images.data()), "swapchain images")) {
+                return false;
+            }
+            @this.images.resize((usize)image_count) ?? {
+                case void: yield;
+                case std::allocation_failure failure:
+                    report_error(failure);
+                    return false;
+                case std::overflow failure:
+                    report_error(failure);
+                    return false;
+            };
+
+            vk::SemaphoreCreateInfo semaphore_info;
+            vk::Semaphore available;
+            if (!vk_check(vk::vkCreateSemaphore(ctx.device, &semaphore_info, nullptr, &available), "acquire semaphore")) {
+                return false;
+            }
+            this.available = available;
+            for (usize index = 0; index < (usize)image_count; ++index) {
+                mut swapchain_image* image_storage = @this.images.data();
+                mut swapchain_image& image = image_storage[index];
+                image.image = native_images.data()[index];
+                image.format = format;
+                image.type = rt_texture_type::texture_2d;
+                image.width = extent.width;
+                image.height = extent.height;
+                image.depth = 1;
+                image.mip_levels = 1;
+                image.presentable = true;
+                vk::Semaphore finished;
+                if (!vk_check(vk::vkCreateSemaphore(ctx.device, &semaphore_info, nullptr, &finished), "present semaphore")) {
+                    return false;
+                }
+                image.finished = finished;
+            }
+
+            mut vk::CommandPoolCreateInfo pool;
+            pool.queueFamilyIndex = ctx.family;
+            vk::CommandPool native_pool;
+            if (!vk_check(vk::vkCreateCommandPool(ctx.device, &pool, nullptr, &native_pool), "command pool")) {
+                return false;
+            }
+            this.pool = native_pool;
+
+            mut vk::CommandBufferAllocateInfo alloc;
+            alloc.commandPool = this.pool;
+            alloc.level = vk::CommandBufferLevel::ePrimary;
+            alloc.commandBufferCount = 1;
+            vk::CommandBuffer command;
+            if (!vk_check(vk::vkAllocateCommandBuffers(ctx.device, &alloc, &command), "command buffer")) {
+                return false;
+            }
+            this.command = command;
+            return true;
+        }
+
         mut context* owner;
-    }
-
-    fn clamp_extent(u32 value, u32 minimum, u32 maximum) -> u32 {
-        if (value < minimum) {
-            return minimum;
-        }
-
-        if (value > maximum) {
-            return maximum;
-        }
-
-        return value;
-    }
-
-    fn build_images(context& ctx, mut swapchain& target, u32 width, u32 height) -> bool {
-        if (width == 0 || height == 0) {
-            return false;
-        }
-
-        mut vk::SurfaceCapabilitiesKHR caps;
-        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx.physical, target.surface, &caps), "surface capabilities")) {
-            return false;
-        }
-
-        if ((caps.supportedUsageFlags & (u32)vk::ImageUsageFlagBits::eTransferDst) == 0) {
-            set_error(rt_error::feature_not_supported, "swapchain transfer destination unsupported");
-            return false;
-        }
-
-        mut u32 count = 0;
-        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(ctx.physical, target.surface, &count, nullptr), "surface formats")) {
-            return false;
-        }
-
-        if (count == 0) {
-            set_error(rt_error::unsupported_platform, "no surface formats");
-            return false;
-        }
-
-        std::vector<vk::SurfaceFormatKHR> formats;
-        @formats.resize((usize)count) ?? {
-            case void: yield;
-            case std::allocation_failure failure:
-                report_error(failure);
-                return false;
-            case std::overflow failure:
-                report_error(failure);
-                return false;
-        };
-        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(ctx.physical, target.surface, &count, @formats.data()), "surface formats") || count == 0) {
-            return false;
-        }
-
-        vk::Format format = formats.data()[0].format;
-        vk::ColorSpaceKHR colorspace = formats.data()[0].colorSpace;
-        if (format == vk::Format::eUndefined) {
-            format = vk::Format::eB8G8R8A8Unorm;
-        }
-        for (usize index = 0; index < (usize)count; ++index) {
-            vk::SurfaceFormatKHR& candidate = formats.data()[index];
-            if (candidate.format == vk::Format::eB8G8R8A8Unorm && candidate.colorSpace == vk::ColorSpaceKHR::eSrgbNonlinear) {
-                format = candidate.format;
-                colorspace = candidate.colorSpace;
-                break;
-            }
-        }
-
-        mut vk::SwapchainCreateInfoKHR info;
-        info.surface = target.surface;
-        info.minImageCount = caps.minImageCount + 1;
-        if (caps.maxImageCount != 0 && info.minImageCount > caps.maxImageCount) {
-            info.minImageCount = caps.maxImageCount;
-        }
-
-        info.imageFormat = format;
-        info.imageColorSpace = colorspace;
-        mut vk::Extent2D& extent = info.imageExtent;
-        vk::Extent2D& current_extent = caps.currentExtent;
-        vk::Extent2D& min_extent = caps.minImageExtent;
-        vk::Extent2D& max_extent = caps.maxImageExtent;
-        extent.width = current_extent.width;
-        extent.height = current_extent.height;
-        if (current_extent.width == u32::max) {
-            extent.width = clamp_extent(width, min_extent.width, max_extent.width);
-            extent.height = clamp_extent(height, min_extent.height, max_extent.height);
-        }
-
-        if (extent.width == 0 || extent.height == 0) {
-            return false;
-        }
-
-        info.imageArrayLayers = 1;
-        info.imageUsage = (u32)vk::ImageUsageFlagBits::eTransferDst;
-        info.imageSharingMode = vk::SharingMode::eExclusive;
-        info.preTransform = caps.currentTransform;
-        mut u32 alpha = 1;
-        while ((caps.supportedCompositeAlpha & alpha) == 0 && alpha < 8) {
-            alpha = alpha << 1;
-        }
-
-        if ((caps.supportedCompositeAlpha & alpha) == 0) {
-            set_error(rt_error::unsupported_platform, "surface alpha mode");
-            return false;
-        }
-
-        info.compositeAlpha = (vk::CompositeAlphaFlagBitsKHR)alpha;
-        info.presentMode = vk::PresentModeKHR::eFifo;
-        info.clipped = 1;
-        if (!vk_check(vk::vkCreateSwapchainKHR(ctx.device, &info, nullptr, &target.native_swapchain), "create swapchain")) {
-            return false;
-        }
-
-        target.width = extent.width;
-        target.height = extent.height;
-        mut u32 image_count;
-        if (!vk_check(vk::vkGetSwapchainImagesKHR(ctx.device, target.native_swapchain, &image_count, nullptr), "swapchain images") || image_count == 0) {
-            return false;
-        }
-        std::vector<vk::Image> native_images;
-        @native_images.resize((usize)image_count) ?? {
-            case void: yield;
-            case std::allocation_failure failure:
-                report_error(failure);
-                return false;
-            case std::overflow failure:
-                report_error(failure);
-                return false;
-        };
-        if (!vk_check(vk::vkGetSwapchainImagesKHR(ctx.device, target.native_swapchain, &image_count, @native_images.data()), "swapchain images")) {
-            return false;
-        }
-        @target.images.resize((usize)image_count) ?? {
-            case void: yield;
-            case std::allocation_failure failure:
-                report_error(failure);
-                return false;
-            case std::overflow failure:
-                report_error(failure);
-                return false;
-        };
-
-        vk::SemaphoreCreateInfo semaphore_info;
-        if (!vk_check(vk::vkCreateSemaphore(ctx.device, &semaphore_info, nullptr, &target.available), "acquire semaphore")) {
-            return false;
-        }
-        for (usize index = 0; index < (usize)image_count; ++index) {
-            mut swapchain_image* image_storage = @target.images.data();
-            mut swapchain_image& image = image_storage[index];
-            image.image = native_images.data()[index];
-            if (!vk_check(vk::vkCreateSemaphore(ctx.device, &semaphore_info, nullptr, &image.finished), "present semaphore")) {
-                return false;
-            }
-        }
-
-        mut vk::CommandPoolCreateInfo pool;
-        pool.queueFamilyIndex = ctx.family;
-        if (!vk_check(vk::vkCreateCommandPool(ctx.device, &pool, nullptr, &target.pool), "command pool")) {
-            return false;
-        }
-
-        mut vk::CommandBufferAllocateInfo alloc;
-        alloc.commandPool = target.pool;
-        alloc.level = vk::CommandBufferLevel::ePrimary;
-        alloc.commandBufferCount = 1;
-        return vk_check(vk::vkAllocateCommandBuffers(ctx.device, &alloc, &target.command), "command buffer");
     }
 
     export fn swapchain_create(mut context* ctx) -> mut swapchain* {
@@ -346,23 +368,7 @@ namespace rtvk {
             set_error(rt_error::improper_usage, "null swapchain");
             return false;
         }
-        mut swapchain& target = *resource;
-        if (target.surface == nullptr || target.acquired) {
-            set_error(rt_error::improper_usage, "bind surface and finish frame before resize");
-            return false;
-        }
-
-        if (width == 0 || height == 0) {
-            return true;
-        }
-
-        @target.release_images();
-        if (!build_images(*ctx, @target, width, height)) {
-            @target.release_images();
-            return false;
-        }
-
-        return true;
+        return @resource->resize(width, height);
     }
 
     export fn swapchain_acquire(
@@ -388,7 +394,8 @@ namespace rtvk {
             return result;
         }
 
-        vk::Result code = vk::vkAcquireNextImageKHR(owner_context.device, target.native_swapchain, u64::max, target.available, nullptr, &target.index);
+        u64 infinite_timeout = 0xffffffffffffffff;
+        vk::Result code = vk::vkAcquireNextImageKHR(owner_context.device, target.native_swapchain, infinite_timeout, target.available, nullptr, &target.index);
         if (code == vk::Result::eErrorOutOfDateKHR) {
             return result;
         }

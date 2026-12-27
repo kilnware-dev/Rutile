@@ -3,6 +3,7 @@ import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
 import "vk/vulkan.cb";
+import "resource/image.cb";
 
 export extern "C" fn rtTextureCreate() -> rt_texture {
     rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureCreate not implemented"));
@@ -91,9 +92,8 @@ export extern "C" fn rtTextureViewRead(
 
 namespace rtvk {
 
-    export class image_base;
-
-    export class texture;
+    // Owned image storage is not implemented yet.
+    export class texture : public image_base {}
 
     export class texture_write {
         mut rtvk::texture* source;

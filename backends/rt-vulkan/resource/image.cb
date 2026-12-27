@@ -1,0 +1,15 @@
+import "rutile.cb";
+import "vk/vulkan.cb";
+
+namespace rtvk {
+    export class image_base {
+        vk::Image image;
+        vk::Format format;
+        rt_texture_type type;
+        u32 width;
+        u32 height;
+        u32 depth;
+        u32 mip_levels;
+        bool presentable;
+    }
+}
