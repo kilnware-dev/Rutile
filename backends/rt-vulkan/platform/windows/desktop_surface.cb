@@ -1,0 +1,47 @@
+import <windows>;
+
+import "rutile.cb";
+import "error.cb";
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // Native Vulkan Win32 ABI. The generated registry omits structures with
+    // external platform handles; keep the two handles strongly typed here.
+    export class win32_surface_create_info {
+        vk::StructureType sType;
+        void* pNext;
+        vk::Flags flags;
+        win32::HINSTANCE hinstance;
+        win32::HWND hwnd;
+
+        fn win32_surface_create_info()
+            : this.sType = vk::StructureType::eWin32SurfaceCreateInfoKHR {}
+    }
+
+    export using pfn_create_win32_surface = (extern "system" fn(vk::Instance,
+        win32_surface_create_info*, vk::AllocationCallbacks*, mut vk::SurfaceKHR*) -> vk::Result)*;
+
+    export extern "system" dynamic fn vkCreateWin32SurfaceKHR(vk::Instance instance,
+        win32_surface_create_info* info, vk::AllocationCallbacks* allocator,
+        mut vk::SurfaceKHR* surface) -> vk::Result;
+
+    export fn create_desktop_surface(vk::Instance instance, win32::HINSTANCE window_instance,
+        win32::HWND window) -> vk::SurfaceKHR {
+        if (vkCreateWin32SurfaceKHR == nullptr || window_instance == nullptr || window == nullptr) {
+            set_error(rt_error::improper_usage, "presentation requires a valid desktop window");
+            return nullptr;
+        }
+
+        win32_surface_create_info info;
+        info.hinstance = window_instance;
+        info.hwnd = window;
+
+        mut vk::SurfaceKHR surface;
+        if (!vk_check(vkCreateWin32SurfaceKHR(instance, &info, nullptr, &surface), "create desktop surface")) {
+            return nullptr;
+        }
+        return surface;
+    }
+
+}

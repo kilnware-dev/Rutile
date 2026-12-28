@@ -1,0 +1,171 @@
+import <windows>;
+import <std::string_view>;
+
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "extensions/desktop/swapchain.cb";
+import "platform/windows/desktop_surface.cb";
+import "platform/windows/vulkan_loader.cb";
+import "resource/swapchain.cb";
+import "vk/vulkan.cb";
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace desktop_binding_checks {
+
+    u32 creations;
+    u32 queries;
+    u32 destructions;
+    bool supported;
+    bool valid = true;
+    vk::Result creation_result = vk::Result::eSuccess;
+    bool surface_lookup;
+    bool missing_surface;
+
+    extern "system" fn unused_slot() {}
+
+    extern "system" fn resolve_instance(vk::Instance instance, char* name) -> vk::PFN_VoidFunction {
+        if (std::string_view(name).equals("vkCreateWin32SurfaceKHR")) {
+            surface_lookup = true;
+            if (missing_surface) return nullptr;
+        }
+        return &unused_slot;
+    }
+
+    fn loader_contract() -> bool {
+        vk::vkGetInstanceProcAddr = &resolve_instance;
+        missing_surface = true;
+        bool headless = rtvk::load_instance(nullptr, false)
+            && !surface_lookup && rtvk::vkCreateWin32SurfaceKHR == nullptr;
+        rtvk::unload_vulkan();
+
+        vk::vkGetInstanceProcAddr = &resolve_instance;
+        bool rejected = !rtvk::load_instance(nullptr, true) && surface_lookup;
+        rtvk::unload_vulkan();
+
+        vk::vkGetInstanceProcAddr = &resolve_instance;
+        missing_surface = false;
+        bool loaded = rtvk::load_instance(nullptr, true) && rtvk::vkCreateWin32SurfaceKHR != nullptr;
+        rtvk::unload_vulkan();
+
+        return headless && rejected && loaded && rtvk::vkCreateWin32SurfaceKHR == nullptr;
+    }
+
+    extern "system" fn create_surface(vk::Instance instance, rtvk::win32_surface_create_info* info,
+        vk::AllocationCallbacks* allocator, mut vk::SurfaceKHR* surface) -> vk::Result {
+        creations += 1;
+        if (info->sType != vk::StructureType::eWin32SurfaceCreateInfoKHR
+            || info->pNext != nullptr || info->flags != 0
+            || info->hinstance != (win32::HINSTANCE)(usize)41 || info->hwnd != (win32::HWND)(usize)42
+            || allocator != nullptr) {
+            valid = false;
+        }
+        if (creation_result == vk::Result::eSuccess) {
+            *surface = (vk::SurfaceKHR)(usize)43;
+        }
+        return creation_result;
+    }
+
+    extern "system" fn surface_support(vk::PhysicalDevice device, u32 family, vk::SurfaceKHR surface,
+        mut vk::Bool32* output) -> vk::Result {
+        queries += 1;
+        if (family != 3 || surface != (vk::SurfaceKHR)(usize)43) {
+            valid = false;
+        }
+        if (supported) *output = 1;
+        else *output = 0;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn destroy_surface(vk::Instance instance, vk::SurfaceKHR surface,
+        vk::AllocationCallbacks* allocator) {
+        if (surface != nullptr) {
+            if (surface != (vk::SurfaceKHR)(usize)43) valid = false;
+            destructions += 1;
+        }
+    }
+
+    extern "system" fn fail_capabilities(vk::PhysicalDevice physical, vk::SurfaceKHR surface,
+        mut vk::SurfaceCapabilitiesKHR* caps) -> vk::Result {
+        return vk::Result::eErrorOutOfHostMemory;
+    }
+
+    extern "system" fn destroy_pool(vk::Device device, vk::CommandPool pool, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn destroy_semaphore(vk::Device device, vk::Semaphore semaphore, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain, vk::AllocationCallbacks* allocator) {}
+
+    fn exercise() -> i32 {
+        // VkWin32SurfaceCreateInfoKHR Windows x64 native ABI: typed handles,
+        // native pointer alignment, and the registry structure tag.
+        rtvk::win32_surface_create_info info;
+        if (#sizeof(rtvk::win32_surface_create_info) != 40
+            || #alignof(rtvk::win32_surface_create_info) != 8
+            || (usize)&info.pNext - (usize)&info != 8
+            || (usize)&info.flags - (usize)&info != 16
+            || (usize)&info.hinstance - (usize)&info != 24
+            || (usize)&info.hwnd - (usize)&info != 32
+            || info.sType != vk::StructureType::eWin32SurfaceCreateInfoKHR) {
+            return 1;
+        }
+
+        if (!loader_contract()) return 8;
+
+        rtvk::context_flags flags;
+        flags.presentation = true;
+        rtvk::context ctx(flags);
+        ctx.family = 3;
+
+        rtvk::vkCreateWin32SurfaceKHR = &create_surface;
+        vk::vkGetPhysicalDeviceSurfaceSupportKHR = &surface_support;
+        vk::vkDestroySurfaceKHR = &destroy_surface;
+        vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR = &fail_capabilities;
+        vk::vkDestroyCommandPool = &destroy_pool;
+        vk::vkDestroySemaphore = &destroy_semaphore;
+        vk::vkDestroySwapchainKHR = &destroy_swapchain;
+
+        rtvk::swapchain target(@ctx);
+        win32::HINSTANCE instance = (win32::HINSTANCE)(usize)41;
+        win32::HWND window = (win32::HWND)(usize)42;
+
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, nullptr, 0, 0);
+        if (rtvk::error() != rt_error::improper_usage || creations != 0) return 2;
+
+        creation_result = vk::Result::eErrorOutOfHostMemory;
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
+        if (rtvk::error() != rt_error::out_of_host_memory || creations != 1
+            || queries != 0 || target.surface != nullptr || destructions != 0) return 3;
+
+        creation_result = vk::Result::eSuccess;
+        supported = false;
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
+        if (rtvk::error() != rt_error::unsupported_platform || creations != 2
+            || queries != 1 || target.surface != nullptr || destructions != 1) return 4;
+
+        supported = true;
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 64, 64);
+        if (rtvk::error() != rt_error::out_of_host_memory || creations != 3
+            || queries != 2 || target.surface != nullptr || destructions != 2) return 5;
+
+        // A minimized window needs no swapchain image generation yet.
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
+        if (rtvk::error() != rt_error::success || creations != 4
+            || queries != 3 || target.surface != (vk::SurfaceKHR)(usize)43
+            || target.native_swapchain != nullptr || destructions != 2) return 6;
+
+        // A second bind must not overwrite or leak the existing surface.
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
+        if (rtvk::error() != rt_error::improper_usage || creations != 4
+            || target.surface != (vk::SurfaceKHR)(usize)43 || !valid) return 7;
+
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_desktop_binding() -> void ! rutile_check::test_failure {
+    rutile_check::status(desktop_binding_checks::exercise(), 0);
+}

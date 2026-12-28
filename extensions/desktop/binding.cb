@@ -1,0 +1,42 @@
+import <std::desktop>;
+
+import <rutile>;
+import <rutile_internal>;
+import <rutile_ext_swapchain>;
+import <rutile_swapchain_internal>;
+
+// A desktop window is owned by std::desktop. The caller must keep it alive
+// until the bound swapchain has been destroyed. The extent is in actual
+// framebuffer pixels, not the logical window size.
+export extern "C" dynamic fn rtSwapchainBindDesktop(rt_swapchain swapchain,
+    std::desktop::native_window window, u32 width, u32 height) -> void;
+
+export namespace rt {
+
+    export fn rtUnload_EXT_DESKTOP() {
+        if (rtSwapchainBindDesktop != nullptr) {
+            detail::release_swapchain_dependency();
+        }
+        rtSwapchainBindDesktop = nullptr;
+    }
+
+    export fn rtLoad_EXT_DESKTOP() -> bool {
+        if (rtSwapchainBindDesktop != nullptr) {
+            return true;
+        }
+
+        var bind = ((extern "C" fn(rt_swapchain, std::desktop::native_window, u32, u32) -> void)*)
+            GetProcAddress("rtSwapchainBindDesktop");
+        if (bind == nullptr || !detail::retain_swapchain_dependency()) {
+            return false;
+        }
+        if (!detail::register_extension_cleanup(&rtUnload_EXT_DESKTOP)) {
+            detail::release_swapchain_dependency();
+            return false;
+        }
+
+        rtSwapchainBindDesktop = bind;
+        return true;
+    }
+
+}

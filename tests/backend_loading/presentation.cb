@@ -7,3 +7,7 @@ import "api/glfw.cb";
 export extern "C" fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) {}
 export extern "C" fn rtInit_EXT_GLFW(get_proc resolver) -> bool { return true; }
 export extern "C" fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) {}
+
+meta if (concept { typename std::platform::Windows; }) {
+    include "desktop.cb";
+}

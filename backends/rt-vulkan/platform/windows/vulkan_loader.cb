@@ -1,4 +1,5 @@
 import "vk/vulkan.cb";
+import "platform/windows/desktop_surface.cb";
 import "platform/windows/vulkan_image_loader.cb";
 import "platform/windows/vulkan_sampler_loader.cb";
 import "platform/windows/vulkan_graphics_loader.cb";
@@ -102,7 +103,8 @@ namespace rtvk {
 
         if (presentation) {
             get_win32_presentation_support = ((extern "system" fn(vk::PhysicalDevice, u32) -> vk::Bool32)*)vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceWin32PresentationSupportKHR");
-            if (get_win32_presentation_support == nullptr) {
+            vkCreateWin32SurfaceKHR = (pfn_create_win32_surface)vk::vkGetInstanceProcAddr(instance, "vkCreateWin32SurfaceKHR");
+            if (get_win32_presentation_support == nullptr || vkCreateWin32SurfaceKHR == nullptr) {
                 return false;
             }
         }
@@ -305,6 +307,7 @@ namespace rtvk {
         vk::vkCreateDevice = nullptr;
         vk::vkEnumerateDeviceExtensionProperties = nullptr;
         get_win32_presentation_support = nullptr;
+        vkCreateWin32SurfaceKHR = nullptr;
         vk::vkGetDeviceProcAddr = nullptr;
         vk::vkDestroyDevice = nullptr;
         vk::vkGetDeviceQueue = nullptr;

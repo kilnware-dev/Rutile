@@ -1,0 +1,13 @@
+include <std>;
+include <rutile>;
+include <rutile_ext_swapchain>;
+
+include "binding.cb";
+
+meta if (concept { typename std::build::Tests; }) {
+    include "checks.cb";
+}
+
+module rutile_ext_desktop {
+    import "binding.cb";
+}

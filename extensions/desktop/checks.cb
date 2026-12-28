@@ -1,0 +1,53 @@
+import <rutile>;
+import <rutile_ext_swapchain>;
+
+import "binding.cb";
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace desktop_extension_checks {
+
+    fn exercise() -> i32 {
+        if (rt::rtLoad_EXT_DESKTOP() || rtSwapchainBindDesktop != nullptr) {
+            return 1;
+        }
+
+        if (rt::LoadDevelopment("test_headless_backend") != rt_error::success) {
+            return 2;
+        }
+        bool absent = !rt::rtLoad_EXT_DESKTOP() && rtSwapchainBindDesktop == nullptr;
+        rt::Unload();
+        if (!absent) {
+            return 3;
+        }
+
+        // Reuse the existing backend ABI fixture; no standalone test binary.
+        if (rt::LoadDevelopment("test_presentation_backend") != rt_error::success) {
+            return 4;
+        }
+        bool dependency_required = !rt::rtLoad_EXT_DESKTOP();
+        bool loaded = rt::rtLoad_EXT_SWAPCHAIN() && rt::rtLoad_EXT_DESKTOP()
+            && rt::rtLoad_EXT_DESKTOP() && rtSwapchainBindDesktop != nullptr;
+        bool retained = !rt::rtUnload_EXT_SWAPCHAIN();
+        rt::rtUnload_EXT_DESKTOP();
+        rt::rtUnload_EXT_DESKTOP();
+        bool released = rtSwapchainBindDesktop == nullptr && rt::rtUnload_EXT_SWAPCHAIN();
+        bool reloaded = rt::rtLoad_EXT_SWAPCHAIN() && rt::rtLoad_EXT_DESKTOP();
+
+        rt::Unload();
+        bool cleaned = !rt::Loaded() && rtSwapchainBindDesktop == nullptr
+            && rtSwapchainCreate == nullptr;
+        if (!dependency_required || !loaded || !retained || !released || !reloaded || !cleaned) {
+            return 5;
+        }
+
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_desktop_extension() -> void ! rutile_check::test_failure {
+    rutile_check::status(desktop_extension_checks::exercise(), 0);
+}

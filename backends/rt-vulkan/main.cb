@@ -12,6 +12,9 @@ include "core.cb";
 include "error.cb";
 include "extensions/glfw/main.cb";
 include "extensions/glfw/swapchain.cb";
+meta if (concept { typename std::platform::Windows; }) {
+    include "extensions/desktop/swapchain.cb";
+}
 include "platform/main.cb";
 include "rutile.cb";
 include "resource/main.cb";
@@ -34,6 +37,10 @@ meta if (concept { typename std::build::Tests; }) {
     include "checks/vulkan_loader.cb";
     include "checks/texture_readback.cb";
     include "checks/transpiler.cb";
+}
+
+meta if (concept { typename std::platform::Windows; typename std::build::Tests; }) {
+    include "checks/desktop_binding.cb";
 }
 
 module rutile_abi {

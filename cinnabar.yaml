@@ -73,6 +73,12 @@ targets:
     source-paths:
       - extensions/glfw
       - .
+  rutile_ext_desktop:
+    type: static
+    entry: extensions/desktop/main.cb
+    source-paths:
+      - extensions/desktop
+      - .
   rt_opengl:
     type: shared
     entry: backends/rt-opengl/main.cb
