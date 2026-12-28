@@ -1,0 +1,3 @@
+// Deduce the actual generated array type without owning or copying its data.
+export template<typename T>
+fn shader_byte_count(T& data) -> usize { return #sizeof(T); }

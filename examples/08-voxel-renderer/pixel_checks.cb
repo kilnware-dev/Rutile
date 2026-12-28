@@ -19,7 +19,11 @@ import "examples/08-voxel-renderer/draw.cb";
 import "examples/shared/camera.cb";
 
 include "tests/check_result.cb";
+include "voxel.rtsl";
+include "examples/shared/shader.cb";
 import "tests/check_result.cb";
+import "voxel.rtsl";
+import "examples/shared/shader.cb";
 
 namespace voxel_pixels_checks {
 
@@ -52,7 +56,7 @@ namespace voxel_pixels_checks {
             if (this.depth != nullptr) rt::Texture::Destroy(this.depth);
         }
 
-        fn initialize(mut this, std::vector<std::byte>& shader,
+        fn initialize(mut this,
             std::vector<voxel_vertex>& terrain_mesh, std::vector<voxel_vertex>& water_mesh) -> bool {
             rt_extent_3d extent;
             extent.width = width;
@@ -85,8 +89,8 @@ namespace voxel_pixels_checks {
             if (!render_ok()) return false;
             rt::Framebuffer::SetDepthView(this.framebuffer, this.depth_view);
             if (!render_ok()) return false;
-            if (!@this.terrain.initialize((u08*)shader.data(), shader.size(), terrain_mesh.data(), terrain_mesh.size(), false)) return false;
-            if (!@this.water.initialize((u08*)shader.data(), shader.size(), water_mesh.data(), water_mesh.size(), true)) return false;
+            if (!@this.terrain.initialize(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false)) return false;
+            if (!@this.water.initialize(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true)) return false;
 
             example_camera camera;
             camera.position = make_vector(0.0, 13.0, 18.0);
@@ -241,12 +245,12 @@ namespace voxel_pixels_checks {
         return true;
     }
 
-    fn capture(std::vector<std::byte>& shader, std::string_view output) -> i32 ! std::invalid_path | std::not_found | std::permission_denied | std::interrupted | std::resource_exhausted | std::error | std::allocation_failure | std::overflow {
+    fn capture(std::string_view output) -> i32 ! std::invalid_path | std::not_found | std::permission_denied | std::interrupted | std::resource_exhausted | std::error | std::allocation_failure | std::overflow {
         std::vector<voxel_vertex> terrain_mesh = build_world_mesh();
         std::vector<voxel_vertex> water_mesh = build_water_mesh();
         if (terrain_mesh.size() != 302928 || water_mesh.size() != 9270) return 2;
         capture_scene scene;
-        if (!@scene.initialize(shader, terrain_mesh, water_mesh)) return 3;
+        if (!@scene.initialize(terrain_mesh, water_mesh)) return 3;
         discard $terrain_mesh;
         discard $water_mesh;
 
@@ -270,39 +274,7 @@ namespace voxel_pixels_checks {
     }
 
     fn exercise() -> i32 {
-        std::vector<std::byte> shader;
-        bool loaded = load_shader("examples/08-voxel-renderer/voxel.rtslp", @shader) ?? {
-            case std::not_found failure:
-                clib::puts("File not found:");
-                clib::puts(failure.resource.cstr());
-                return 1;
-            case std::permission_denied failure:
-                clib::puts("Permission denied:");
-                clib::puts(failure.resource.cstr());
-                return 1;
-            case std::invalid_path failure:
-                clib::puts(failure.resource.cstr());
-                clib::puts(failure.reason.cstr());
-                return 1;
-            case std::interrupted failure:
-                clib::puts(failure.operation.cstr());
-                clib::puts(failure.resource.cstr());
-                return 1;
-            case std::resource_exhausted failure:
-                clib::puts(failure.resource.cstr());
-                clib::puts(failure.reason.cstr());
-                return 1;
-            case std::error failure:
-                clib::puts(failure.message.cstr());
-                return 1;
-            case std::allocation_failure:
-                clib::puts("Out of memory");
-                return 1;
-            case std::overflow:
-                clib::puts("File size overflow");
-                return 1;
-        };
-        if (!loaded || rt::LoadDevelopment("rt_vulkan") != rt_error::success) return 1;
+        if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) return 1;
         if (!std::string_view(rt::GetName()).equals("rt-vulkan")) {
             rt::Unload();
             return 1;
@@ -312,7 +284,7 @@ namespace voxel_pixels_checks {
             rt::Unload();
             return 1;
         }
-        i32 status = capture(shader, ".build/voxel_pixels.ppm") ?? {
+        i32 status = capture(".build/voxel_pixels.ppm") ?? {
             case std::not_found failure:
                 clib::puts("File not found:");
                 clib::puts(failure.resource.cstr());

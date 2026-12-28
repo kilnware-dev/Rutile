@@ -7,20 +7,18 @@ include "examples/shared/camera.cb";
 include "world.cb";
 include "render.cb";
 include "draw.cb";
+include "voxel.rtsl";
+include "examples/shared/shader.cb";
 meta if (concept { typename std::build::Tests; }) {
     include "checks.cb";
     include "pixel_checks.cb";
 }
 
 import <clib>;
-import <std::fs>;
 import <std::chrono>;
 import <std::limits>;
-import <std::numbers>;
 import <std::string_view>;
 import <std::vector>;
-import <std::bytes>;
-import <std::error>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
@@ -28,6 +26,8 @@ import "examples/shared/camera.cb";
 import "world.cb";
 import "render.cb";
 import "draw.cb";
+import "voxel.rtsl";
+import "examples/shared/shader.cb";
 
 meta const i32 glfw_client_api = 0x00022001;
 meta const i32 glfw_no_api = 0;
@@ -52,7 +52,7 @@ fn key(mut GLFWwindow* window, i32 code) -> f32 {
 
 extern "C" fn sinf(f32 value) -> f32;
 
-fn render_voxel(mut GLFWwindow* window, std::vector<std::byte>& shader, usize frame_limit) -> i32 {
+fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
     std::vector<voxel_vertex> terrain_mesh = build_world_mesh() ?? {
         default failure:
             clib::puts("Could not allocate terrain mesh");
@@ -64,7 +64,7 @@ fn render_voxel(mut GLFWwindow* window, std::vector<std::byte>& shader, usize fr
             return 1;
     };
     voxel_scene scene;
-    bool initialized = @scene.initialize(window, (u08*)shader.data(), shader.size(), terrain_mesh.data(), terrain_mesh.size(), water_mesh.data(), water_mesh.size());
+    bool initialized = @scene.initialize(window, &bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), water_mesh.data(), water_mesh.size());
     if (!initialized) return 1;
     discard $terrain_mesh;
     discard $water_mesh;
@@ -155,60 +155,12 @@ fn parse_frames(std::string_view text, mut usize& count) -> bool {
 }
 
 fn main(i32 argc, char** argv) -> i32 {
-    std::string_view shader_path = "examples/08-voxel-renderer/voxel.rtslp";
     usize frame_limit = 0;
-    bool shader_selected = false;
-    for (i32 index = 1; index < argc; ++index) {
-        if (std::string_view(argv[index]) == "--frames") {
-            if (frame_limit != 0 || index + 1 >= argc || !parse_frames(argv[index + 1], @frame_limit)) {
-                clib::puts("Usage: 08_voxel_renderer [shader.rtslp] [--frames count]");
-                return 1;
-            }
-            ++index;
-        } else {
-            if (shader_selected) {
-                clib::puts("Usage: 08_voxel_renderer [shader.rtslp] [--frames count]");
-                return 1;
-            }
-            shader_path = argv[index];
-            shader_selected = true;
+    if (argc != 1) {
+        if (argc != 3 || !(std::string_view(argv[1]) == "--frames") || !parse_frames(argv[2], @frame_limit)) {
+            clib::puts("Usage: 08_voxel_renderer [--frames count]");
+            return 1;
         }
-    }
-    std::vector<std::byte> shader;
-    bool loaded = load_shader(shader_path, @shader) ?? {
-        case std::not_found failure:
-            clib::puts("Shader artifact not found:");
-            clib::puts(failure.resource.cstr());
-            return 1;
-        case std::permission_denied failure:
-            clib::puts("Permission denied reading shader artifact:");
-            clib::puts(failure.resource.cstr());
-            return 1;
-        case std::invalid_path failure:
-            clib::puts(failure.resource.cstr());
-            clib::puts(failure.reason.cstr());
-            return 1;
-        case std::interrupted failure:
-            clib::puts(failure.operation.cstr());
-            clib::puts(failure.resource.cstr());
-            return 1;
-        case std::resource_exhausted failure:
-            clib::puts(failure.resource.cstr());
-            clib::puts(failure.reason.cstr());
-            return 1;
-        case std::error failure:
-            clib::puts(failure.message.cstr());
-            return 1;
-        case std::allocation_failure:
-            clib::puts("Out of memory loading shader artifact");
-            return 1;
-        case std::overflow:
-            clib::puts("Shader artifact size overflow");
-            return 1;
-    };
-    if (!loaded) {
-        clib::puts("Shader artifact is empty or exceeds 16 MiB");
-        return 1;
     }
 
     if (glfwInit() == 0) {
@@ -247,7 +199,7 @@ fn main(i32 argc, char** argv) -> i32 {
         glfwTerminate();
         return 1;
     }
-    i32 status = render_voxel(window, shader, frame_limit);
+    i32 status = render_voxel(window, frame_limit);
     glfwDestroyWindow(window);
     rt::Exit();
     rt::rtUnload_EXT_GLFW();

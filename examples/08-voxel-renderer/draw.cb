@@ -6,11 +6,7 @@ include "examples/shared/camera.cb";
 
 import <clib>;
 import <std::bytes>;
-import <std::error>;
-import <std::fs>;
 import <std::numbers>;
-import <std::string_view>;
-import <std::vector>;
 import <rutile>;
 import "world.cb";
 import "examples/shared/camera.cb";
@@ -19,23 +15,6 @@ export fn render_ok() -> bool {
     if (rt::Error() == rt_error::success) return true;
     clib::puts(rt::ErrorMessage());
     return false;
-}
-
-export fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! std::invalid_path | std::not_found | std::permission_denied | std::interrupted | std::resource_exhausted | std::error | std::allocation_failure | std::overflow {
-    std::fs::file<std::fs::mode::read> input(path);
-    std::byte[4096] chunk;
-    while (true) {
-        usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
-        if (count == 0) break;
-        usize offset = bytes.size();
-        if (count > 16 * 1024 * 1024 - offset) return false;
-        @bytes.resize(offset + count) ?? {
-            case void: yield;
-            default failure: raise $failure;
-        };
-        std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
-    }
-    return bytes.size() != 0;
 }
 
 export class voxel_draw {

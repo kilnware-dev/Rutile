@@ -3,39 +3,22 @@ include <std>;
 include <rutile>;
 
 import <clib>;
-import <std::fs>;
-import <std::numbers>;
 import <std::string_view>;
-import <std::vector>;
 import <std::bytes>;
-import <std::error>;
 import <rutile>;
 
 include "tests/check_result.cb";
+include "shader.rtsl";
+include "examples/shared/shader.cb";
 import "tests/check_result.cb";
+import "shader.rtsl";
+import "examples/shared/shader.cb";
 
 namespace triangle_pixels_checks {
 
     meta const usize width = 64;
     meta const usize height = 64;
     meta const usize byte_count = width * height * 4;
-
-    fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! var {
-        std::fs::file<std::fs::mode::read> input(path);
-        std::byte[4096] chunk;
-        while (true) {
-            usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
-            if (count == 0) break;
-            usize offset = bytes.size();
-            if (count > 16 * 1024 * 1024 - offset) return false;
-            @bytes.resize(offset + count) ?? {
-                case void: yield;
-                default failure: raise $failure;
-            };
-            std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
-        }
-        return !bytes.empty();
-    }
 
     fn ok(char* operation) -> bool {
         if (rt::Error() == rt_error::success) return true;
@@ -174,7 +157,7 @@ namespace triangle_pixels_checks {
         return changed >= 1050 && changed <= 1250;
     }
 
-    fn test(std::vector<std::byte>& shader) -> i32 {
+    fn test() -> i32 {
         f32[18] vertex_data = {
             -0.75, -0.75, 0.0, 1.0, 0.0, 0.0,
              0.75, -0.75, 0.0, 0.0, 1.0, 0.0,
@@ -230,7 +213,7 @@ namespace triangle_pixels_checks {
 
         res.program = rt::Program::Create();
         if (!ok("create program") || res.program == nullptr) return 3;
-        rt::Program::SetSource(res.program, "main", (u08*)shader.data(), shader.size());
+        rt::Program::SetSource(res.program, "main", &bytes[0], shader_byte_count(bytes));
         if (!ok("set linked RTSL artifact")) return 3;
         rt::Program::SetLayout(res.program, &layout);
         if (!ok("set vertex layout")) return 3;
@@ -286,14 +269,8 @@ namespace triangle_pixels_checks {
     }
 
     fn exercise() -> i32 {
-        std::vector<std::byte> shader;
-        bool loaded = load_shader("examples/01-triangle/shader.rtslp", @shader) ?? {
-            default failure:
-                clib::puts("Could not read real linked RTSL shader artifact");
-                return 1;
-        };
-        if (!loaded || rt::LoadDevelopment("rt_vulkan") != rt_error::success) {
-            clib::puts("Could not load shader or Vulkan backend");
+        if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) {
+            clib::puts("Could not load Vulkan backend");
             return 1;
         }
         if (!std::string_view(rt::GetName()).equals("rt-vulkan")) {
@@ -306,7 +283,7 @@ namespace triangle_pixels_checks {
             rt::Unload();
             return 1;
         }
-        i32 status = test(shader);
+        i32 status = test();
         rt::Exit();
         if (!ok("exit Vulkan")) status = 7;
         rt::Unload();

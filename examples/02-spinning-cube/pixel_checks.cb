@@ -21,30 +21,17 @@ import "examples/02-spinning-cube/camera.cb";
 import <std::bitfield>;
 
 include "tests/check_result.cb";
+include "cube.rtsl";
+include "examples/shared/shader.cb";
 import "tests/check_result.cb";
+import "cube.rtsl";
+import "examples/shared/shader.cb";
 
 namespace cube_pixels_checks {
 
     meta const usize width = 320;
     meta const usize height = 180;
     meta const usize byte_count = width * height * 4;
-
-    fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! std::invalid_path | std::not_found | std::permission_denied | std::interrupted | std::resource_exhausted | std::error | std::allocation_failure | std::overflow {
-        std::fs::file<std::fs::mode::read> input(path);
-        std::byte[4096] chunk;
-        while (true) {
-            usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
-            if (count == 0) break;
-            usize offset = bytes.size();
-            if (count > 16 * 1024 * 1024 - offset) return false;
-            @bytes.resize(offset + count) ?? {
-                case void: yield;
-                default failure: raise $failure;
-            };
-            std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
-        }
-        return bytes.size() != 0;
-    }
 
     class capture_scene {
         rt::texture color;
@@ -70,7 +57,7 @@ namespace cube_pixels_checks {
             if (this.depth != nullptr) rt::Texture::Destroy(this.depth);
         }
 
-        fn initialize(mut this, std::vector<std::byte>& shader) -> bool {
+        fn initialize(mut this) -> bool {
             rt_extent_3d extent;
             extent.width = width;
             extent.height = height;
@@ -102,7 +89,7 @@ namespace cube_pixels_checks {
             if (!render_ok()) return false;
             rt::Framebuffer::SetDepthView(this.framebuffer, this.depth_view);
             if (!render_ok()) return false;
-            if (!@this.mesh.initialize((u08*)shader.data(), shader.size())) return false;
+            if (!@this.mesh.initialize(&bytes[0], shader_byte_count(bytes))) return false;
 
             this.queue = rt::Queue::Create(rt_queue_capability::graphics);
             if (!render_ok() || this.queue == nullptr) return false;
@@ -301,9 +288,9 @@ namespace cube_pixels_checks {
         return true;
     }
 
-    fn capture(std::vector<std::byte>& shader, std::string_view output) -> i32 ! std::invalid_path | std::not_found | std::permission_denied | std::interrupted | std::resource_exhausted | std::error | std::allocation_failure | std::overflow {
+    fn capture(std::string_view output) -> i32 ! std::invalid_path | std::not_found | std::permission_denied | std::interrupted | std::resource_exhausted | std::error | std::allocation_failure | std::overflow {
         capture_scene scene;
-        if (!@scene.initialize(shader)) return 3;
+        if (!@scene.initialize()) return 3;
         std::vector<u08> pixels;
         @pixels.resize(byte_count) ?? { case void: yield; default failure: raise $failure; };
 
@@ -326,39 +313,7 @@ namespace cube_pixels_checks {
     }
 
     fn exercise() -> i32 {
-        std::vector<std::byte> shader;
-        bool loaded = load_shader("examples/02-spinning-cube/cube.rtslp", @shader) ?? {
-            case std::not_found failure:
-                clib::puts("File not found:");
-                clib::puts(failure.resource.cstr());
-                return 1;
-            case std::permission_denied failure:
-                clib::puts("Permission denied:");
-                clib::puts(failure.resource.cstr());
-                return 1;
-            case std::invalid_path failure:
-                clib::puts(failure.resource.cstr());
-                clib::puts(failure.reason.cstr());
-                return 1;
-            case std::interrupted failure:
-                clib::puts(failure.operation.cstr());
-                clib::puts(failure.resource.cstr());
-                return 1;
-            case std::resource_exhausted failure:
-                clib::puts(failure.resource.cstr());
-                clib::puts(failure.reason.cstr());
-                return 1;
-            case std::error failure:
-                clib::puts(failure.message.cstr());
-                return 1;
-            case std::allocation_failure:
-                clib::puts("Out of memory");
-                return 1;
-            case std::overflow:
-                clib::puts("File size overflow");
-                return 1;
-        };
-        if (!loaded || rt::LoadDevelopment("rt_vulkan") != rt_error::success) return 1;
+        if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) return 1;
         if (!std::string_view(rt::GetName()).equals("rt-vulkan")) {
             rt::Unload();
             return 1;
@@ -368,7 +323,7 @@ namespace cube_pixels_checks {
             rt::Unload();
             return 1;
         }
-        i32 status = capture(shader, ".build/cube_pixels.ppm") ?? {
+        i32 status = capture(".build/cube_pixels.ppm") ?? {
             case std::not_found failure:
                 clib::puts("File not found:");
                 clib::puts(failure.resource.cstr());

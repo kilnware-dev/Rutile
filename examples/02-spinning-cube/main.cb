@@ -6,43 +6,25 @@ include <rutile_ext_glfw>;
 include "examples/shared/camera.cb";
 include "camera.cb";
 include "draw.cb";
+include "cube.rtsl";
+include "examples/shared/shader.cb";
 meta if (concept { typename std::build::Tests; }) {
     include "checks.cb";
     include "pixel_checks.cb";
 }
 
 import <clib>;
-import <std::fs>;
 import <std::chrono>;
 import <std::limits>;
-import <std::numbers>;
 import <std::string_view>;
-import <std::vector>;
-import <std::bytes>;
-import <std::error>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
 import "examples/shared/camera.cb";
 import "camera.cb";
 import "draw.cb";
-
-fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! var {
-    std::fs::file<std::fs::mode::read> input(path);
-    std::byte[4096] chunk;
-    while (true) {
-        usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
-        if (count == 0) break;
-        usize offset = bytes.size();
-        if (count > 16 * 1024 * 1024 - offset) return false;
-        @bytes.resize(offset + count) ?? {
-            case void: yield;
-            default failure: raise $failure;
-        };
-        std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
-    }
-    return bytes.size() != 0;
-}
+import "cube.rtsl";
+import "examples/shared/shader.cb";
 
 class cube_resources {
     rt::swapchain swapchain;
@@ -117,14 +99,14 @@ fn key(mut GLFWwindow* window, i32 code) -> f32 {
     return 0.0;
 }
 
-fn render_cube(mut GLFWwindow* window, std::vector<std::byte>& shader, usize frame_limit) -> i32 {
+fn render_cube(mut GLFWwindow* window, usize frame_limit) -> i32 {
     cube_resources resources;
     resources.swapchain = rt::Swapchain::Create();
     if (!render_ok() || resources.swapchain == nullptr) return 1;
     rtSwapchainBindGLFW(resources.swapchain, window);
     if (!render_ok()) return 1;
 
-    if (!@resources.mesh.initialize((u08*)shader.data(), shader.size())) return 1;
+    if (!@resources.mesh.initialize(&bytes[0], shader_byte_count(bytes))) return 1;
 
     resources.queue = rt::Queue::Create(rt_queue_capability::graphics);
     if (!render_ok() || resources.queue == nullptr) return 1;
@@ -243,34 +225,12 @@ fn parse_frames(char* text, mut usize& count) -> bool {
 }
 
 fn main(i32 argc, char** argv) -> i32 {
-    char* shader_path = "examples/02-spinning-cube/cube.rtslp";
     usize frame_limit = 0;
-    bool shader_selected = false;
-    for (i32 index = 1; index < argc; ++index) {
-        if (std::string_view(argv[index]) == "--frames") {
-            if (frame_limit != 0 || index + 1 >= argc || !parse_frames(argv[index + 1], @frame_limit)) {
-                clib::puts("Usage: 02_spinning_cube [shader.rtslp] [--frames count]");
-                return 1;
-            }
-            ++index;
-        } else {
-            if (shader_selected) {
-                clib::puts("Usage: 02_spinning_cube [shader.rtslp] [--frames count]");
-                return 1;
-            }
-            shader_path = argv[index];
-            shader_selected = true;
-        }
-    }
-    std::vector<std::byte> shader;
-    bool loaded = load_shader(shader_path, @shader) ?? {
-        default failure:
-            clib::puts("Could not read the linked RTSL shader artifact");
+    if (argc != 1) {
+        if (argc != 3 || !(std::string_view(argv[1]) == "--frames") || !parse_frames(argv[2], @frame_limit)) {
+            clib::puts("Usage: 02_spinning_cube [--frames count]");
             return 1;
-    };
-    if (!loaded) {
-        clib::puts("Shader artifact is empty or exceeds 16 MiB");
-        return 1;
+        }
     }
 
     if (glfwInit() == 0) {
@@ -309,7 +269,7 @@ fn main(i32 argc, char** argv) -> i32 {
         glfwTerminate();
         return 1;
     }
-    i32 status = render_cube(window, shader, frame_limit);
+    i32 status = render_cube(window, frame_limit);
     glfwDestroyWindow(window);
     rt::Exit();
     rt::rtUnload_EXT_GLFW();

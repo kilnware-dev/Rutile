@@ -21,21 +21,21 @@ thresholds from tiny interpolation rounding. Equal per-face field values
 preserve the old flat intent for this specific mesh; this is not general
 flat/smooth qualifier support.
 
-Generate the real linked artifact with the current RTSL compiler:
-
-```sh
-rtslc examples/08-voxel-renderer/voxel.rtsl -o examples/08-voxel-renderer/voxel.rtslp
-```
+The source is included and imported directly as a generated native interface.
+Ensure the current `rtslc` producer and `cl` are on PATH (or set their executable
+paths in the manifest), then authorize the configured build tools with
+`trust frontends` in the Crucible project shell. The build embeds the neutral
+linked RTSL bytes in the executable and the Vulkan backend lowers them internally.
+No runtime shader artifact, file path argument or SPIR-V sidecar is required.
 
 All four emitted SPIR-V stage modules validate with the Vulkan 1.0 validator.
-The embedded `check_voxel_shader` in `rt_software` consumes that actual artifact
+The embedded `check_voxel_shader` in `rt_software` consumes the same neutral IR from the private backend test fixture
 and executes helper and fragment functions to check all mask/bit combinations,
 terrain edge/corner shading and water color/alpha. Run it as part of
 `run --tests rt_software` after preparing the real shader fixtures.
 
 Build `08_voxel_renderer` and its actual Vulkan and GLFW extension dependencies.
-Launch from the project root and optionally pass a different linked artifact
-path. Pass `--frames N` for deterministic, bounded animation requiring N
+Launch from the project root. Pass `--frames N` for deterministic, bounded animation requiring N
 presented frames to succeed. The CPU mesh and shader fixtures do not require
 a window or GPU. Native presentation and multi-draw depth/blend behavior
 require the corresponding backend integration and are not demonstrated by
@@ -43,7 +43,6 @@ the shader checks alone.
 
 With the debug profile, build the existing example target and use `run --tests 08_voxel_renderer` in the Crucible shell to run its embedded CPU check without launching the example.
 
-The embedded `voxel_pixels` check loads the actual linked `voxel.rtslp` artifact from this example
+The embedded `voxel_pixels` check uses the same immutable linked bytes as the example
 and uses the real headless Vulkan backend, with no GLFW window. Run the existing
-example in test mode from the project root after generating the shader artifact
-and building `rt_vulkan`. The verified scene capture is retained as `.build/voxel_pixels.ppm`.
+example in test mode from the project root after building `rt_vulkan`. The verified scene capture is retained as `.build/voxel_pixels.ppm`.

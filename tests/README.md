@@ -4,13 +4,17 @@ The production shared libraries and existing examples contain ordinary
 `#["test"] fn() -> bool` tests. The debug profile includes them by default;
 release excludes them, and `release-tests` opts in at O2. Tests never change the
 normal executable entry point. Run these commands in the Crucible shell from
-the project root after preparing the real shader artifacts:
+the project root after preparing the real shader artifacts used only by the
+private shared-backend checks and external validator. The actual examples and
+their public pixel checks embed their shader source through the configured
+interface generator; they do not read these artifact files at runtime.
 
 ```sh
 python tests/vulkan_transpiler/check.py prepare path/to/rtslc
 ```
 
 ```text
+trust frontends
 build rt_vulkan
 build rt_software
 build test_incomplete_backend

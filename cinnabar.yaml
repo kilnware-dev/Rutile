@@ -44,6 +44,12 @@ providers:
     path: ../libs
   - type: directory
     path: C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64
+frontends:
+  .c: cl
+
+interface-generators:
+  .rtsl: rtslc
+
 targets:
   rutile:
     type: static

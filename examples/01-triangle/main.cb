@@ -3,6 +3,8 @@ include <std>;
 include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
+include "shader.rtsl";
+include "examples/shared/shader.cb";
 meta if (concept { typename std::build::Tests; }) {
     include "pixel_checks.cb";
     include "software_loader_checks.cb";
@@ -12,32 +14,12 @@ meta if (concept { typename std::build::Tests; }) {
 }
 
 import <clib>;
-import <std::fs>;
-import <std::numbers>;
-import <std::string_view>;
-import <std::vector>;
 import <std::bytes>;
-import <std::error>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
-
-fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! var {
-    std::fs::file<std::fs::mode::read> input(path);
-    std::byte[4096] chunk;
-    while (true) {
-        usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
-        if (count == 0) break;
-        usize offset = bytes.size();
-        if (count > 16 * 1024 * 1024 - offset) return false;
-        @bytes.resize(offset + count) ?? {
-            case void: yield;
-            default failure: raise $failure;
-        };
-        std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
-    }
-    return bytes.size() != 0;
-}
+import "shader.rtsl";
+import "examples/shared/shader.cb";
 
 fn render_ok() -> bool {
     if (rt::Error() == rt_error::success) return true;
@@ -68,7 +50,7 @@ class triangle_resources {
     }
 }
 
-fn render_window(mut GLFWwindow* window, std::vector<std::byte>& shader) -> i32 {
+fn render_window(mut GLFWwindow* window) -> i32 {
     // Point.position and Point.color are vec3 inputs at locations 0 and 1.
     f32[18] vertex_data = {
          0.0, -0.65, 0.0, 1.0, 0.0, 0.0,
@@ -102,7 +84,7 @@ fn render_window(mut GLFWwindow* window, std::vector<std::byte>& shader) -> i32 
 
     resources.program = rt::Program::Create();
     if (!render_ok() || resources.program == nullptr) return 1;
-    rt::Program::SetSource(resources.program, "main", (u08*)shader.data(), shader.size());
+    rt::Program::SetSource(resources.program, "main", &bytes[0], shader_byte_count(bytes));
     if (!render_ok()) return 1;
     rt::Program::SetLayout(resources.program, &layout);
     if (!render_ok()) return 1;
@@ -193,20 +175,8 @@ fn render_window(mut GLFWwindow* window, std::vector<std::byte>& shader) -> i32 
 }
 
 fn main(i32 argc, char** argv) -> i32 {
-    if (argc > 2) {
-        clib::puts("Usage: 01_triangle [shader.rtslp]");
-        return 1;
-    }
-    char* shader_path = "examples/01-triangle/shader.rtslp";
-    if (argc == 2) shader_path = argv[1];
-    std::vector<std::byte> shader;
-    bool loaded = load_shader(shader_path, @shader) ?? {
-        default failure:
-            clib::puts("Could not read the linked RTSL shader artifact");
-            return 1;
-    };
-    if (!loaded) {
-        clib::puts("Shader artifact is empty or exceeds 16 MiB");
+    if (argc != 1) {
+        clib::puts("Usage: 01_triangle");
         return 1;
     }
 
@@ -246,7 +216,7 @@ fn main(i32 argc, char** argv) -> i32 {
         glfwTerminate();
         return 1;
     }
-    i32 status = render_window(window, shader);
+    i32 status = render_window(window);
     glfwDestroyWindow(window);
     rt::Exit();
     rt::rtUnload_EXT_GLFW();
