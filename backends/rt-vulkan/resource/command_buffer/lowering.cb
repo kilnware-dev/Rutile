@@ -7,6 +7,7 @@ import "resource/image.cb";
 import "resource/swapchain.cb";
 import "resource/framebuffer_state.cb";
 import "resource/framebuffer_target.cb";
+import "resource/frame_submission_storage.cb";
 import "resource/swapchain_rendering.cb";
 
 import <std::string_view>;
@@ -31,7 +32,8 @@ namespace rtvk {
             return;
         }
 
-        if (data.requires_full_lowering || (data.target != nullptr && data.target->presentation_owner() == nullptr)) {
+        if (data.requires_full_lowering || !data.clear
+            || (data.target != nullptr && data.target->presentation_owner() == nullptr)) {
             lower_graphics(@c, @data, @lowered);
             return;
         }
@@ -42,23 +44,30 @@ namespace rtvk {
         }
 
         mut rtvk::swapchain& s = *data.target->presentation_owner();
-        if (!s.acquired || s.submitted) {
+        if (!s.acquired || s.unusable) {
             set_error(rt_error::improper_usage, std::string_view("no acquired image"));
             return;
         }
 
-        if (!vk_check(vk::vkResetCommandPool(c.device, s.pool, 0), std::string_view("reset command pool"))) {
+        vk::CommandPool pool = s.pool;
+        vk::CommandBuffer command = s.command;
+        if (lowered.transient != nullptr) {
+            pool = lowered.transient->pool;
+            command = lowered.transient->command;
+        }
+        if (!vk_check(vk::vkResetCommandPool(c.device, pool, 0), std::string_view("reset command pool"))) {
             return;
         }
 
         mut vk::CommandBufferBeginInfo begin;
         begin.flags = (u32)vk::CommandBufferUsageFlagBits::eOneTimeSubmit;
-        if (!vk_check(vk::vkBeginCommandBuffer(s.command, &begin), std::string_view("begin command buffer"))) {
+        if (!vk_check(vk::vkBeginCommandBuffer(command, &begin), std::string_view("begin command buffer"))) {
             return;
         }
 
         mut vk::ImageMemoryBarrier barrier;
         barrier.oldLayout = vk::ImageLayout::eUndefined;
+        if (s.submitted) barrier.oldLayout = vk::ImageLayout::ePresentSrcKHR;
         barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
         u32 queue_family_ignored = u32::max;
         barrier.srcQueueFamilyIndex = queue_family_ignored;
@@ -70,8 +79,8 @@ namespace rtvk {
         range.levelCount = 1;
         range.layerCount = 1;
         vk::vkCmdPipelineBarrier(
-            s.command,
-            (u32)vk::PipelineStageFlagBits::eTransfer,
+            command,
+            (u32)vk::PipelineStageFlagBits::eTopOfPipe,
             (u32)vk::PipelineStageFlagBits::eTransfer,
             0,
             0,
@@ -92,13 +101,13 @@ namespace rtvk {
         clear_range.aspectMask = (u32)vk::ImageAspectFlagBits::eColor;
         clear_range.levelCount = 1;
         clear_range.layerCount = 1;
-        vkCmdClearColorImage(s.command, barrier.image, barrier.newLayout, &color, 1, &clear_range);
+        vkCmdClearColorImage(command, barrier.image, barrier.newLayout, &color, 1, &clear_range);
         barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
         barrier.newLayout = vk::ImageLayout::ePresentSrcKHR;
         barrier.srcAccessMask = (u32)vk::AccessFlagBits::eTransferWrite;
         barrier.dstAccessMask = 0;
         vk::vkCmdPipelineBarrier(
-            s.command,
+            command,
             (u32)vk::PipelineStageFlagBits::eTransfer,
             (u32)vk::PipelineStageFlagBits::eBottomOfPipe,
             0,
@@ -109,11 +118,11 @@ namespace rtvk {
             1,
             &barrier
         );
-        if (!vk_check(vk::vkEndCommandBuffer(s.command), std::string_view("end command buffer"))) {
+        if (!vk_check(vk::vkEndCommandBuffer(command), std::string_view("end command buffer"))) {
             return;
         }
 
-        lowered.command = s.command;
+        lowered.command = command;
     }
 
     export fn lowered_command_buffer_destroy(

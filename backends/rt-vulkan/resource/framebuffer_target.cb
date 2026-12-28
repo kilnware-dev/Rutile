@@ -10,6 +10,7 @@ import "resource/texture_storage.cb";
 import "resource/texture_view_state.cb";
 import "resource/texture_transfer.cb";
 import "resource/uniform_submission.cb";
+import "resource/frame_submission_storage.cb";
 
 import <std::vector>;
 
@@ -27,7 +28,7 @@ namespace rtvk {
         if (target == nullptr || !target->owned_by(ctx)) { return false; }
         mut swapchain* presentation = target->presentation_owner();
         if (presentation == nullptr) { return target->renderable(); }
-        return presentation->acquired && !presentation->submitted && !presentation->unusable
+        return presentation->acquired && !presentation->unusable
             && (usize)presentation->index < presentation->images.size();
     }
 
@@ -60,8 +61,11 @@ namespace rtvk {
         vk::CommandBuffer command;
         mut uniform_submission_batch* uniforms;
         mut texture_transfer_batch* transfers;
+        bool preserve_color;
+        bool preserve_depth;
 
-        fn resolve(mut this, context* ctx, mut framebuffer* target, u64 serial) -> bool {
+        fn resolve(mut this, context* ctx, mut framebuffer* target, u64 serial,
+            mut frame_submission_storage* transient) -> bool {
             if (!framebuffer_ready(ctx, target) || framebuffer_serial(*target) != serial) {
                 set_error(rt_error::improper_usage, "stale or invalid framebuffer target");
                 return false;
@@ -77,10 +81,19 @@ namespace rtvk {
                 this.depth_view = owner.depth_view();
                 this.width = owner.width;
                 this.height = owner.height;
-                this.pool = owner.pool;
-                this.command = owner.command;
-                this.uniforms = &owner.uniforms;
-                this.transfers = &owner.transfers;
+                this.preserve_color = owner.submitted;
+                this.preserve_depth = owner.depth_rendered && this.depth_view != nullptr;
+                if (transient == nullptr) {
+                    this.pool = owner.pool;
+                    this.command = owner.command;
+                    this.uniforms = &owner.uniforms;
+                    this.transfers = &owner.transfers;
+                } else {
+                    this.pool = transient->pool;
+                    this.command = transient->command;
+                    this.uniforms = &transient->uniforms;
+                    this.transfers = &transient->transfers;
+                }
             } else {
                 if (!target->wait_for_use()) { return false; }
                 this.color_view = target->color_view();

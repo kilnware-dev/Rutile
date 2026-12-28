@@ -204,10 +204,10 @@ namespace rtvk {
                 range.size = payload->range.size;
             } else if (opcode == command_opcode::draw) {
                 ir_draw* payload = (ir_draw*)command_payload(record);
-                if (!pass.rendering || !pass.cleared || !pass.viewport_set || !pass.scissor_set
+                if (!pass.rendering || (!pass.cleared && !target.preserve_color) || !pass.viewport_set || !pass.scissor_set
                     || draw.shader == nullptr || draw.vertices == nullptr || payload->count > (usize)u32::max
                     || payload->first > (usize)u32::max) {
-                    return unsupported_graphics_record("draw requires color clear, viewport, scissor, program and vertex buffer");
+                    return unsupported_graphics_record("draw requires defined color, viewport, scissor, program and vertex buffer");
                 }
                 if (draw.shader->uniform_byte_size() != 0 && draw.uniform_bytes == nullptr && draw.uniform_buffer == nullptr) {
                     set_error(rt_error::improper_usage, "draw requires its uniform binding");
@@ -222,8 +222,8 @@ namespace rtvk {
                         return false;
                 };
             } else if (opcode == command_opcode::end_rendering) {
-                if (!pass.rendering || !pass.cleared) {
-                    return unsupported_graphics_record("graphics rendering pass requires a color clear");
+                if (!pass.rendering || (!pass.cleared && !target.preserve_color)) {
+                    return unsupported_graphics_record("first graphics rendering pass requires a color clear");
                 }
                 pass.rendering = false;
                 pass.ended = true;
@@ -232,7 +232,7 @@ namespace rtvk {
             }
             record = record->next;
         }
-        if (!pass.ended || !pass.cleared) {
+        if (!pass.ended || (!pass.cleared && !target.preserve_color)) {
             return unsupported_graphics_record("incomplete graphics rendering pass");
         }
         return true;

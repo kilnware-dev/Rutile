@@ -4,6 +4,7 @@ import "context/main.cb";
 
 import "resource/handles.cb";
 import "resource/swapchain.cb";
+import "resource/swapchain_present.cb";
 
 export extern "C" fn rtSwapchainCreate() -> rt_swapchain {
     return rtvk::to_handle<rt_swapchain, rtvk::swapchain>(rtvk::swapchain_create(rtvk::get_current_context()));

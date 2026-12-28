@@ -1,0 +1,113 @@
+import "api/swapchain.cb";
+import "rutile.cb";
+import "context/main.cb";
+import "context/synchronization.cb";
+import "error.cb";
+
+import "resource/swapchain.cb";
+import "resource/swapchain_rendering.cb";
+import "resource/presentation_completion.cb";
+
+import <std::limits>;
+import <std::vector>;
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // Called with the native queue lock held. Rendering submissions never
+    // signal the binary present semaphore: this bridge consumes only the
+    // selected final rendering timepoint and signals it exactly once.
+    fn signal_present(mut context& ctx, mut swapchain& target, vk::Semaphore finished) -> bool {
+        if (ctx.submission_value() == u64::max) {
+            set_error(rt_error::improper_usage, "queue timeline exhausted");
+            return false;
+        }
+
+        u64 prior = (u64)target.rendered;
+        u64 next = ctx.submission_value() + 1;
+        vk::Semaphore[2] signals;
+        signals[0] = finished;
+        signals[1] = ctx.timeline;
+        u64[2] values;
+        values[0] = 0;
+        values[1] = next;
+
+        vk::TimelineSemaphoreSubmitInfo timeline;
+        timeline.waitSemaphoreValueCount = 1;
+        timeline.pWaitSemaphoreValues = &prior;
+        timeline.signalSemaphoreValueCount = 2;
+        timeline.pSignalSemaphoreValues = &values[0];
+        vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eAllCommands;
+        vk::SubmitInfo submit;
+        submit.pNext = &timeline;
+        submit.waitSemaphoreCount = 1;
+        submit.pWaitSemaphores = &ctx.timeline;
+        submit.pWaitDstStageMask = &stage;
+        submit.signalSemaphoreCount = 2;
+        submit.pSignalSemaphores = &signals[0];
+
+        if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "signal final presentation")) {
+            return false;
+        }
+        target.last_submission = next;
+        @ctx.publish_submission(next);
+        return true;
+    }
+
+    export fn swapchain_present(
+        mut context* ctx,
+        mut swapchain* resource,
+        rt_timepoint rendered
+    ) -> void {
+        clear_error();
+        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
+            set_error(rt_error::improper_usage, "null swapchain");
+            return;
+        }
+        mut context& owner_context = *ctx;
+        mut swapchain& target = *resource;
+        // Acquire/present/resize of this swapchain are serialized by its
+        // caller, but another rendering worker may be inside Queue::Submit.
+        // Validate the chosen final timepoint under the native queue lock.
+        {
+            submission_guard inspect(@owner_context.queue_lock);
+            if (!target.acquired || !target.submitted || rendered != target.rendered || target.unusable) {
+                set_error(rt_error::improper_usage, "present requires final submitted rendering level");
+                return;
+            }
+        }
+
+        mut swapchain_image& image = @target.images.data()[(usize)target.index];
+        if (!@image.present.prepare(owner_context.device)) {
+            submission_guard failed(@owner_context.queue_lock);
+            target.unusable = true;
+            return;
+        }
+
+        mut vk::PresentInfoKHR info;
+        info.waitSemaphoreCount = 1;
+        info.pWaitSemaphores = &target.images.data()[(usize)target.index].finished;
+        info.swapchainCount = 1;
+        info.pSwapchains = &target.native_swapchain;
+        info.pImageIndices = &target.index;
+        submission_guard lock(@owner_context.queue_lock);
+        if (!target.acquired || !target.submitted || rendered != target.rendered || target.unusable) {
+            set_error(rt_error::improper_usage, "present timepoint is no longer the final rendering level");
+            return;
+        }
+        if (!signal_present(@owner_context, @target, image.finished)) {
+            return;
+        }
+        vk::Result code = @image.present.submit(owner_context.queue, @info);
+        target.acquired = false;
+        target.submitted = false;
+        if (code == vk::Result::eErrorOutOfDateKHR) {
+            target.unusable = true;
+        } else if (code != vk::Result::eSuboptimalKHR && code != vk::Result::eSuccess) {
+            target.unusable = true;
+            discard vk_check(code, "present");
+        }
+    }
+
+}

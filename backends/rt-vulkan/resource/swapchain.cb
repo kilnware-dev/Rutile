@@ -8,6 +8,7 @@ import "resource/presentation_completion.cb";
 import "resource/texture_view_state.cb";
 import "resource/uniform_submission.cb";
 import "resource/texture_transfer.cb";
+import "resource/frame_submission_storage.cb";
 import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
@@ -72,6 +73,8 @@ namespace rtvk {
             context& ctx = *this.owner;
             @this.uniforms.release(ctx);
             @this.transfers.release();
+            destroy_frame_submissions(this.transient_submissions);
+            this.transient_submissions = nullptr;
             vk::vkDestroyCommandPool(ctx.device, this.pool, nullptr);
             vk::vkDestroySemaphore(ctx.device, this.available, nullptr);
             for (usize index = 0; index < this.images.size(); ++index) {
@@ -91,6 +94,7 @@ namespace rtvk {
             this.index = 0;
             this.acquired = false;
             this.submitted = false;
+            this.depth_rendered = false;
             this.rendered = (rt_timepoint)0;
             this.last_submission = 0;
             this.unusable = false;
@@ -112,10 +116,12 @@ namespace rtvk {
         vk::CommandBuffer command;
         uniform_submission_batch uniforms;
         texture_transfer_batch transfers;
+        mut frame_submission_storage* transient_submissions;
         u32 width;
         u32 height;
         bool acquired;
         bool submitted;
+        bool depth_rendered;
         rt_timepoint rendered;
         u64 last_submission;
         u64 recordings;
@@ -417,11 +423,13 @@ namespace rtvk {
             return result;
         }
 
-        // The generation owns one acquire semaphore and one native command
-        // buffer. Both may be reused only after that generation's submission.
+        // The acquire semaphore, first command pool and all additional
+        // submission pools may be reused/released only after precise frame completion.
         if (!owner_context.wait_value(target.last_submission)) { return result; }
         @target.uniforms.release(owner_context);
         @target.transfers.release();
+        destroy_frame_submissions(target.transient_submissions);
+        target.transient_submissions = nullptr;
         if (target.serial == u64::max) {
             set_error(rt_error::improper_usage, "swapchain acquisition identity exhausted");
             return result;
@@ -440,51 +448,11 @@ namespace rtvk {
         target.serial += 1;
         target.acquired = true;
         target.submitted = false;
+        target.depth_rendered = false;
         target.rendered = (rt_timepoint)0;
         result.framebuffer = to_handle<rt_framebuffer, framebuffer>(&target.frame);
         result.timepoint = (rt_timepoint)target.last_submission;
         return result;
-    }
-
-    export fn swapchain_present(
-        mut context* ctx,
-        mut swapchain* resource,
-        rt_timepoint rendered
-    ) -> void {
-        clear_error();
-        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
-            set_error(rt_error::improper_usage, "null swapchain");
-            return;
-        }
-        mut context& owner_context = *ctx;
-        mut swapchain& target = *resource;
-        if (!target.acquired || !target.submitted || rendered != target.rendered) {
-            set_error(rt_error::improper_usage, "present requires submitted frame");
-            return;
-        }
-
-        mut swapchain_image& image = @target.images.data()[(usize)target.index];
-        if (!@image.present.prepare(owner_context.device)) {
-            target.unusable = true;
-            return;
-        }
-
-        mut vk::PresentInfoKHR info;
-        info.waitSemaphoreCount = 1;
-        info.pWaitSemaphores = &target.images.data()[(usize)target.index].finished;
-        info.swapchainCount = 1;
-        info.pSwapchains = &target.native_swapchain;
-        info.pImageIndices = &target.index;
-        submission_guard lock(@owner_context.queue_lock);
-        vk::Result code = @image.present.submit(owner_context.queue, @info);
-        target.acquired = false;
-        target.submitted = false;
-        if (code == vk::Result::eErrorOutOfDateKHR) {
-            target.unusable = true;
-        } else if (code != vk::Result::eSuboptimalKHR && code != vk::Result::eSuccess) {
-            target.unusable = true;
-            discard vk_check(code, "present");
-        }
     }
 
 

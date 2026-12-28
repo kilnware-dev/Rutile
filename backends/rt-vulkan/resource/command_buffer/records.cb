@@ -15,6 +15,7 @@ import "resource/sampler.cb";
 import "resource/texture.cb";
 import "resource/texture_storage.cb";
 import "resource/texture_transfer.cb";
+import "resource/frame_submission_storage.cb";
 import "resource/texture_view_state.cb";
 
 import <std::atomic>;
@@ -279,6 +280,7 @@ namespace rtvk {
     }
 
     export class lowered_command_buffer {
+        mut frame_submission_storage* transient;
         vk::CommandBuffer command;
         mut texture_view* color;
         mut texture_view* depth;

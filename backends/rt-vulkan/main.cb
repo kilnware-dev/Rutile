@@ -24,6 +24,7 @@ include "vk/vulkan.cb";
 meta if (concept { typename std::build::Tests; }) {
     include "checks/handle_lifetime.cb";
     include "checks/multidraw.cb";
+    include "checks/multi_submit.cb";
     include "checks/sampler.cb";
     include "checks/timeline.cb";
     include "checks/shared_context.cb";

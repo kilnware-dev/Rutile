@@ -17,6 +17,7 @@ import "resource/framebuffer_state.cb";
 import "resource/framebuffer_target.cb";
 import "resource/offscreen_submission.cb";
 import "resource/swapchain_rendering.cb";
+import "resource/frame_submission_storage.cb";
 import "resource/command_buffer/records.cb";
 import "resource/command_buffer/lowering.cb";
 
@@ -85,8 +86,20 @@ namespace rtvk {
             return this.owner == ctx;
         }
 
+        // The last explicitly ordered timeline value. A later swapchain
+        // rendering level must name a timepoint at least as new as its
+        // predecessor, including when both virtual queues share a native queue.
+        fn orders_after(this, u64 value) -> bool {
+            return this.ordered_through >= value;
+        }
+
+        fn order_through(mut this, u64 value) {
+            if (value > this.ordered_through) this.ordered_through = value;
+        }
+
       private:
         mut context* owner;
+        u64 ordered_through;
     }
 
     export fn virtual_queue_create(
@@ -150,54 +163,81 @@ namespace rtvk {
             set_error(rt_error::improper_usage, "queue timeline exhausted");
             return (rt_timepoint)0;
         }
+        if (data.mode != rt_command_buffer_mode::command_buffer_primary) {
+            set_error(rt_error::improper_usage, "queue submission requires a primary command buffer");
+            return (rt_timepoint)0;
+        }
         if (!framebuffer_ready(ctx, data.target) || data.target_serial != framebuffer_serial(*data.target)) {
             set_error(rt_error::improper_usage, "stale or invalid framebuffer target");
             return (rt_timepoint)0;
         }
+        mut swapchain* presentation = data.target->presentation_owner();
+        if (presentation != nullptr && presentation->submitted
+            && !queue->orders_after(presentation->last_submission)) {
+            set_error(rt_error::improper_usage, "wait for the previous rendering level before submitting");
+            return (rt_timepoint)0;
+        }
+
         mut rtvk::lowered_command_buffer lowered;
+        if (presentation != nullptr && presentation->submitted) {
+            lowered.transient = create_frame_submission(@c);
+            if (lowered.transient == nullptr) return (rt_timepoint)0;
+        }
         command_buffer_lower(@c, @data, @lowered);
         if (error() != rt_error::success || lowered.command == nullptr) {
+            destroy_frame_submissions(lowered.transient);
             return (rt_timepoint)0;
         }
 
         u64 next = c.submission_value() + 1;
-        mut swapchain* presentation = data.target->presentation_owner();
         if (presentation == nullptr) {
             return submit_offscreen(@c, @data, @*data.target, @lowered, next);
         }
-        mut rtvk::swapchain& s = *presentation;
-        vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eTransfer | (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput;
 
-        vk::Semaphore[2] signals;
-        signals[0] = s.images.data()[(usize)s.index].finished;
-        signals[1] = c.timeline;
-        u64[2] signal_values;
-        signal_values[0] = 0;
-        signal_values[1] = next;
-        u64 binary_wait = 0;
+        mut rtvk::swapchain& s = *presentation;
+        bool first = !s.submitted;
+        vk::Semaphore wait = s.available;
+        u64 wait_value = 0;
+        if (!first) {
+            wait = c.timeline;
+            wait_value = s.last_submission;
+        }
+        vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eAllCommands;
         vk::TimelineSemaphoreSubmitInfo timeline;
         timeline.waitSemaphoreValueCount = 1;
-        timeline.pWaitSemaphoreValues = &binary_wait;
-        timeline.signalSemaphoreValueCount = 2;
-        timeline.pSignalSemaphoreValues = &signal_values[0];
+        timeline.pWaitSemaphoreValues = &wait_value;
+        timeline.signalSemaphoreValueCount = 1;
+        timeline.pSignalSemaphoreValues = &next;
 
-        mut vk::SubmitInfo submit;
+        // Only the first submission consumes the binary acquire semaphore.
+        // Each rendering level signals the timeline, never the present binary.
+        vk::SubmitInfo submit;
         submit.pNext = &timeline;
         submit.waitSemaphoreCount = 1;
-        submit.pWaitSemaphores = &s.available;
+        submit.pWaitSemaphores = &wait;
         submit.pWaitDstStageMask = &stage;
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &lowered.command;
-        submit.signalSemaphoreCount = 2;
-        submit.pSignalSemaphores = &signals[0];
-        if (!vk_check(vk::vkQueueSubmit(c.queue, 1, &submit, nullptr), std::string_view("queue submit"))) {
+        submit.signalSemaphoreCount = 1;
+        submit.pSignalSemaphores = &c.timeline;
+        if (!vk_check(vk::vkQueueSubmit(c.queue, 1, &submit, nullptr), "queue submit")) {
+            destroy_frame_submissions(lowered.transient);
             return (rt_timepoint)0;
+        }
+
+        if (lowered.transient != nullptr) {
+            lowered.transient->next = s.transient_submissions;
+            s.transient_submissions = lowered.transient;
+            lowered.transient = nullptr;
         }
         s.last_submission = next;
         s.submitted = true;
         s.rendered = (rt_timepoint)next;
         @lowered.commit_resources(next);
-        if (lowered.depth != nullptr) @lowered.depth->mark_used(next);
+        if (lowered.depth != nullptr) {
+            @lowered.depth->mark_used(next);
+            s.depth_rendered = true;
+        }
         lowered_command_buffer_destroy(c, @lowered);
         data.ready = false;
         @c.publish_submission(next);
@@ -253,6 +293,7 @@ namespace rtvk {
         submit.signalSemaphoreCount = 1;
         submit.pSignalSemaphores = &ctx->timeline;
         if (vk_check(vk::vkQueueSubmit(ctx->queue, 1, &submit, nullptr), "queue timeline wait")) {
+            @queue->order_through(value);
             @ctx->publish_submission(next);
         }
     }

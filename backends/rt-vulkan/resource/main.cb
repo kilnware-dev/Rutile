@@ -15,6 +15,8 @@ include "sampler.cb";
 include "swapchain_rendering.cb";
 include "presentation_completion.cb";
 include "swapchain.cb";
+include "frame_submission_storage.cb";
+include "swapchain_present.cb";
 include "swapchain_api.cb";
 include "handles.cb";
 include "image.cb";

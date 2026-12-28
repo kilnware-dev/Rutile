@@ -18,9 +18,10 @@ export namespace rt {
 
         // Vulkan serializes the native queue's host submission operations.
         // Separate command buffers may record concurrently; accessing one
-        // mutable handle requires external synchronization. An acquired
-        // swapchain image currently accepts one primary submission (secondary
-        // buffers can be recorded in parallel and executed by that primary).
+        // mutable handle requires external synchronization. Submit each
+        // primary rendering level of an acquired swapchain image after
+        // Queue::Wait on the preceding level's timepoint. Present selects
+        // the final submitted level.
         export fn Submit(rt::queue queue, rt::command_buffer command_buffer) -> rt::timepoint {
             return rtQueueSubmit(queue, command_buffer);
         }

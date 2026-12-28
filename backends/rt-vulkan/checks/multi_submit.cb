@@ -1,0 +1,395 @@
+import "rutile.cb";
+import "api/swapchain.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/frame_submission_storage.cb";
+import "resource/queue.cb";
+import "resource/swapchain.cb";
+import "resource/swapchain_rendering.cb";
+import "resource/image.cb";
+import "resource/presentation_completion.cb";
+import "resource/framebuffer_state.cb";
+import "resource/swapchain_present.cb";
+import "resource/command_buffer/lifecycle.cb";
+import "resource/command_buffer/rendering.cb";
+import "resource/command_buffer/records.cb";
+import "platform/main.cb";
+import <std::vector>;
+import <std::thread>;
+import <std::atomic>;
+import "vk/vulkan.cb";
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace multi_submit_checks {
+
+    u64 completed;
+    u64 native_signal;
+    u64 last_wait;
+    u32 successful_submits;
+    u32 frame_submits;
+    u32 pool_creations;
+    u32 pool_destroys;
+    u32 bridge_submits;
+    u32 presents;
+    u32 image_acquires;
+    u32 present_waits;
+    u32 render_begins;
+    u32 render_ends;
+    bool valid = true;
+    bool fail_frame;
+    bool fail_bridge;
+
+    mut rtvk::command_buffer* base_commands;
+    mut rtvk::command_buffer* overlay_commands;
+    mut rtvk::framebuffer* shared_frame;
+    mut rtvk::context* worker_context;
+    mut rtvk::virtual_queue* worker_queue;
+    mut u32 record_failures;
+    rt_timepoint worker_result;
+
+    extern "system" fn multi_submit_create_pool(vk::Device device, vk::CommandPoolCreateInfo* info,
+        vk::AllocationCallbacks* allocator, mut vk::CommandPool* pool) -> vk::Result {
+        pool_creations += 1;
+        *pool = (vk::CommandPool)(usize)(30 + pool_creations);
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_allocate_command(vk::Device device, vk::CommandBufferAllocateInfo* info,
+        mut vk::CommandBuffer* command) -> vk::Result {
+        if (info->commandPool != (vk::CommandPool)(usize)(30 + pool_creations)
+            || info->level != vk::CommandBufferLevel::ePrimary || info->commandBufferCount != 1) valid = false;
+        *command = (vk::CommandBuffer)(usize)(40 + pool_creations);
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_destroy_pool(vk::Device device, vk::CommandPool pool, vk::AllocationCallbacks* allocator) {
+        if (pool != nullptr && pool != (vk::CommandPool)(usize)11) pool_destroys += 1;
+    }
+
+    extern "system" fn multi_submit_reset_pool(vk::Device device, vk::CommandPool pool,
+        vk::CommandPoolResetFlags flags) -> vk::Result {
+        if (frame_submits != 0 && pool == (vk::CommandPool)(usize)11) valid = false;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_begin_command(vk::CommandBuffer command, vk::CommandBufferBeginInfo* info) -> vk::Result {
+        if (command == nullptr || info->flags != (u32)vk::CommandBufferUsageFlagBits::eOneTimeSubmit) valid = false;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_end_command(vk::CommandBuffer command) -> vk::Result {
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_barrier(vk::CommandBuffer command, vk::PipelineStageFlags src, vk::PipelineStageFlags dst,
+        vk::DependencyFlags flags, u32 memory_count, vk::MemoryBarrier* memory, u32 buffer_count,
+        vk::BufferMemoryBarrier* buffers, u32 image_count, vk::ImageMemoryBarrier* images) {
+        if (image_count != 1) { valid = false; return; }
+        if (images->newLayout == vk::ImageLayout::eColorAttachmentOptimal) {
+            vk::ImageLayout expected = vk::ImageLayout::eUndefined;
+            if (frame_submits != 0) expected = vk::ImageLayout::ePresentSrcKHR;
+            if (images->oldLayout != expected) valid = false;
+        } else if (images->newLayout != vk::ImageLayout::ePresentSrcKHR) {
+            valid = false;
+        }
+    }
+
+    extern "system" fn multi_submit_begin_render(vk::CommandBuffer command, rtvk::rendering_info* info) {
+        render_begins += 1;
+        vk::AttachmentLoadOp expected = vk::AttachmentLoadOp::eClear;
+        if (frame_submits != 0) expected = vk::AttachmentLoadOp::eLoad;
+        if (info->colorAttachmentCount != 1 || info->pColorAttachments[0].loadOp != expected
+            || info->pColorAttachments[0].storeOp != vk::AttachmentStoreOp::eStore) valid = false;
+    }
+
+    extern "system" fn multi_submit_end_render(vk::CommandBuffer command) {
+        render_ends += 1;
+    }
+
+    extern "system" fn multi_submit_submit(vk::Queue queue, u32 count, vk::SubmitInfo* infos,
+        vk::Fence fence) -> vk::Result {
+        if (count != 1 || infos->pNext == nullptr || infos->waitSemaphoreCount != 1) {
+            valid = false;
+            return vk::Result::eErrorUnknown;
+        }
+        vk::TimelineSemaphoreSubmitInfo* timeline = (vk::TimelineSemaphoreSubmitInfo*)infos->pNext;
+        if (timeline->waitSemaphoreValueCount != 1 || timeline->signalSemaphoreValueCount != infos->signalSemaphoreCount) {
+            valid = false;
+            return vk::Result::eErrorUnknown;
+        }
+
+        u64 wait = timeline->pWaitSemaphoreValues[0];
+        u64 signal = timeline->pSignalSemaphoreValues[infos->signalSemaphoreCount - 1];
+        if (signal != native_signal + 1
+            || infos->pSignalSemaphores[infos->signalSemaphoreCount - 1] != (vk::Semaphore)(usize)100) valid = false;
+
+        if (infos->commandBufferCount == 1) {
+            if (infos->signalSemaphoreCount != 1) valid = false;
+            if (frame_submits == 0) {
+                if (wait != 0 || infos->pWaitSemaphores[0] != (vk::Semaphore)(usize)101
+                    || infos->pCommandBuffers[0] != (vk::CommandBuffer)(usize)21) valid = false;
+            } else {
+                if (wait != 1 || infos->pWaitSemaphores[0] != (vk::Semaphore)(usize)100
+                    || infos->pCommandBuffers[0] != (vk::CommandBuffer)(usize)(40 + pool_creations)) valid = false;
+                if (fail_frame) return vk::Result::eErrorOutOfHostMemory;
+            }
+            frame_submits += 1;
+        } else if (infos->signalSemaphoreCount == 2) {
+            if (wait != 3 || infos->pWaitSemaphores[0] != (vk::Semaphore)(usize)100
+                || infos->pSignalSemaphores[0] != (vk::Semaphore)(usize)102
+                || timeline->pSignalSemaphoreValues[0] != 0) valid = false;
+            if (fail_bridge) return vk::Result::eErrorOutOfHostMemory;
+            bridge_submits += 1;
+        } else {
+            // Explicit Queue::Wait, or final drain of the next unused acquire.
+            if (infos->pWaitSemaphores[0] == (vk::Semaphore)(usize)100) {
+                if (wait != 1) valid = false;
+            } else if (infos->pWaitSemaphores[0] != (vk::Semaphore)(usize)101 || wait != 0) {
+                valid = false;
+            }
+        }
+
+        native_signal = signal;
+        successful_submits += 1;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_wait_timeline(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
+        if (info->semaphoreCount != 1 || info->pSemaphores[0] != (vk::Semaphore)(usize)100) valid = false;
+        last_wait = info->pValues[0];
+        if (last_wait > native_signal) valid = false;
+        completed = last_wait;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_query_timeline(vk::Device device, vk::Semaphore semaphore, mut u64* value) -> vk::Result {
+        *value = completed;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_acquire(vk::Device device, vk::SwapchainKHR swapchain, u64 timeout,
+        vk::Semaphore semaphore, vk::Fence fence, mut u32* index) -> vk::Result {
+        image_acquires += 1;
+        if (semaphore != (vk::Semaphore)(usize)101 || completed != 4) valid = false;
+        *index = 0;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_create_fence(vk::Device device, vk::FenceCreateInfo* info,
+        vk::AllocationCallbacks* allocator, mut vk::Fence* fence) -> vk::Result {
+        *fence = (vk::Fence)(usize)103;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_wait_fences(vk::Device device, u32 count, vk::Fence* fences, vk::Bool32 all, u64 timeout) -> vk::Result {
+        present_waits += 1;
+        if (count != 1 || fences[0] != (vk::Fence)(usize)103 || all != 1) valid = false;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_present(vk::Queue queue, vk::PresentInfoKHR* info) -> vk::Result {
+        presents += 1;
+        if (bridge_submits != 1 || info->waitSemaphoreCount != 1
+            || info->pWaitSemaphores[0] != (vk::Semaphore)(usize)102) valid = false;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn multi_submit_destroy_fence(vk::Device device, vk::Fence fence, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn multi_submit_destroy_semaphore(vk::Device device, vk::Semaphore semaphore, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn multi_submit_destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn multi_submit_destroy_surface(vk::Instance instance, vk::SurfaceKHR surface, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn multi_submit_destroy_view(vk::Device device, vk::ImageView view, vk::AllocationCallbacks* allocator) {}
+
+    fn callbacks() {
+        vk::vkCreateCommandPool = &multi_submit_create_pool;
+        vk::vkAllocateCommandBuffers = &multi_submit_allocate_command;
+        vk::vkDestroyCommandPool = &multi_submit_destroy_pool;
+        vk::vkResetCommandPool = &multi_submit_reset_pool;
+        vk::vkBeginCommandBuffer = &multi_submit_begin_command;
+        vk::vkEndCommandBuffer = &multi_submit_end_command;
+        vk::vkCmdPipelineBarrier = &multi_submit_barrier;
+        rtvk::vkCmdBeginRendering = &multi_submit_begin_render;
+        vk::vkCmdEndRendering = &multi_submit_end_render;
+        vk::vkQueueSubmit = &multi_submit_submit;
+        vk::vkWaitSemaphores = &multi_submit_wait_timeline;
+        vk::vkGetSemaphoreCounterValue = &multi_submit_query_timeline;
+        vk::vkAcquireNextImageKHR = &multi_submit_acquire;
+        vk::vkCreateFence = &multi_submit_create_fence;
+        vk::vkWaitForFences = &multi_submit_wait_fences;
+        vk::vkQueuePresentKHR = &multi_submit_present;
+        vk::vkDestroyFence = &multi_submit_destroy_fence;
+        vk::vkDestroySemaphore = &multi_submit_destroy_semaphore;
+        vk::vkDestroySwapchainKHR = &multi_submit_destroy_swapchain;
+        vk::vkDestroySurfaceKHR = &multi_submit_destroy_surface;
+        vk::vkDestroyImageView = &multi_submit_destroy_view;
+    }
+
+    fn record_level(mut rtvk::command_buffer& commands, mut rtvk::framebuffer& target, bool clear) {
+        rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary);
+        rtvk::command_buffer_begin_rendering(@commands, &target);
+        if (clear) {
+            rtvk::command_buffer_clear_color(@commands, nullptr, 0.1, 0.2, 0.3, 1.0);
+            rtvk::command_buffer_clear(@commands, rt_clear_flag::color);
+        }
+        // Force dynamic rendering (the clear-only optimization is separate).
+        rtvk::command_buffer_set_viewport(@commands, 0, 0, 64, 64, 0.0, 1.0);
+        rtvk::command_buffer_end_rendering(@commands);
+        rtvk::command_buffer_end(@commands);
+    }
+
+    fn record_base_worker() {
+        record_level(@*base_commands, @*shared_frame, true);
+        if (rtvk::error() != rt_error::success) {
+            discard std::atomic::fetch_add<u32>(@record_failures, 1);
+        }
+    }
+
+    fn record_overlay_worker() {
+        record_level(@*overlay_commands, @*shared_frame, false);
+        if (rtvk::error() != rt_error::success) {
+            discard std::atomic::fetch_add<u32>(@record_failures, 1);
+        }
+    }
+
+    fn submit_overlay_worker() {
+        worker_result = rtvk::virtual_queue_submit(worker_context, worker_queue, overlay_commands);
+        if (rtvk::error() != rt_error::success) {
+            discard std::atomic::fetch_add<u32>(@record_failures, 1);
+        }
+    }
+
+    fn record_workers() ! var {
+        std::thread first([](std::stop_token token) { record_base_worker(); });
+        std::thread second([](std::stop_token token) { record_overlay_worker(); });
+        @first.join();
+        @second.join();
+    }
+
+    fn submit_worker() ! var {
+        std::thread worker([](std::stop_token token) { submit_overlay_worker(); });
+        @worker.join();
+    }
+
+    fn exercise() -> i32 {
+        callbacks();
+        rtvk::context_flags flags;
+        flags.presentation = true;
+        rtvk::context ctx(flags);
+        ctx.timeline = (vk::Semaphore)(usize)100;
+        rtvk::swapchain target(@ctx);
+        target.acquired = true;
+        target.serial = 1;
+        target.width = 64;
+        target.height = 64;
+        target.pool = (vk::CommandPool)(usize)11;
+        target.command = (vk::CommandBuffer)(usize)21;
+        target.available = (vk::Semaphore)(usize)101;
+        target.surface = (vk::SurfaceKHR)(usize)51;
+        target.native_swapchain = (vk::SwapchainKHR)(usize)52;
+        @target.images.resize(1) ?? { case void: yield; default: return 1; };
+        mut rtvk::swapchain_image* image = @target.images.data();
+        image->image = (vk::Image)(usize)61;
+        image->view = (vk::ImageView)(usize)62;
+        image->format = vk::Format::eR8G8B8A8Unorm;
+        image->finished = (vk::Semaphore)(usize)102;
+        if (!@image->present.create(ctx.device)) return 2;
+
+        rtvk::virtual_queue scene(@ctx);
+        rtvk::virtual_queue overlay(@ctx);
+        rtvk::command_buffer base(@ctx);
+        rtvk::command_buffer ui(@ctx);
+        base_commands = &base;
+        overlay_commands = &ui;
+        shared_frame = &target.frame;
+        record_failures = 0;
+        record_workers() ?? {
+            case void: yield;
+            default: return 100;
+        };
+        if (record_failures != 0) return 101;
+
+        // A load-only level cannot be the first submission of an acquired
+        // image: no previous content exists in this acquisition.
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui) != 0
+            || rtvk::error() != rt_error::feature_not_supported || successful_submits != 0) return 3;
+        rtvk::clear_error();
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &scene, &base) != 1
+            || successful_submits != 1 || frame_submits != 1) return 4;
+
+        // A second level must explicitly wait on the first. Rejection never
+        // allocates/resets a native pool or consumes another acquire signal.
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui) != 0
+            || rtvk::error() != rt_error::improper_usage || pool_creations != 0) return 5;
+        rtvk::clear_error();
+        rtvk::virtual_queue_wait(&ctx, &overlay, (rt_timepoint)3);
+        if (rtvk::error() != rt_error::improper_usage || ctx.submission_value() != 1) return 16;
+        rtvk::clear_error();
+        rtvk::virtual_queue_wait(&ctx, &overlay, (rt_timepoint)1);
+        if (rtvk::error() != rt_error::success || ctx.submission_value() != 2) return 6;
+
+        fail_frame = true;
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui) != 0
+            || rtvk::error() != rt_error::out_of_host_memory || target.rendered != (rt_timepoint)1
+            || ctx.submission_value() != 2 || target.transient_submissions != nullptr
+            || pool_creations != 1 || pool_destroys != 1) return 7;
+        fail_frame = false;
+        rtvk::clear_error();
+
+        // Submit the second rendering level from a distinct worker: the
+        // earlier Queue::Wait and thread handoff establish its dependency.
+        worker_context = &ctx;
+        worker_queue = &overlay;
+        submit_worker() ?? {
+            case void: yield;
+            default: return 102;
+        };
+        if ((u64)worker_result != 3 || record_failures != 0
+            || frame_submits != 2 || pool_creations != 2 || pool_destroys != 1
+            || target.transient_submissions == nullptr) return 8;
+
+        // The previous wait on level 1 does not authorize another draw
+        // after level 3. It needs a new, explicit timepoint dependency.
+        rtvk::command_buffer third(@ctx);
+        record_level(@third, @target.frame, false);
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &third) != 0
+            || rtvk::error() != rt_error::improper_usage || pool_creations != 2) return 17;
+
+        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)1);
+        if (rtvk::error() != rt_error::improper_usage || bridge_submits != 0 || presents != 0) return 9;
+
+        fail_bridge = true;
+        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)3);
+        if (rtvk::error() != rt_error::out_of_host_memory || bridge_submits != 0
+            || presents != 0 || !target.acquired || ctx.submission_value() != 3) return 10;
+        fail_bridge = false;
+        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)3);
+        if (rtvk::error() != rt_error::success || bridge_submits != 1 || presents != 1
+            || target.acquired || target.last_submission != 4 || pool_destroys != 1) return 11;
+
+        // Another already-recorded primary from the old image cannot be
+        // submitted after acquisition identity changes.
+        rtvk::command_buffer stale(@ctx);
+        stale.target = &target.frame;
+        stale.target_serial = 1;
+        stale.ready = true;
+        rt_swapchain_acquire_result next = rtvk::swapchain_acquire(&ctx, &target);
+        if (next.framebuffer == nullptr || image_acquires != 1 || last_wait != 4
+            || pool_destroys != 2 || target.transient_submissions != nullptr) return 12;
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &stale) != 0
+            || rtvk::error() != rt_error::improper_usage) return 13;
+
+        rtvk::clear_error();
+        if (!@target.retire_images() || last_wait != 5 || present_waits != 1
+            || render_begins != 3 || render_ends != 3 || !valid) return 14;
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_multi_submit() -> void ! rutile_check::test_failure {
+    rutile_check::status(multi_submit_checks::exercise(), 0);
+}

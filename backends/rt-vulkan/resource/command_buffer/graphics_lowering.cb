@@ -27,7 +27,7 @@ namespace rtvk {
 
     export fn lower_graphics(mut context& ctx, mut command_buffer& data, mut lowered_command_buffer& lowered) {
         graphics_target target;
-        if (!@target.resolve(&ctx, data.target, data.target_serial)) { return; }
+        if (!@target.resolve(&ctx, data.target, data.target_serial, lowered.transient)) { return; }
         @target.transfers->release();
         @target.uniforms->release(ctx);
         graphics_pass pass;
@@ -37,8 +37,8 @@ namespace rtvk {
             return;
         }
         mut texture_view* depth_view = target.depth_view;
-        if (depth_view != nullptr && !pass.depth_cleared) {
-            set_error(rt_error::feature_not_supported, "a bound depth attachment must be cleared in this rendering path");
+        if (depth_view != nullptr && !pass.depth_cleared && !target.preserve_depth) {
+            set_error(rt_error::feature_not_supported, "first use of a bound depth attachment requires a clear");
             @target.transfers->release();
             return;
         }
@@ -93,6 +93,11 @@ namespace rtvk {
         barrier.image = target.image;
         barrier.dstAccessMask = (u32)vk::AccessFlagBits::eColorAttachmentRead | (u32)vk::AccessFlagBits::eColorAttachmentWrite;
         vk::PipelineStageFlags color_source_stage = (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput;
+        if (target.preserve_color) {
+            barrier.oldLayout = vk::ImageLayout::ePresentSrcKHR;
+            barrier.srcAccessMask = 0;
+            color_source_stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe;
+        }
         if (target.color_storage != nullptr) {
             texture_access_state previous = target.transfers->current_state(*target.color_storage);
             barrier.oldLayout = previous.layout;
@@ -112,6 +117,7 @@ namespace rtvk {
         attachment.imageView = target.color_native;
         attachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
         attachment.loadOp = vk::AttachmentLoadOp::eClear;
+        if (!pass.cleared) attachment.loadOp = vk::AttachmentLoadOp::eLoad;
         attachment.storeOp = vk::AttachmentStoreOp::eStore;
         mut clear_color& clear = attachment.clearValue;
         clear.r = pass.clear.r;
@@ -147,6 +153,7 @@ namespace rtvk {
             depth_attachment.imageView = depth_view->native_handle();
             depth_attachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
             depth_attachment.loadOp = vk::AttachmentLoadOp::eClear;
+            if (!pass.depth_cleared) depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
             depth_attachment.storeOp = vk::AttachmentStoreOp::eStore;
             // VkClearValue begins with an f32 depth and a u32 stencil.
             // Our ABI view stores the depth at offset zero; stencil is zero.

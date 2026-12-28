@@ -1,0 +1,92 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/resource.cb";
+import "resource/uniform_submission.cb";
+import "resource/texture_transfer.cb";
+
+import <std::memory>;
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // One additional submission owns its native pool, descriptors and staging
+    // until the swapchain's precise frame timeline completes. No other thread
+    // may reset this pool before that completion.
+    export class frame_submission_storage {
+        fn frame_submission_storage(mut context& ctx)
+            : this.owner = &ctx {}
+
+        delete fn frame_submission_storage(frame_submission_storage& other);
+        delete fn frame_submission_storage(frame_submission_storage$ other);
+
+        fn ~frame_submission_storage() {
+            @this.uniforms.release(*this.owner);
+            @this.transfers.release();
+            if (this.pool != nullptr) {
+                vk::vkDestroyCommandPool(this.owner->device, this.pool, nullptr);
+            }
+        }
+
+        fn prepare(mut this) -> bool {
+            vk::CommandPoolCreateInfo info;
+            info.queueFamilyIndex = this.owner->family;
+            info.flags = (u32)vk::CommandPoolCreateFlagBits::eTransient;
+            mut vk::CommandPool pool;
+            if (!vk_check(vk::vkCreateCommandPool(this.owner->device, &info, nullptr, &pool),
+                "create transient frame command pool")) {
+                return false;
+            }
+            this.pool = pool;
+
+            vk::CommandBufferAllocateInfo allocation;
+            allocation.commandPool = this.pool;
+            allocation.level = vk::CommandBufferLevel::ePrimary;
+            allocation.commandBufferCount = 1;
+            mut vk::CommandBuffer command;
+            if (!vk_check(vk::vkAllocateCommandBuffers(this.owner->device, &allocation, &command),
+                "allocate transient frame command buffer")) {
+                return false;
+            }
+            this.command = command;
+            return true;
+        }
+
+        mut frame_submission_storage* next;
+        vk::CommandPool pool;
+        vk::CommandBuffer command;
+        uniform_submission_batch uniforms;
+        texture_transfer_batch transfers;
+
+      private:
+        mut context* owner;
+    }
+
+    export fn create_frame_submission(mut context& ctx) -> mut frame_submission_storage* {
+        mut frame_submission_storage* storage = (mut frame_submission_storage*)allocate_storage(
+            #sizeof(frame_submission_storage), #alignof(frame_submission_storage));
+        if (storage == nullptr) {
+            set_error(rt_error::out_of_host_memory, "transient frame submission");
+            return nullptr;
+        }
+
+        discard new frame_submission_storage(@ctx) @ (storage);
+        if (!@storage->prepare()) {
+            discard $*storage;
+            std::free(storage);
+            return nullptr;
+        }
+        return storage;
+    }
+
+    export fn destroy_frame_submissions(mut frame_submission_storage* storage) {
+        while (storage != nullptr) {
+            mut frame_submission_storage* next = storage->next;
+            discard $*storage;
+            std::free(storage);
+            storage = next;
+        }
+    }
+
+}
