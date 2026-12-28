@@ -3,6 +3,10 @@ import "detail/core.cb";
 import "handles.cb";
 
 export namespace rt {
+    // Backend library loading and initialization are exclusive. With Vulkan,
+    // initialized handles may be handed to other threads using application
+    // synchronization. Join those threads and destroy the handles before Exit
+    // or Unload; lifecycle operations must not race a rendering call.
     export fn Init(char** features, usize feature_count) -> void {
         rtInit(features, feature_count);
     }

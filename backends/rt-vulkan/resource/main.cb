@@ -13,6 +13,7 @@ include "queue.cb";
 include "resource.cb";
 include "sampler.cb";
 include "swapchain_rendering.cb";
+include "presentation_completion.cb";
 include "swapchain.cb";
 include "swapchain_api.cb";
 include "handles.cb";

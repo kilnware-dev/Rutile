@@ -28,6 +28,7 @@ namespace rtvk {
     export class no_physical_device {}
     export class required_graphics_features_unavailable {}
     export class no_present_queue {}
+    export class present_fences_unavailable {}
     export class queue_cannot_present {}
 
     // Operations are borrowed static descriptions, not allocated error strings.
@@ -136,6 +137,10 @@ namespace rtvk {
 
     export fn report_error(required_graphics_features_unavailable& failure) -> void {
         set_error(rt_error::unsupported_platform, "Vulkan 1.3, dynamic rendering and timeline semaphores are required");
+    }
+
+    export fn report_error(present_fences_unavailable& failure) -> void {
+        set_error(rt_error::unsupported_platform, "Swapchain presentation requires VK_KHR_swapchain_maintenance1 or VK_EXT_swapchain_maintenance1 with present fences enabled");
     }
 
     export fn report_error(no_present_queue& failure) -> void {

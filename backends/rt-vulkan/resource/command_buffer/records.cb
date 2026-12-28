@@ -17,6 +17,7 @@ import "resource/texture_storage.cb";
 import "resource/texture_transfer.cb";
 import "resource/texture_view_state.cb";
 
+import <std::atomic>;
 import <std::string_view>;
 import <std::memory>;
 import <std::bytes>;
@@ -235,7 +236,7 @@ namespace rtvk {
 
     export class command_buffer {
         fn command_buffer(mut context& ctx) : this.owner = &ctx {
-            ctx.live_command_buffers += 1;
+            discard std::atomic::fetch_add<u64>(@ctx.live_command_buffers, 1);
         }
 
         delete fn command_buffer(command_buffer& other);
@@ -264,7 +265,7 @@ namespace rtvk {
 
         fn ~command_buffer() {
             command_records_destroy(this.first);
-            this.owner->live_command_buffers -= 1;
+            discard std::atomic::fetch_sub<u64>(@this.owner->live_command_buffers, 1);
         }
 
       private:

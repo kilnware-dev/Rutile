@@ -27,11 +27,11 @@ namespace rtvk {
         if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "submit offscreen framebuffer")) {
             return (rt_timepoint)0;
         }
-        ctx.submitted = next;
         @lowered.commit_resources(next);
         @target.mark_used(next);
         lowered_command_buffer_destroy(ctx, @lowered);
         data.ready = false;
+        @ctx.publish_submission(next);
         return (rt_timepoint)next;
     }
 

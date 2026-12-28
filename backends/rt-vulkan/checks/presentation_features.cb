@@ -1,0 +1,108 @@
+import "context/presentation_features.cb";
+import "error.cb";
+import "vk/vulkan.cb";
+
+import <std::vector>;
+import <std::string_view>;
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace presentation_features_checks {
+
+    bool khr = true;
+    bool ext = true;
+    bool caps = true;
+    bool feature = true;
+    bool swapchain = true;
+
+    fn add(mut vk::ExtensionProperties* properties, mut u32& count, std::string_view name) {
+        if (properties != nullptr) {
+            for (usize index = 0; index < name.size(); ++index) {
+                properties[count].extensionName[index] = name.data()[index];
+            }
+            properties[count].extensionName[name.size()] = 0;
+        }
+        count += 1;
+    }
+
+    extern "system" fn instance_extensions(char* layer, mut u32* count, mut vk::ExtensionProperties* properties) -> vk::Result {
+        mut u32 found = 0;
+        if (caps) add(properties, @found, "VK_KHR_get_surface_capabilities2");
+        if (khr) add(properties, @found, "VK_KHR_surface_maintenance1");
+        if (ext) add(properties, @found, "VK_EXT_surface_maintenance1");
+        *count = found;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn device_extensions(vk::PhysicalDevice device, char* layer, mut u32* count, mut vk::ExtensionProperties* properties) -> vk::Result {
+        mut u32 found = 0;
+        if (swapchain) add(properties, @found, "VK_KHR_swapchain");
+        if (khr) add(properties, @found, "VK_KHR_swapchain_maintenance1");
+        if (ext) add(properties, @found, "VK_EXT_swapchain_maintenance1");
+        *count = found;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn physical_features(vk::PhysicalDevice device, mut vk::PhysicalDeviceFeatures2* features) -> void {
+        mut vk::PhysicalDeviceSwapchainMaintenance1FeaturesKHR* maintenance = (mut vk::PhysicalDeviceSwapchainMaintenance1FeaturesKHR*)features->pNext;
+        if (feature && maintenance->sType == vk::StructureType::ePhysicalDeviceSwapchainMaintenance1FeaturesKHR) {
+            maintenance->swapchainMaintenance1 = 1;
+        }
+    }
+
+    fn exercise() -> i32 {
+        vk::vkEnumerateInstanceExtensionProperties = &instance_extensions;
+        vk::vkEnumerateDeviceExtensionProperties = &device_extensions;
+        vk::vkGetPhysicalDeviceFeatures2 = &physical_features;
+
+        rtvk::presentation_features selected;
+        std::vector<char*> extensions;
+        @selected.collect_instance_extensions(@extensions) ?? {
+            case void: yield;
+            default failure: return 1;
+        };
+        if (extensions.size() != 3 || !selected.khr_surface || !selected.ext_surface) return 2;
+        bool supported = @selected.select_device(nullptr) ?? {
+            default failure: return 3;
+        };
+        if (!supported || !std::string_view(selected.device_extension).equals("VK_KHR_swapchain_maintenance1")) return 4;
+
+        khr = false;
+        supported = @selected.select_device(nullptr) ?? {
+            default failure: return 5;
+        };
+        if (!supported || !std::string_view(selected.device_extension).equals("VK_EXT_swapchain_maintenance1")) return 6;
+
+        feature = false;
+        supported = @selected.select_device(nullptr) ?? {
+            default failure: return 7;
+        };
+        if (supported || selected.device_extension != nullptr) return 8;
+        feature = true;
+        swapchain = false;
+        supported = @selected.select_device(nullptr) ?? {
+            default failure: return 9;
+        };
+        if (supported) return 10;
+
+        caps = false;
+        @extensions.clear();
+        bool rejected = false;
+        @selected.collect_instance_extensions(@extensions) ?? {
+            case void: yield;
+            case rtvk::present_fences_unavailable failure:
+                rejected = true;
+                yield;
+            default failure: return 11;
+        };
+        if (!rejected || extensions.size() != 0) return 12;
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_presentation_features() -> void ! rutile_check::test_failure {
+    rutile_check::status(presentation_features_checks::exercise(), 0);
+}

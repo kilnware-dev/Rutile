@@ -1,5 +1,6 @@
 import "rutile.cb";
 import "context/main.cb";
+import "context/synchronization.cb";
 import "error.cb";
 
 import "resource/readback_state.cb";
@@ -19,6 +20,7 @@ namespace rtvk {
     // and a committed submission state; never read WSI-owned images.
     export fn read_texture_rgba8(mut context& ctx, mut texture_view& view, rt_texture_range& range,
         mut u08* data, usize data_size) -> bool {
+        submission_guard readback(@ctx.readback_lock);
         mut texture* source = view.owned_texture();
         if (source == nullptr || !view.owned_by(&ctx) || view.format() != vk::Format::eR8G8B8A8Unorm
             || !source->contents_defined() || source->committed_layout() == vk::ImageLayout::eUndefined
@@ -50,38 +52,41 @@ namespace rtvk {
             @ctx.readback.release(ctx.device);
         }
         if (!source->wait_for_use()) return false;
-        if (ctx.submitted == u64::max) {
-            set_error(rt_error::improper_usage, "queue timeline exhausted");
-            return false;
-        }
-        if (!prepare_readback(@ctx, size)) {
-            @ctx.readback.release(ctx.device);
-            return false;
-        }
-        vk::CommandBuffer command = record_readback(@ctx, *source, range, size);
-        if (command == nullptr) {
-            @ctx.readback.release(ctx.device);
-            return false;
-        }
+        {
+            submission_guard submission(@ctx.queue_lock);
+            if (ctx.submission_value() == u64::max) {
+                set_error(rt_error::improper_usage, "queue timeline exhausted");
+                return false;
+            }
+            if (!prepare_readback(@ctx, size)) {
+                @ctx.readback.release(ctx.device);
+                return false;
+            }
+            vk::CommandBuffer command = record_readback(@ctx, *source, range, size);
+            if (command == nullptr) {
+                @ctx.readback.release(ctx.device);
+                return false;
+            }
 
-        u64 next = ctx.submitted + 1;
-        vk::TimelineSemaphoreSubmitInfo timeline;
-        timeline.signalSemaphoreValueCount = 1;
-        timeline.pSignalSemaphoreValues = &next;
-        vk::SubmitInfo submit;
-        submit.pNext = &timeline;
-        submit.commandBufferCount = 1;
-        submit.pCommandBuffers = &command;
-        submit.signalSemaphoreCount = 1;
-        submit.pSignalSemaphores = &ctx.timeline;
-        if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "submit texture readback")) {
-            @ctx.readback.release(ctx.device);
-            return false;
+            u64 next = ctx.submission_value() + 1;
+            vk::TimelineSemaphoreSubmitInfo timeline;
+            timeline.signalSemaphoreValueCount = 1;
+            timeline.pSignalSemaphoreValues = &next;
+            vk::SubmitInfo submit;
+            submit.pNext = &timeline;
+            submit.commandBufferCount = 1;
+            submit.pCommandBuffers = &command;
+            submit.signalSemaphoreCount = 1;
+            submit.pSignalSemaphores = &ctx.timeline;
+            if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "submit texture readback")) {
+                @ctx.readback.release(ctx.device);
+                return false;
+            }
+            ctx.readback.value = next;
+            @source->mark_used(next);
+            @ctx.publish_submission(next);
         }
-        ctx.submitted = next;
-        ctx.readback.value = next;
-        @source->mark_used(next);
-        if (!ctx.wait_value(next)) {
+        if (!ctx.wait_value(ctx.readback.value)) {
             // Do not touch the destination or destroy in-flight storage.
             return false;
         }

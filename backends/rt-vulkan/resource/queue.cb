@@ -1,5 +1,6 @@
 import "rutile.cb";
 import "context/main.cb";
+import "context/synchronization.cb";
 import "error.cb";
 import "platform/main.cb";
 
@@ -19,6 +20,7 @@ import "resource/swapchain_rendering.cb";
 import "resource/command_buffer/records.cb";
 import "resource/command_buffer/lowering.cb";
 
+import <std::atomic>;
 import <std::string_view>;
 import <std::memory>;
 import <std::vector>;
@@ -69,14 +71,14 @@ namespace rtvk {
     export class virtual_queue {
         fn virtual_queue(mut context& ctx)
             : this.owner = &ctx {
-            ctx.live_queues += 1;
+            discard std::atomic::fetch_add<u64>(@ctx.live_queues, 1);
         }
 
         delete fn virtual_queue(virtual_queue& other);
         delete fn virtual_queue(virtual_queue$ other);
 
         fn ~virtual_queue() {
-            this.owner->live_queues -= 1;
+            discard std::atomic::fetch_sub<u64>(@this.owner->live_queues, 1);
         }
 
         fn owned_by(this, context* ctx) -> bool {
@@ -142,8 +144,9 @@ namespace rtvk {
         }
 
         mut rtvk::context& c = *ctx;
+        submission_guard lock(@c.queue_lock);
         mut rtvk::command_buffer& data = *cb;
-        if (c.submitted == u64::max) {
+        if (c.submission_value() == u64::max) {
             set_error(rt_error::improper_usage, "queue timeline exhausted");
             return (rt_timepoint)0;
         }
@@ -157,7 +160,7 @@ namespace rtvk {
             return (rt_timepoint)0;
         }
 
-        u64 next = c.submitted + 1;
+        u64 next = c.submission_value() + 1;
         mut swapchain* presentation = data.target->presentation_owner();
         if (presentation == nullptr) {
             return submit_offscreen(@c, @data, @*data.target, @lowered, next);
@@ -190,7 +193,6 @@ namespace rtvk {
         if (!vk_check(vk::vkQueueSubmit(c.queue, 1, &submit, nullptr), std::string_view("queue submit"))) {
             return (rt_timepoint)0;
         }
-        c.submitted = next;
         s.last_submission = next;
         s.submitted = true;
         s.rendered = (rt_timepoint)next;
@@ -198,6 +200,7 @@ namespace rtvk {
         if (lowered.depth != nullptr) @lowered.depth->mark_used(next);
         lowered_command_buffer_destroy(c, @lowered);
         data.ready = false;
+        @c.publish_submission(next);
         return s.rendered;
     }
 
@@ -228,13 +231,14 @@ namespace rtvk {
         }
         // Every virtual queue currently maps to this one native queue. A GPU
         // timeline wait orders later work without stalling the host.
+        submission_guard lock(@ctx->queue_lock);
         u64 value = (u64)timepoint;
         if (value == 0) { return; }
-        if (value > ctx->submitted || ctx->submitted == u64::max) {
+        if (value > ctx->submission_value() || ctx->submission_value() == u64::max) {
             set_error(rt_error::improper_usage, "unknown timepoint or exhausted queue timeline");
             return;
         }
-        u64 next = ctx->submitted + 1;
+        u64 next = ctx->submission_value() + 1;
         vk::TimelineSemaphoreSubmitInfo timeline;
         timeline.waitSemaphoreValueCount = 1;
         timeline.pWaitSemaphoreValues = &value;
@@ -249,7 +253,7 @@ namespace rtvk {
         submit.signalSemaphoreCount = 1;
         submit.pSignalSemaphores = &ctx->timeline;
         if (vk_check(vk::vkQueueSubmit(ctx->queue, 1, &submit, nullptr), "queue timeline wait")) {
-            ctx->submitted = next;
+            @ctx->publish_submission(next);
         }
     }
 
@@ -259,7 +263,7 @@ namespace rtvk {
             return (rt_timepoint)0;
         }
         rtvk::context& c = *ctx;
-        return (rt_timepoint)c.submitted;
+        return (rt_timepoint)c.submission_value();
     }
 
     export fn queue_create(

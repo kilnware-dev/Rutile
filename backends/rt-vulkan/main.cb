@@ -6,6 +6,8 @@ include "api/swapchain.cb";
 include "api/glfw.cb";
 include "config.cb";
 include "context/main.cb";
+include "context/synchronization.cb";
+include "context/presentation_features.cb";
 include "core.cb";
 include "error.cb";
 include "extensions/glfw/main.cb";
@@ -21,6 +23,9 @@ meta if (concept { typename std::build::Tests; }) {
     include "checks/multidraw.cb";
     include "checks/sampler.cb";
     include "checks/timeline.cb";
+    include "checks/shared_context.cb";
+    include "checks/presentation_completion.cb";
+    include "checks/presentation_features.cb";
     include "checks/vulkan_texture.cb";
     include "checks/uniform_descriptor.cb";
     include "checks/vulkan_framebuffer.cb";

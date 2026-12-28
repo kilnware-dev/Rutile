@@ -1,0 +1,68 @@
+import "error.cb";
+import "vk/vulkan.cb";
+
+import <std::limits>;
+
+namespace rtvk {
+
+    // One fence per native image, reused only after the presentation engine
+    // releases its references. The rendering timeline is a different proof.
+    export class presentation_completion {
+        fn create(mut this, vk::Device device) -> bool {
+            vk::FenceCreateInfo info;
+            return vk_check(vk::vkCreateFence(device, &info, nullptr, &this.fence), "create present fence");
+        }
+
+        fn wait(mut this, vk::Device device) -> bool {
+            if (!this.pending) return true;
+            vk::Result result = vk::vkWaitForFences(device, 1, &this.fence, 1, u64::max);
+            if (result != vk::Result::eSuccess) {
+                return vk_check(result, "wait present fence");
+            }
+            this.pending = false;
+            return true;
+        }
+
+        fn prepare(mut this, vk::Device device) -> bool {
+            if (!@this.wait(device)) return false;
+            if (!this.needs_reset) return true;
+            if (!vk_check(vk::vkResetFences(device, 1, &this.fence), "reset present fence")) return false;
+            this.needs_reset = false;
+            return true;
+        }
+
+        fn submit(mut this, vk::Queue queue, mut vk::PresentInfoKHR& info) -> vk::Result {
+            vk::SwapchainPresentFenceInfoKHR completion;
+            completion.pNext = info.pNext;
+            completion.pFences = &this.fence;
+            completion.swapchainCount = 1;
+            info.pNext = &completion;
+
+            vk::Result result = vk::vkQueuePresentKHR(queue, &info);
+            info.pNext = completion.pNext;
+            // These WSI errors still enqueue the present semaphore wait.
+            // Out-of-memory, in contrast, leaves synchronization untouched.
+            this.pending = result == vk::Result::eSuccess ||
+                result == vk::Result::eSuboptimalKHR ||
+                result == vk::Result::eErrorOutOfDateKHR ||
+                result == vk::Result::eErrorSurfaceLostKHR ||
+                result == vk::Result::eErrorFullScreenExclusiveModeLostEXT ||
+                result == vk::Result::eErrorPresentTimingQueueFullEXT;
+            this.needs_reset = this.pending;
+            return result;
+        }
+
+        fn release(mut this, vk::Device device) {
+            if (this.fence != nullptr) vk::vkDestroyFence(device, this.fence, nullptr);
+            this.fence = nullptr;
+            this.pending = false;
+            this.needs_reset = false;
+        }
+
+      private:
+        vk::Fence fence;
+        bool pending;
+        bool needs_reset;
+    }
+
+}

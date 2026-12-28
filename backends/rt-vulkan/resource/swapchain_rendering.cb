@@ -3,6 +3,7 @@ import "context/main.cb";
 import "error.cb";
 
 import "resource/image.cb";
+import "resource/presentation_completion.cb";
 import "resource/texture_view_state.cb";
 
 import "vk/vulkan.cb";
@@ -13,6 +14,7 @@ namespace rtvk {
     // finished semaphore and color image view.
     export class swapchain_image : public image_base {
         vk::Semaphore finished;
+        presentation_completion present;
         vk::ImageView view;
         mut texture_view* color_view;
     }
@@ -80,10 +82,11 @@ namespace rtvk {
     }
 
     // Called only after the swapchain owner has waited for pending native work.
-    export fn destroy_swapchain_image(context& ctx, swapchain_image& image) {
+    export fn destroy_swapchain_image(context& ctx, mut swapchain_image& image) {
         free_swapchain_view(image.color_view);
         vk::vkDestroyImageView(ctx.device, image.view, nullptr);
         vk::vkDestroySemaphore(ctx.device, image.finished, nullptr);
+        @image.present.release(ctx.device);
     }
 
 }

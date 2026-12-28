@@ -1,0 +1,47 @@
+import <std::atomic>;
+
+namespace rtvk {
+
+    // Native Vulkan queues require external host synchronization. The
+    // lock belongs to the queue's context, never to logical IR recording.
+    export class submission_mutex {
+        delete fn submission_mutex(submission_mutex& other);
+        delete fn submission_mutex(submission_mutex$ other);
+
+        fn submission_mutex() {}
+
+        fn lock(mut this) {
+            mut u32& state = this.state;
+            while (std::atomic::exchange<u32>(@state, 1, std::atomic::order::acquire) != 0) {
+                std::atomic::wait<u32>(state, 1, std::atomic::order::relaxed);
+            }
+        }
+
+        fn unlock(mut this) {
+            mut u32& state = this.state;
+            std::atomic::store<u32>(@state, 0, std::atomic::order::release);
+            std::atomic::notify_one(state);
+        }
+
+      private:
+        u32 state;
+    }
+
+    export class submission_guard {
+        fn submission_guard(mut submission_mutex& lock)
+            : this.owner = &lock {
+            @lock.lock();
+        }
+
+        delete fn submission_guard(submission_guard& other);
+        delete fn submission_guard(submission_guard$ other);
+
+        fn ~submission_guard() {
+            @this.owner->unlock();
+        }
+
+      private:
+        mut submission_mutex* owner;
+    }
+
+}

@@ -1,0 +1,155 @@
+import "rutile.cb";
+import "core.cb";
+import "error.cb";
+
+import "context/main.cb";
+import "resource/queue.cb";
+import "resource/command_buffer/api.cb";
+import "vk/vulkan.cb";
+
+import <std::atomic>;
+import <std::thread>;
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace shared_context_checks {
+
+    mut rtvk::context* expected_context;
+    rt_queue native_queue;
+    mut u32 failures;
+    mut u32 inside_submit;
+    mut u64 last_signal;
+
+    fn exercise_handles() {
+        if (rtvk::get_current_context() != expected_context) {
+            discard std::atomic::fetch_add<u32>(@failures, 1);
+            return;
+        }
+
+        for (u32 iteration = 0; iteration < 64; ++iteration) {
+            rt_queue queue = rtQueueCreate(rt_queue_capability::graphics);
+            rt_command_buffer commands = rtCommandBufferCreate();
+
+            if (queue == nullptr || commands == nullptr) {
+                discard std::atomic::fetch_add<u32>(@failures, 1);
+            } else {
+                rtCommandBufferBegin(commands, rt_command_buffer_mode::command_buffer_primary);
+                rtCommandBufferEnd(commands);
+                if (rtError() != rt_error::success) {
+                    discard std::atomic::fetch_add<u32>(@failures, 1);
+                }
+            }
+
+            rtCommandBufferDestroy(commands);
+            rtQueueDestroy(queue);
+        }
+
+        // Worker diagnostics must not overwrite the caller's diagnostic.
+        rtvk::set_error(rt_error::improper_usage, "worker-local diagnostic");
+    }
+
+    extern "system" fn observe_submit(vk::Queue queue, u32 count,
+        vk::SubmitInfo* infos, vk::Fence fence) -> vk::Result {
+        if (std::atomic::exchange<u32>(@inside_submit, 1) != 0) {
+            discard std::atomic::fetch_add<u32>(@failures, 1);
+            return vk::Result::eErrorUnknown;
+        }
+
+        // Give a competing worker an opportunity to enter the native call.
+        std::this_thread::yield_thread();
+
+        bool valid = count == 1 && infos->pNext != nullptr;
+        if (valid) {
+            vk::TimelineSemaphoreSubmitInfo* timeline =
+                (vk::TimelineSemaphoreSubmitInfo*)infos->pNext;
+            valid = timeline->waitSemaphoreValueCount == 1
+                && timeline->signalSemaphoreValueCount == 1
+                && timeline->pWaitSemaphoreValues[0] == 1
+                && timeline->pSignalSemaphoreValues[0] == last_signal + 1;
+            if (valid) last_signal += 1;
+        }
+        if (!valid) discard std::atomic::fetch_add<u32>(@failures, 1);
+        std::atomic::store<u32>(@inside_submit, 0);
+        return vk::Result::eSuccess;
+    }
+
+    fn exercise_submit() {
+        for (u32 iteration = 0; iteration < 128; ++iteration) {
+            rtQueueWait(native_queue, (rt_timepoint)1);
+            if (rtError() != rt_error::success) {
+                discard std::atomic::fetch_add<u32>(@failures, 1);
+            }
+        }
+    }
+
+    fn record_workers() ! var {
+        std::thread first([](std::stop_token token) { exercise_handles(); });
+        std::thread second([](std::stop_token token) { exercise_handles(); });
+        @first.join();
+        @second.join();
+    }
+
+    fn submit_workers() ! var {
+        std::thread first([](std::stop_token token) { exercise_submit(); });
+        std::thread second([](std::stop_token token) { exercise_submit(); });
+        @first.join();
+        @second.join();
+    }
+
+    fn exercise() -> i32 {
+        rtInit(nullptr, 0);
+        if (rtError() != rt_error::success) return 1;
+        expected_context = rtvk::get_current_context();
+
+        failures = 0;
+        record_workers() ?? {
+            case void: yield;
+            default:
+                rtExit();
+                return 100;
+        };
+
+        if (failures != 0 || rtError() != rt_error::success
+            || expected_context->live_queues != 0 || expected_context->live_command_buffers != 0) {
+            rtExit();
+            return 2;
+        }
+
+        // Mock the native slot only after successful real initialization,
+        // restore it before teardown regardless of the assertions.
+        native_queue = rtQueueCreate(rt_queue_capability::graphics);
+        if (native_queue == nullptr) { rtExit(); return 3; }
+        vk::PFN_QueueSubmit original_submit = vk::vkQueueSubmit;
+        expected_context->submitted = 1;
+        last_signal = 1;
+        inside_submit = 0;
+        vk::vkQueueSubmit = &observe_submit;
+
+        bool workers_finished = submit_workers() ?? {
+            case void: yield true;
+            default: yield false;
+        };
+
+        bool valid = workers_finished && failures == 0 && last_signal == 257
+            && expected_context->submission_value() == 257
+            && (u64)rtQueueFlush(native_queue) == 257;
+        vk::vkQueueSubmit = original_submit;
+        // The mock has not submitted real GPU work; restore its actual
+        // signal value before destroying the native timeline.
+        expected_context->submitted = 0;
+        rtQueueDestroy(native_queue);
+        native_queue = nullptr;
+        rtExit();
+        expected_context = nullptr;
+        if (!valid || rtError() != rt_error::success) return 4;
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_shared_context() -> void ! rutile_check::test_failure {
+    rtvk::clear_error();
+    rutile_check::status(shared_context_checks::exercise(), 0);
+}

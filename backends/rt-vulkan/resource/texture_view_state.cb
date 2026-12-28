@@ -7,6 +7,7 @@ import "resource/texture_storage.cb";
 import "resource/resource.cb";
 import "resource/handles.cb";
 
+import <std::atomic>;
 import <std::memory>;
 
 import "vk/vulkan.cb";
@@ -17,7 +18,7 @@ namespace rtvk {
     // A swapchain color view is a borrowed handle owned by that generation.
     export class texture_view {
         fn texture_view(mut context& ctx) : this.owner = &ctx {
-            ctx.live_texture_views += 1;
+            discard std::atomic::fetch_add<u64>(@ctx.live_texture_views, 1);
         }
 
         fn texture_view(mut context& ctx, image_base& source, vk::ImageView borrowed_view)
@@ -32,7 +33,7 @@ namespace rtvk {
         fn ~texture_view() {
             if (!this.borrowed) {
                 @this.release_texture();
-                this.owner->live_texture_views -= 1;
+                discard std::atomic::fetch_sub<u64>(@this.owner->live_texture_views, 1);
             }
         }
 
@@ -58,15 +59,15 @@ namespace rtvk {
             return result;
         }
 
-        fn retain_attachment(mut this) { this.attachments += 1; }
+        fn retain_attachment(mut this) { discard std::atomic::fetch_add<u64>(@this.attachments, 1); }
 
-        fn release_attachment(mut this) { this.attachments -= 1; }
+        fn release_attachment(mut this) { discard std::atomic::fetch_sub<u64>(@this.attachments, 1); }
 
-        fn attached(this) -> bool { return this.attachments != 0; }
+        fn attached(this) -> bool { return std::atomic::load(this.attachments) != 0; }
 
-        fn retain_recording(mut this) { this.recordings += 1; }
-        fn release_recording(mut this) { this.recordings -= 1; }
-        fn recorded(this) -> bool { return this.recordings != 0; }
+        fn retain_recording(mut this) { discard std::atomic::fetch_add<u64>(@this.recordings, 1); }
+        fn release_recording(mut this) { discard std::atomic::fetch_sub<u64>(@this.recordings, 1); }
+        fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
         fn wait_for_use(this) -> bool {
             return this.source == nullptr || this.source->wait_for_use();
@@ -158,8 +159,8 @@ namespace rtvk {
         u32 width;
         u32 height;
         u32 depth;
-        usize attachments;
-        usize recordings;
+        u64 attachments;
+        u64 recordings;
         bool borrowed;
     }
 

@@ -67,6 +67,17 @@ namespace timeline_checks {
         rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)5);
         if (submits != 3 || ctx.submitted != 6 || native_signal != 6) return 6;
         if ((u64)rtvk::virtual_queue_flush(&ctx, &queue) != 6) return 7;
+
+        mut u64 last_submission = 4;
+        fail_submit = true;
+        if (@ctx.drain_acquire((vk::Semaphore)(usize)45, &last_submission)
+            || ctx.submission_value() != 6 || last_submission != 4
+            || native_wait != 0 || native_signal != 7) return 8;
+        rtvk::clear_error();
+        fail_submit = false;
+        if (!@ctx.drain_acquire((vk::Semaphore)(usize)45, &last_submission)
+            || ctx.submission_value() != 7 || last_submission != 7
+            || native_wait != 0 || native_signal != 7) return 9;
         return 0;
     }
 

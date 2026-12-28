@@ -4,12 +4,14 @@ import "resource/handles.cb";
 import "resource/framebuffer_state.cb";
 import "resource/image.cb";
 import "resource/swapchain_rendering.cb";
+import "resource/presentation_completion.cb";
 import "resource/texture_view_state.cb";
 import "resource/uniform_submission.cb";
 import "resource/texture_transfer.cb";
 import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
+import "context/synchronization.cb";
 import "error.cb";
 import "vk/vulkan.cb";
 import "platform/main.cb";
@@ -17,13 +19,14 @@ import <std::memory>;
 import <std::error>;
 import <std::vector>;
 import <std::limits>;
+import <std::atomic>;
 
 namespace rtvk {
 
     export class swapchain {
         fn swapchain(mut context& ctx)
             : this.owner = &ctx {
-            ctx.live_swapchains += 1;
+            discard std::atomic::fetch_add<u64>(@ctx.live_swapchains, 1);
             @this.frame.bind_presentation(&ctx, &this);
         }
 
@@ -35,44 +38,32 @@ namespace rtvk {
         }
 
         fn retain_recording(mut this) {
-            this.recordings += 1;
+            discard std::atomic::fetch_add<u64>(@this.recordings, 1);
         }
 
         fn release_recording(mut this) {
-            this.recordings -= 1;
+            discard std::atomic::fetch_sub<u64>(@this.recordings, 1);
         }
 
         fn recorded(this) -> bool {
-            return this.recordings != 0;
+            return std::atomic::load(this.recordings) != 0;
         }
 
         fn retire_images(mut this) -> bool {
-            context& ctx = *this.owner;
-            // Presentation completion is not implied by the graphics timeline.
-            // Retire the native queue only when disposing the generation.
+            mut context& ctx = *this.owner;
             if (this.acquired && !this.submitted) {
-                vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eAllCommands;
-                vk::SubmitInfo wait_info;
-                wait_info.waitSemaphoreCount = 1;
-                wait_info.pWaitSemaphores = &this.available;
-                wait_info.pWaitDstStageMask = &stage;
-                vk::Result drained = vk::vkQueueSubmit(ctx.queue, 1, &wait_info, nullptr);
-                if (drained != vk::Result::eSuccess && drained != vk::Result::eErrorDeviceLost) {
-                    discard vk_check(drained, "retire acquired image");
-                    return false;
-                }
-                // Do not submit a second wait on the same binary semaphore if
-                // retirement itself must be retried.
+                if (!@ctx.drain_acquire(this.available, &this.last_submission)) return false;
                 this.acquired = false;
                 this.unusable = true;
             }
-            if (this.native_swapchain != nullptr) {
-                vk::Result retired = vk::vkQueueWaitIdle(ctx.queue);
-                if (retired != vk::Result::eSuccess && retired != vk::Result::eErrorDeviceLost) {
-                    discard vk_check(retired, "retire swapchain generation");
-                    this.unusable = true;
-                    return false;
-                }
+
+            // Rendering completion proves the pool, depth and upload resources
+            // are no longer in use. Every pending presentation must separately
+            // release the WSI references, including the finished semaphores.
+            if (!ctx.wait_value(this.last_submission) && error() != rt_error::device_lost) return false;
+            for (usize index = 0; index < this.images.size(); ++index) {
+                mut swapchain_image& image = @this.images.data()[index];
+                if (!@image.present.wait(ctx.device) && error() != rt_error::device_lost) return false;
             }
             return true;
         }
@@ -84,8 +75,8 @@ namespace rtvk {
             vk::vkDestroyCommandPool(ctx.device, this.pool, nullptr);
             vk::vkDestroySemaphore(ctx.device, this.available, nullptr);
             for (usize index = 0; index < this.images.size(); ++index) {
-                swapchain_image& image = this.images.data()[index];
-                destroy_swapchain_image(ctx, image);
+                mut swapchain_image& image = @this.images.data()[index];
+                destroy_swapchain_image(ctx, @image);
             }
             @this.images.clear();
             @this.depth.detach();
@@ -108,7 +99,7 @@ namespace rtvk {
         fn ~swapchain() {
             @this.release_images();
             vk::vkDestroySurfaceKHR(this.owner->instance(), this.surface, nullptr);
-            this.owner->live_swapchains -= 1;
+            discard std::atomic::fetch_sub<u64>(@this.owner->live_swapchains, 1);
         }
 
         framebuffer frame;
@@ -127,7 +118,7 @@ namespace rtvk {
         bool submitted;
         rt_timepoint rendered;
         u64 last_submission;
-        usize recordings;
+        u64 recordings;
         swapchain_depth_attachment depth;
         u64 serial;
         bool unusable;
@@ -317,6 +308,7 @@ namespace rtvk {
                     return false;
                 }
                 image.finished = finished;
+                if (!@image.present.create(ctx.device)) return false;
                 if (!create_swapchain_image_view(@ctx, @image)) {
                     return false;
                 }
@@ -464,10 +456,16 @@ namespace rtvk {
             set_error(rt_error::improper_usage, "null swapchain");
             return;
         }
-        context& owner_context = *ctx;
+        mut context& owner_context = *ctx;
         mut swapchain& target = *resource;
         if (!target.acquired || !target.submitted || rendered != target.rendered) {
             set_error(rt_error::improper_usage, "present requires submitted frame");
+            return;
+        }
+
+        mut swapchain_image& image = @target.images.data()[(usize)target.index];
+        if (!@image.present.prepare(owner_context.device)) {
+            target.unusable = true;
             return;
         }
 
@@ -477,7 +475,8 @@ namespace rtvk {
         info.swapchainCount = 1;
         info.pSwapchains = &target.native_swapchain;
         info.pImageIndices = &target.index;
-        vk::Result code = vk::vkQueuePresentKHR(owner_context.queue, &info);
+        submission_guard lock(@owner_context.queue_lock);
+        vk::Result code = @image.present.submit(owner_context.queue, @info);
         target.acquired = false;
         target.submitted = false;
         if (code == vk::Result::eErrorOutOfDateKHR) {

@@ -40,7 +40,8 @@ namespace rtvk {
         }
 
         vk::vkCreateInstance = (vk::PFN_CreateInstance)vk::vkGetInstanceProcAddr(nullptr, "vkCreateInstance");
-        return vk::vkCreateInstance != nullptr;
+        vk::vkEnumerateInstanceExtensionProperties = (vk::PFN_EnumerateInstanceExtensionProperties)vk::vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceExtensionProperties");
+        return vk::vkCreateInstance != nullptr && vk::vkEnumerateInstanceExtensionProperties != nullptr;
     }
 
     export fn load_instance(vk::Instance instance, bool presentation) -> bool {
@@ -216,6 +217,15 @@ namespace rtvk {
             return false;
         }
 
+        vk::vkCreateFence = (vk::PFN_CreateFence)vk::vkGetDeviceProcAddr(device, "vkCreateFence");
+        vk::vkDestroyFence = (vk::PFN_DestroyFence)vk::vkGetDeviceProcAddr(device, "vkDestroyFence");
+        vk::vkResetFences = (vk::PFN_ResetFences)vk::vkGetDeviceProcAddr(device, "vkResetFences");
+        vk::vkWaitForFences = (vk::PFN_WaitForFences)vk::vkGetDeviceProcAddr(device, "vkWaitForFences");
+        if (presentation && (vk::vkCreateFence == nullptr || vk::vkDestroyFence == nullptr ||
+            vk::vkResetFences == nullptr || vk::vkWaitForFences == nullptr)) {
+            return false;
+        }
+
         vk::vkCreateSemaphore = (vk::PFN_CreateSemaphore)vk::vkGetDeviceProcAddr(device, "vkCreateSemaphore");
         if (vk::vkCreateSemaphore == nullptr) {
             return false;
@@ -266,11 +276,6 @@ namespace rtvk {
             return false;
         }
 
-        vk::vkQueueWaitIdle = (vk::PFN_QueueWaitIdle)vk::vkGetDeviceProcAddr(device, "vkQueueWaitIdle");
-        if (vk::vkQueueWaitIdle == nullptr) {
-            return false;
-        }
-
         vkCmdClearColorImage = (rtvk::pfn_clear_color_image)vk::vkGetDeviceProcAddr(device, "vkCmdClearColorImage");
         if (vkCmdClearColorImage == nullptr) {
             return false;
@@ -287,6 +292,7 @@ namespace rtvk {
 
         vk::vkGetInstanceProcAddr = nullptr;
         vk::vkCreateInstance = nullptr;
+        vk::vkEnumerateInstanceExtensionProperties = nullptr;
         vk::vkDestroyInstance = nullptr;
         vk::vkEnumeratePhysicalDevices = nullptr;
         vk::vkGetPhysicalDeviceProperties = nullptr;
@@ -327,7 +333,10 @@ namespace rtvk {
         vk::vkEndCommandBuffer = nullptr;
         vk::vkCmdPipelineBarrier = nullptr;
         vk::vkQueueSubmit = nullptr;
-        vk::vkQueueWaitIdle = nullptr;
+        vk::vkCreateFence = nullptr;
+        vk::vkDestroyFence = nullptr;
+        vk::vkResetFences = nullptr;
+        vk::vkWaitForFences = nullptr;
         vkCmdClearColorImage = nullptr;
         unload_graphics_device();
         unload_image_functions();

@@ -6,6 +6,7 @@ import "resource/image.cb";
 import "resource/resource.cb";
 import "resource/handles.cb";
 
+import <std::atomic>;
 import <std::limits>;
 import <std::memory>;
 
@@ -123,7 +124,7 @@ namespace rtvk {
 
     export class texture : public image_base {
         fn texture(mut context& ctx) : this.owner = &ctx {
-            ctx.live_textures += 1;
+            discard std::atomic::fetch_add<u64>(@ctx.live_textures, 1);
         }
 
         delete fn texture(texture& other);
@@ -131,7 +132,7 @@ namespace rtvk {
 
         fn ~texture() {
             @this.release_storage();
-            this.owner->live_textures -= 1;
+            discard std::atomic::fetch_sub<u64>(@this.owner->live_textures, 1);
         }
 
         fn owned_by(this, context* ctx) -> bool { return this.owner == ctx; }
@@ -153,17 +154,17 @@ namespace rtvk {
         fn committed_access(this) -> vk::AccessFlags { return this.access; }
         fn contents_defined(this) -> bool { return this.defined; }
 
-        fn retain_view(mut this) { this.views += 1; }
+        fn retain_view(mut this) { discard std::atomic::fetch_add<u64>(@this.views, 1); }
 
-        fn release_view(mut this) { this.views -= 1; }
+        fn release_view(mut this) { discard std::atomic::fetch_sub<u64>(@this.views, 1); }
 
-        fn viewed(this) -> bool { return this.views != 0; }
+        fn viewed(this) -> bool { return std::atomic::load(this.views) != 0; }
 
-        fn retain_recording(mut this) { this.recordings += 1; }
+        fn retain_recording(mut this) { discard std::atomic::fetch_add<u64>(@this.recordings, 1); }
 
-        fn release_recording(mut this) { this.recordings -= 1; }
+        fn release_recording(mut this) { discard std::atomic::fetch_sub<u64>(@this.recordings, 1); }
 
-        fn recorded(this) -> bool { return this.recordings != 0; }
+        fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
         fn set_storage(mut this, rt_texture_type type, rt_format format, rt_extent_3d& extent, usize mip_count) -> bool {
             if (this.viewed() || this.recorded()) {
@@ -216,8 +217,8 @@ namespace rtvk {
 
         mut context* owner;
         vk::DeviceMemory memory;
-        usize views;
-        usize recordings;
+        u64 views;
+        u64 recordings;
         u64 last_use;
         vk::ImageLayout layout;
         vk::PipelineStageFlags stage;

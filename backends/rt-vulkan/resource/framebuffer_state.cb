@@ -8,6 +8,7 @@ import "resource/texture_view_state.cb";
 import "resource/texture_transfer.cb";
 import "resource/uniform_submission.cb";
 
+import <std::atomic>;
 import <std::limits>;
 import <std::memory>;
 
@@ -24,7 +25,7 @@ namespace rtvk {
         fn framebuffer() {}
 
         fn framebuffer(mut context& ctx) : this.owner = &ctx {
-            ctx.live_framebuffers += 1;
+            discard std::atomic::fetch_add<u64>(@ctx.live_framebuffers, 1);
         }
 
         delete fn framebuffer(framebuffer& other);
@@ -36,7 +37,7 @@ namespace rtvk {
             vk::vkDestroyCommandPool(this.owner->device, this.pool, nullptr);
             if (this.color != nullptr) { @this.color->release_attachment(); }
             if (this.depth != nullptr) { @this.depth->release_attachment(); }
-            this.owner->live_framebuffers -= 1;
+            discard std::atomic::fetch_sub<u64>(@this.owner->live_framebuffers, 1);
         }
 
         // Only the swapchain constructor's owner calls this on its embedded
@@ -69,9 +70,9 @@ namespace rtvk {
             return true;
         }
 
-        fn retain_recording(mut this) { this.recordings += 1; }
-        fn release_recording(mut this) { this.recordings -= 1; }
-        fn recorded(this) -> bool { return this.recordings != 0; }
+        fn retain_recording(mut this) { discard std::atomic::fetch_add<u64>(@this.recordings, 1); }
+        fn release_recording(mut this) { discard std::atomic::fetch_sub<u64>(@this.recordings, 1); }
+        fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
         fn wait_for_use(this) -> bool { return this.owner->wait_value(this.last_submission); }
 
@@ -170,7 +171,7 @@ namespace rtvk {
         mut swapchain* presentation;
         mut texture_view* color;
         mut texture_view* depth;
-        usize recordings;
+        u64 recordings;
     }
 
     export fn checked_framebuffer(rt_framebuffer handle) -> mut framebuffer* {
