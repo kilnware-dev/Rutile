@@ -113,6 +113,12 @@ targets:
     entry: examples/08-voxel-renderer/main.cb
     source-paths:
       - .
+  test_software_cube_draw:
+    type: executable
+    entry: tests/software_cube_draw/main.cb
+    source-paths:
+      - backends/rt-software
+      - .
   test_incomplete_backend:
     type: shared
     entry: tests/backend_loading/incomplete.cb

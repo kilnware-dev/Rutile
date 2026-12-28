@@ -1,22 +1,9 @@
-include <clib>;
-include <std>;
-include "api/constants.cb";
-include "state.cb";
-include "registry.cb";
-include "image.cb";
-include "interpreter/reader.cb";
-include "interpreter/raster.cb";
-include "buffer.cb";
-include "program.cb";
-include "draw.cb";
-include "commands.cb";
-include "lifetime.cb";
-include "unsupported.cb";
+include "backend.cb";
+
 meta if (concept { typename std::build::Tests; }) {
     include "checks/artifact.cb";
     include "checks/software_clear.cb";
     include "checks/software_draw.cb";
-    include "checks/software_cube_draw.cb";
     include "checks/software_cube_vertex.cb";
     include "checks/software_rasterizer.cb";
     include "checks/software_triangle.cb";
