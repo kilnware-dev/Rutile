@@ -37,6 +37,6 @@ namespace backend_loading_checks {
 }
 
 #["test"]
-fn check_backend_loading() -> bool {
-    return rutile_check::status(backend_loading_checks::exercise(), 0);
+fn check_backend_loading() -> void ! rutile_check::test_failure {
+    rutile_check::status(backend_loading_checks::exercise(), 0);
 }

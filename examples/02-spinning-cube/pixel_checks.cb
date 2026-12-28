@@ -363,6 +363,6 @@ namespace cube_pixels_checks {
 }
 
 #["test"]
-fn cube_pixels() -> bool {
-    return rutile_check::status(cube_pixels_checks::exercise(), 0);
+fn cube_pixels() -> void ! rutile_check::test_failure {
+    rutile_check::status(cube_pixels_checks::exercise(), 0);
 }

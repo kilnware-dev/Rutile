@@ -58,6 +58,6 @@ namespace sampler_resources_checks {
 }
 
 #["test"]
-fn check_sampler_resources() -> bool {
-    return rutile_check::status(sampler_resources_checks::exercise(), 0);
+fn check_sampler_resources() -> void ! rutile_check::test_failure {
+    rutile_check::status(sampler_resources_checks::exercise(), 0);
 }

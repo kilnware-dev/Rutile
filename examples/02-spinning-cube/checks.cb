@@ -80,6 +80,6 @@ namespace cube_math_checks {
 }
 
 #["test"]
-fn cube_math() -> bool {
-    return rutile_check::status(cube_math_checks::exercise(), 0);
+fn cube_math() -> void ! rutile_check::test_failure {
+    rutile_check::status(cube_math_checks::exercise(), 0);
 }

@@ -59,6 +59,6 @@ namespace voxel_world_checks {
 }
 
 #["test"]
-fn voxel_world() -> bool {
-    return rutile_check::status(voxel_world_checks::exercise(), 0);
+fn voxel_world() -> void ! rutile_check::test_failure {
+    rutile_check::status(voxel_world_checks::exercise(), 0);
 }

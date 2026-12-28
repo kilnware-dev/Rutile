@@ -224,6 +224,6 @@ namespace software_interpreter_checks {
 }
 
 #["test"]
-fn check_software_interpreter() -> bool {
-    return rutile_check::status(software_interpreter_checks::exercise(), 0);
+fn check_software_interpreter() -> void ! rutile_check::test_failure {
+    rutile_check::status(software_interpreter_checks::exercise(), 0);
 }

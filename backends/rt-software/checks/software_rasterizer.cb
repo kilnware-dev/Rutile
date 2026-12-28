@@ -94,6 +94,6 @@ namespace software_rasterizer_checks {
 }
 
 #["test"]
-fn check_software_rasterizer() -> bool {
-    return rutile_check::status(software_rasterizer_checks::exercise(), 0);
+fn check_software_rasterizer() -> void ! rutile_check::test_failure {
+    rutile_check::status(software_rasterizer_checks::exercise(), 0);
 }

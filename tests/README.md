@@ -1,7 +1,7 @@
 # Rutile checks
 
 The production shared libraries, existing examples and the dedicated cube check contain ordinary
-`#["test"] fn() -> bool` tests. The debug profile includes them by default;
+`#["test"] fn() -> void ! rutile_check::test_failure` tests. The debug profile includes them by default;
 release excludes them, and `release-tests` opts in at O2. Tests never change the
 normal executable entry point. Run these commands in the Crucible shell from
 the project root after preparing the real shader artifacts used only by the

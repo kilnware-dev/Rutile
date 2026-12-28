@@ -129,6 +129,6 @@ namespace voxel_shader_checks {
 }
 
 #["test"]
-fn check_voxel_shader() -> bool {
-    return rutile_check::status(voxel_shader_checks::exercise(), 0);
+fn check_voxel_shader() -> void ! rutile_check::test_failure {
+    rutile_check::status(voxel_shader_checks::exercise(), 0);
 }

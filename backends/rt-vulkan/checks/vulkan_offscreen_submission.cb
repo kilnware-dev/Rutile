@@ -195,7 +195,7 @@ namespace vulkan_offscreen_submission_checks {
 }
 
 #["test"]
-fn check_vulkan_offscreen_submission() -> bool {
+fn check_vulkan_offscreen_submission() -> void ! rutile_check::test_failure {
     rtvk::clear_error();
-    return rutile_check::status(vulkan_offscreen_submission_checks::exercise(), 0);
+    rutile_check::status(vulkan_offscreen_submission_checks::exercise(), 0);
 }

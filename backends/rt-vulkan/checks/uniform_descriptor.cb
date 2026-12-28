@@ -180,7 +180,7 @@ namespace uniform_descriptor_checks {
 }
 
 #["test"]
-fn check_uniform_descriptor() -> bool {
+fn check_uniform_descriptor() -> void ! rutile_check::test_failure {
     rtvk::clear_error();
-    return rutile_check::status(uniform_descriptor_checks::exercise(), 0);
+    rutile_check::status(uniform_descriptor_checks::exercise(), 0);
 }

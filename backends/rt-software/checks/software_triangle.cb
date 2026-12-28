@@ -105,11 +105,11 @@ namespace software_triangle_checks {
 }
 
 #["test"]
-fn check_software_triangle() -> bool {
-    return rutile_check::status(software_triangle_checks::exercise("examples/01-triangle/shader.rtslp", false), 0);
+fn check_software_triangle() -> void ! rutile_check::test_failure {
+    rutile_check::status(software_triangle_checks::exercise("examples/01-triangle/shader.rtslp", false), 0);
 }
 
 #["test"]
-fn check_software_fragment_position_rejection() -> bool {
-    return rutile_check::status(software_triangle_checks::exercise("tests/software_triangle/position_read.rtslp", true), 0);
+fn check_software_fragment_position_rejection() -> void ! rutile_check::test_failure {
+    rutile_check::status(software_triangle_checks::exercise("tests/software_triangle/position_read.rtslp", true), 0);
 }

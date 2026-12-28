@@ -141,7 +141,7 @@ namespace sampler_checks {
 }
 
 #["test"]
-fn check_sampler() -> bool {
+fn check_sampler() -> void ! rutile_check::test_failure {
     rtvk::clear_error();
-    return rutile_check::status(sampler_checks::exercise(), 0);
+    rutile_check::status(sampler_checks::exercise(), 0);
 }

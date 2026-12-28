@@ -87,6 +87,6 @@ namespace software_loader_checks {
 }
 
 #["test"]
-fn check_software_loader() -> bool {
-    return rutile_check::status(software_loader_checks::exercise(), 0);
+fn check_software_loader() -> void ! rutile_check::test_failure {
+    rutile_check::status(software_loader_checks::exercise(), 0);
 }

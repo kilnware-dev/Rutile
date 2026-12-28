@@ -4,8 +4,18 @@ import <clib>;
 
 namespace rutile_check {
 
-    export fn status(i32 actual, i32 expected) -> bool {
-        if (actual == expected) return true;
+    export class test_failure {
+        i32 actual;
+        i32 expected;
+
+        fn test_failure(i32 actual, i32 expected)
+            : this.actual = actual, this.expected = expected {}
+    }
+
+    export fn status(i32 actual, i32 expected) -> void ! test_failure {
+        if (actual == expected) {
+            return;
+        }
         clib::puts("Fixture returned an unexpected assertion code:");
         i64 magnitude = (i64)actual;
         if (magnitude < 0) { clib::putchar(45); magnitude = -magnitude; }
@@ -16,7 +26,7 @@ namespace rutile_check {
             divisor /= 10;
         }
         clib::putchar(10);
-        return false;
+        raise test_failure(actual, expected);
     }
 
 }

@@ -53,6 +53,6 @@ namespace plasma_pixels_checks {
 }
 
 #["test"]
-fn plasma_pixels() -> bool {
-    return rutile_check::status(plasma_pixels_checks::exercise(), 0);
+fn plasma_pixels() -> void ! rutile_check::test_failure {
+    rutile_check::status(plasma_pixels_checks::exercise(), 0);
 }

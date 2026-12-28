@@ -84,46 +84,46 @@ namespace transpiler_checks {
 }
 
 #["test"]
-fn check_transpiler_cube() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/cube.rtslp", ".build/test-fixtures/cube.vert.spv", ".build/test-fixtures/cube.frag.spv", nullptr), 0);
+fn check_transpiler_cube() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/cube.rtslp", ".build/test-fixtures/cube.vert.spv", ".build/test-fixtures/cube.frag.spv", nullptr), 0);
 }
 
 #["test"]
-fn check_transpiler_selection() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/selection.rtslp", ".build/test-fixtures/selection.vert.spv", ".build/test-fixtures/selection.frag.spv", nullptr), 0);
+fn check_transpiler_selection() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/selection.rtslp", ".build/test-fixtures/selection.vert.spv", ".build/test-fixtures/selection.frag.spv", nullptr), 0);
 }
 
 #["test"]
-fn check_transpiler_backward() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/backward.rtslp", ".build/test-fixtures/backward.vert.spv", ".build/test-fixtures/backward.frag.spv", nullptr), 3);
+fn check_transpiler_backward() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/backward.rtslp", ".build/test-fixtures/backward.vert.spv", ".build/test-fixtures/backward.frag.spv", nullptr), 3);
 }
 
 #["test"]
-fn check_transpiler_merge_value() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/merge_value.rtslp", ".build/test-fixtures/merge_value.vert.spv", ".build/test-fixtures/merge_value.frag.spv", nullptr), 3);
+fn check_transpiler_merge_value() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/merge_value.rtslp", ".build/test-fixtures/merge_value.vert.spv", ".build/test-fixtures/merge_value.frag.spv", nullptr), 3);
 }
 
 #["test"]
-fn check_transpiler_multi_terrain() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_terrain.vert.spv", ".build/test-fixtures/multi_terrain.frag.spv", "terrain"), 0);
+fn check_transpiler_multi_terrain() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_terrain.vert.spv", ".build/test-fixtures/multi_terrain.frag.spv", "terrain"), 0);
 }
 
 #["test"]
-fn check_transpiler_multi_water() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_water.vert.spv", ".build/test-fixtures/multi_water.frag.spv", "water"), 0);
+fn check_transpiler_multi_water() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_water.vert.spv", ".build/test-fixtures/multi_water.frag.spv", "water"), 0);
 }
 
 #["test"]
-fn check_transpiler_multi_missing() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_missing.vert.spv", ".build/test-fixtures/multi_missing.frag.spv", "missing"), 3);
+fn check_transpiler_multi_missing() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_missing.vert.spv", ".build/test-fixtures/multi_missing.frag.spv", "missing"), 3);
 }
 
 #["test"]
-fn check_transpiler_voxel_terrain() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/voxel_operations.rtslp", ".build/test-fixtures/voxel_terrain.vert.spv", ".build/test-fixtures/voxel_terrain.frag.spv", "terrain"), 0);
+fn check_transpiler_voxel_terrain() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/voxel_operations.rtslp", ".build/test-fixtures/voxel_terrain.vert.spv", ".build/test-fixtures/voxel_terrain.frag.spv", "terrain"), 0);
 }
 
 #["test"]
-fn check_transpiler_voxel_water() -> bool {
-    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/voxel_operations.rtslp", ".build/test-fixtures/voxel_water.vert.spv", ".build/test-fixtures/voxel_water.frag.spv", "water"), 0);
+fn check_transpiler_voxel_water() -> void ! rutile_check::test_failure {
+    rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/voxel_operations.rtslp", ".build/test-fixtures/voxel_water.vert.spv", ".build/test-fixtures/voxel_water.frag.spv", "water"), 0);
 }

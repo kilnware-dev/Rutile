@@ -258,6 +258,6 @@ namespace software_cube_draw_checks {
 }
 
 #["test"]
-fn check_software_cube_draw() -> bool {
-    return rutile_check::status(software_cube_draw_checks::exercise(), 0);
+fn check_software_cube_draw() -> void ! rutile_check::test_failure {
+    rutile_check::status(software_cube_draw_checks::exercise(), 0);
 }

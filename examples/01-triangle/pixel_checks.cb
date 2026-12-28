@@ -320,6 +320,6 @@ namespace triangle_pixels_checks {
 }
 
 #["test"]
-fn triangle_pixels() -> bool {
-    return rutile_check::status(triangle_pixels_checks::exercise(), 0);
+fn triangle_pixels() -> void ! rutile_check::test_failure {
+    rutile_check::status(triangle_pixels_checks::exercise(), 0);
 }

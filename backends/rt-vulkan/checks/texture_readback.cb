@@ -226,7 +226,7 @@ namespace texture_readback_checks {
 }
 
 #["test"]
-fn check_texture_readback() -> bool {
+fn check_texture_readback() -> void ! rutile_check::test_failure {
     rtvk::clear_error();
-    return rutile_check::status(texture_readback_checks::exercise(), 0);
+    rutile_check::status(texture_readback_checks::exercise(), 0);
 }
