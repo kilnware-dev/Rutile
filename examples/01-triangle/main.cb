@@ -52,29 +52,44 @@ class triangle_resources {
 
 fn render_window(mut GLFWwindow* window) -> i32 {
     // Point.position and Point.color are vec3 inputs at locations 0 and 1.
-    f32[18] vertex_data = {
-         0.0, -0.65, 0.0, 1.0, 0.0, 0.0,
-         0.65, 0.65, 0.0, 0.0, 1.0, 0.0,
-        -0.65, 0.65, 0.0, 0.0, 0.0, 1.0
-    };
-    rt_vertex_attribute[2] attributes;
-    attributes[0].name = "position";
-    attributes[0].offset = 0;
-    attributes[0].format = rt_format::rgb32_sfloat;
-    attributes[1].name = "color";
-    attributes[1].offset = 3 * #sizeof(f32);
-    attributes[1].format = rt_format::rgb32_sfloat;
+    Point[3] vertex_data;
+    vertex_data[0].position[0] = 0.0;
+    vertex_data[0].position[1] = -0.65;
+    vertex_data[0].position[2] = 0.0;
+    vertex_data[0].color[0] = 1.0;
+    vertex_data[0].color[1] = 0.0;
+    vertex_data[0].color[2] = 0.0;
+    vertex_data[1].position[0] = 0.65;
+    vertex_data[1].position[1] = 0.65;
+    vertex_data[1].position[2] = 0.0;
+    vertex_data[1].color[0] = 0.0;
+    vertex_data[1].color[1] = 1.0;
+    vertex_data[1].color[2] = 0.0;
+    vertex_data[2].position[0] = -0.65;
+    vertex_data[2].position[1] = 0.65;
+    vertex_data[2].position[2] = 0.0;
+    vertex_data[2].color[0] = 0.0;
+    vertex_data[2].color[1] = 0.0;
+    vertex_data[2].color[2] = 1.0;
+    __rtsl_layout_Point shader_layout = Point::__rtsl_layout();
+    rt_vertex_attribute[Point::__rtsl_attribute_count] attributes;
+    if (shader_layout.count != Point::__rtsl_attribute_count) return 1;
+    for (usize index = 0; index < shader_layout.count; ++index) {
+        if (!rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
+                shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
+                shader_layout.attributes[index].location_span, __rtsl_scalar_f32, @attributes[index])) return 1;
+    }
     rt_vertex_input input;
     input.attributes = &attributes[0];
-    input.attribute_count = 2;
-    input.stride = 6 * #sizeof(f32);
+    input.attribute_count = Point::__rtsl_attribute_count;
+    input.stride = shader_layout.stride;
     input.rate = rt_vertex_rate::vertex;
     rt_vertex_layout layout;
     layout.inputs = &input;
     layout.input_count = 1;
     rt_buffer_range range;
     range.offset = 0;
-    range.size = #sizeof(f32[18]);
+    range.size = #sizeof(Point[3]);
 
     triangle_resources resources;
     resources.swapchain = rt::Swapchain::Create();
@@ -92,7 +107,7 @@ fn render_window(mut GLFWwindow* window) -> i32 {
     if (!render_ok()) return 1;
     rt::Program::Finalize(resources.program);
     if (!render_ok()) return 1;
-    rt::location vertex_binding = rt::Program::InputLocation(resources.program, &attributes[0], 2);
+    rt::location vertex_binding = rt::Program::InputLocation(resources.program, &attributes[0], Point::__rtsl_attribute_count);
     if (!render_ok() || vertex_binding == nullptr) return 1;
 
     resources.vertices = rt::Buffer::Create();

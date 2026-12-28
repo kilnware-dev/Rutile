@@ -52,7 +52,7 @@ namespace triangle_pixels_checks {
         }
     }
 
-    fn upload(resources& res, rt_buffer_range& range, f32* data) -> bool {
+    fn upload(resources& res, rt_buffer_range& range, Point* data) -> bool {
         mut u08* mapped = rt::Buffer::Map(res.vertices, range);
         if (!ok("map vertices") || mapped == nullptr) return false;
         std::bytes::copy(mapped, data, range.size);
@@ -158,34 +158,63 @@ namespace triangle_pixels_checks {
     }
 
     fn test() -> i32 {
-        f32[18] vertex_data = {
-            -0.75, -0.75, 0.0, 1.0, 0.0, 0.0,
-             0.75, -0.75, 0.0, 0.0, 1.0, 0.0,
-             0.0,   0.75, 0.0, 0.0, 0.0, 1.0
-        };
-        f32[18] second_vertices = {
-            -0.75, -0.75, 0.0, 0.0, 1.0, 0.0,
-             0.75, -0.75, 0.0, 0.0, 1.0, 0.0,
-             0.0,   0.75, 0.0, 0.0, 1.0, 0.0
-        };
-        rt_vertex_attribute[2] attributes;
-        attributes[0].name = "position";
-        attributes[0].offset = 0;
-        attributes[0].format = rt_format::rgb32_sfloat;
-        attributes[1].name = "color";
-        attributes[1].offset = 3 * #sizeof(f32);
-        attributes[1].format = rt_format::rgb32_sfloat;
+        Point[3] vertex_data;
+        vertex_data[0].position[0] = -0.75;
+        vertex_data[0].position[1] = -0.75;
+        vertex_data[0].position[2] = 0.0;
+        vertex_data[0].color[0] = 1.0;
+        vertex_data[0].color[1] = 0.0;
+        vertex_data[0].color[2] = 0.0;
+        vertex_data[1].position[0] = 0.75;
+        vertex_data[1].position[1] = -0.75;
+        vertex_data[1].position[2] = 0.0;
+        vertex_data[1].color[0] = 0.0;
+        vertex_data[1].color[1] = 1.0;
+        vertex_data[1].color[2] = 0.0;
+        vertex_data[2].position[0] = 0.0;
+        vertex_data[2].position[1] = 0.75;
+        vertex_data[2].position[2] = 0.0;
+        vertex_data[2].color[0] = 0.0;
+        vertex_data[2].color[1] = 0.0;
+        vertex_data[2].color[2] = 1.0;
+        Point[3] second_vertices;
+        second_vertices[0].position[0] = -0.75;
+        second_vertices[0].position[1] = -0.75;
+        second_vertices[0].position[2] = 0.0;
+        second_vertices[0].color[0] = 0.0;
+        second_vertices[0].color[1] = 1.0;
+        second_vertices[0].color[2] = 0.0;
+        second_vertices[1].position[0] = 0.75;
+        second_vertices[1].position[1] = -0.75;
+        second_vertices[1].position[2] = 0.0;
+        second_vertices[1].color[0] = 0.0;
+        second_vertices[1].color[1] = 1.0;
+        second_vertices[1].color[2] = 0.0;
+        second_vertices[2].position[0] = 0.0;
+        second_vertices[2].position[1] = 0.75;
+        second_vertices[2].position[2] = 0.0;
+        second_vertices[2].color[0] = 0.0;
+        second_vertices[2].color[1] = 1.0;
+        second_vertices[2].color[2] = 0.0;
+        __rtsl_layout_Point shader_layout = Point::__rtsl_layout();
+        rt_vertex_attribute[Point::__rtsl_attribute_count] attributes;
+        if (shader_layout.count != Point::__rtsl_attribute_count) return 3;
+        for (usize index = 0; index < shader_layout.count; ++index) {
+            if (!rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
+                    shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
+                    shader_layout.attributes[index].location_span, __rtsl_scalar_f32, @attributes[index])) return 3;
+        }
         rt_vertex_input input;
         input.attributes = &attributes[0];
-        input.attribute_count = 2;
-        input.stride = 6 * #sizeof(f32);
+        input.attribute_count = Point::__rtsl_attribute_count;
+        input.stride = shader_layout.stride;
         input.rate = rt_vertex_rate::vertex;
         rt_vertex_layout layout;
         layout.inputs = &input;
         layout.input_count = 1;
         rt_buffer_range vertex_range;
         vertex_range.offset = 0;
-        vertex_range.size = #sizeof(f32[18]);
+        vertex_range.size = #sizeof(Point[3]);
 
         resources res;
         res.color = rt::Texture::Create();
@@ -221,7 +250,7 @@ namespace triangle_pixels_checks {
         if (!ok("set raster state")) return 3;
         rt::Program::Finalize(res.program);
         if (!ok("finalize program")) return 3;
-        rt::location binding = rt::Program::InputLocation(res.program, &attributes[0], 2);
+        rt::location binding = rt::Program::InputLocation(res.program, &attributes[0], Point::__rtsl_attribute_count);
         if (!ok("find vertex binding") || binding == nullptr) return 3;
         res.vertices = rt::Buffer::Create();
         if (!ok("create vertex buffer") || res.vertices == nullptr) return 3;
@@ -248,11 +277,9 @@ namespace triangle_pixels_checks {
         }
         // Reverse the winding of the same triangle. A back-culling pipeline
         // must leave the entire attachment equal to its blue clear color.
-        for (usize index = 0; index < 6; ++index) {
-            f32 temporary = second_vertices[6 + index];
-            second_vertices[6 + index] = second_vertices[12 + index];
-            second_vertices[12 + index] = temporary;
-        }
+        Point temporary = second_vertices[1];
+        second_vertices[1] = second_vertices[2];
+        second_vertices[2] = temporary;
         rt::CommandBuffer::Reset(res.commands);
         if (!ok("reset command buffer") || !upload(res, vertex_range, &second_vertices[0])) return 4;
         if (!draw(res, binding, vertex_range, true) || !readback(res, &pixels[0])) return 4;

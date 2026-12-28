@@ -174,22 +174,22 @@ namespace cube_pixels_checks {
             near_channel(pixel[1], 0.045 * 255.0) && near_channel(pixel[2], 0.075 * 255.0);
     }
 
-    fn face_color(u08* pixel, f32* vertex) -> bool {
-        f32 light = vertex[6] * -0.35 + vertex[7] * 0.65 + vertex[8] * 0.68;
+    fn face_color(u08* pixel, Point& vertex) -> bool {
+        f32 light = vertex.normal[0] * -0.35 + vertex.normal[1] * 0.65 + vertex.normal[2] * 0.68;
         if (light < 0.0) light = 0.0;
         f32 shade = 0.22 + light * 0.78;
         for (usize lane = 0; lane < 3; ++lane) {
-            if (!near_channel(pixel[lane], vertex[3 + lane] * shade * 255.0)) return false;
+            if (!near_channel(pixel[lane], vertex.color[lane] * shade * 255.0)) return false;
         }
         return true;
     }
 
     fn verify(u08* pixels, example_matrix& matrix, bool rotated) -> bool {
-        f32[324] vertices;
+        Point[36] vertices;
         fill_cube(&vertices[0]);
         projected_vertex[36] projected;
         for (usize index = 0; index < 36; ++index) {
-            projected[index] = project(&vertices[index * 9], matrix);
+            projected[index] = project(&vertices[index].position[0], matrix);
         }
 
         usize clear_pixels = 0;
@@ -235,7 +235,7 @@ namespace cube_pixels_checks {
                     if (!background(pixel)) return false;
                     ++clear_pixels;
                 } else {
-                    if (!face_color(pixel, &vertices[triangle * 27])) return false;
+                    if (!face_color(pixel, vertices[triangle * 3])) return false;
                     ++covered_pixels;
                     ++visible_faces[triangle / 2];
                     if (overlaps > 1) ++tested_occlusion;

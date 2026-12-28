@@ -1,6 +1,9 @@
+include "cube.rtsl";
+import "cube.rtsl";
+
 // Each face keeps its own normal and color so the six sides remain distinct.
-// Vertices are position, RGB color, normal: nine contiguous f32 values.
-export fn fill_cube(mut f32* vertices) {
+// Vertex storage is the native Point type produced by the shader interface.
+export fn fill_cube(mut Point* vertices) {
     f32[18] normals = {
          0, 0, 1,  0, 0,-1,
          1, 0, 0, -1, 0, 0,
@@ -22,12 +25,12 @@ export fn fill_cube(mut f32* vertices) {
     usize[6] indices = {0, 1, 2, 0, 2, 3};
     for (usize face = 0; face < 6; ++face) {
         for (usize index = 0; index < 6; ++index) {
-            usize offset = (face * 6 + index) * 9;
+            usize vertex = face * 6 + index;
             usize corner = (face * 4 + indices[index]) * 3;
             for (usize lane = 0; lane < 3; ++lane) {
-                vertices[offset + lane] = corners[corner + lane];
-                vertices[offset + 3 + lane] = colors[face * 3 + lane];
-                vertices[offset + 6 + lane] = normals[face * 3 + lane];
+                vertices[vertex].position[lane] = corners[corner + lane];
+                vertices[vertex].color[lane] = colors[face * 3 + lane];
+                vertices[vertex].normal[lane] = normals[face * 3 + lane];
             }
         }
     }

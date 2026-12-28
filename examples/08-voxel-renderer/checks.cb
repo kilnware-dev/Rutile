@@ -1,5 +1,7 @@
 include "examples/08-voxel-renderer/world.cb";
+include "voxel.rtsl";
 import "examples/08-voxel-renderer/world.cb";
+import "voxel.rtsl";
 import <std::vector>;
 include "tests/check_result.cb";
 import "tests/check_result.cb";

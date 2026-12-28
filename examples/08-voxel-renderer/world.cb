@@ -1,19 +1,13 @@
 include <std>;
 include "terrain.cb";
+include "voxel.rtsl";
 
 import <std::vector>;
 import <std::error>;
 import "terrain.cb";
+import "voxel.rtsl";
 
-export class voxel_vertex {
-    f32[3] position;
-    f32[3] color;
-    f32[3] normal;
-    f32 ao;
-    f32[2] pixel_uv;
-    f32 edge_mask;
-    f32 corner_mask;
-}
+export using voxel_vertex = Point;
 
 class voxel_point {
     i32 x;

@@ -2,6 +2,7 @@ include <clib>;
 include <std>;
 include <rutile>;
 include "world.cb";
+include "voxel.rtsl";
 include "examples/shared/camera.cb";
 
 import <clib>;
@@ -9,6 +10,7 @@ import <std::bytes>;
 import <std::numbers>;
 import <rutile>;
 import "world.cb";
+import "voxel.rtsl";
 import "examples/shared/camera.cb";
 
 export fn render_ok() -> bool {
@@ -39,32 +41,18 @@ export class voxel_draw {
 
     fn initialize(mut this, u08* shader, usize shader_size,
         voxel_vertex* mesh, usize vertex_count, bool water) -> bool {
-        rt_vertex_attribute[7] attributes;
-        attributes[0].name = "position";
-        attributes[0].offset = 0;
-        attributes[0].format = rt_format::rgb32_sfloat;
-        attributes[1].name = "color";
-        attributes[1].offset = 3 * #sizeof(f32);
-        attributes[1].format = rt_format::rgb32_sfloat;
-        attributes[2].name = "normal";
-        attributes[2].offset = 6 * #sizeof(f32);
-        attributes[2].format = rt_format::rgb32_sfloat;
-        attributes[3].name = "ao";
-        attributes[3].offset = 9 * #sizeof(f32);
-        attributes[3].format = rt_format::r32_sfloat;
-        attributes[4].name = "pixel_uv";
-        attributes[4].offset = 10 * #sizeof(f32);
-        attributes[4].format = rt_format::rg32_sfloat;
-        attributes[5].name = "edge_mask";
-        attributes[5].offset = 12 * #sizeof(f32);
-        attributes[5].format = rt_format::r32_sfloat;
-        attributes[6].name = "corner_mask";
-        attributes[6].offset = 13 * #sizeof(f32);
-        attributes[6].format = rt_format::r32_sfloat;
+        __rtsl_layout_Point shader_layout = Point::__rtsl_layout();
+        rt_vertex_attribute[Point::__rtsl_attribute_count] attributes;
+        if (shader_layout.count != Point::__rtsl_attribute_count) return false;
+        for (usize index = 0; index < shader_layout.count; ++index) {
+            if (!rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
+                    shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
+                    shader_layout.attributes[index].location_span, __rtsl_scalar_f32, @attributes[index])) return false;
+        }
         rt_vertex_input input;
         input.attributes = &attributes[0];
-        input.attribute_count = 7;
-        input.stride = #sizeof(voxel_vertex);
+        input.attribute_count = Point::__rtsl_attribute_count;
+        input.stride = shader_layout.stride;
         input.rate = rt_vertex_rate::vertex;
         rt_vertex_layout layout;
         layout.inputs = &input;
@@ -87,7 +75,7 @@ export class voxel_draw {
         }
         rt::Program::Finalize(this.program);
         if (!render_ok()) return false;
-        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], 7);
+        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::__rtsl_attribute_count);
         if (!render_ok() || this.vertex_binding == nullptr) return false;
         this.transform_binding = rt::Program::UniformLocation(this.program, "mvp");
         if (!render_ok() || this.transform_binding == nullptr) return false;

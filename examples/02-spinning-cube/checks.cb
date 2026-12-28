@@ -2,9 +2,11 @@ include <clib>;
 include "examples/shared/camera.cb";
 include "examples/02-spinning-cube/camera.cb";
 include "examples/02-spinning-cube/mesh.cb";
+include "cube.rtsl";
 import "examples/shared/camera.cb";
 import "examples/02-spinning-cube/camera.cb";
 import "examples/02-spinning-cube/mesh.cb";
+import "cube.rtsl";
 
 include "tests/check_result.cb";
 import "tests/check_result.cb";
@@ -48,26 +50,28 @@ namespace cube_math_checks {
         if (!near((voxel_projection.components[10] * -0.05 + voxel_projection.components[14]) / 0.05, 0.0) ||
             !near((voxel_projection.components[10] * -180.0 + voxel_projection.components[14]) / 180.0, 1.0)) return 12;
 
-        f32[324] vertices;
+        Point[36] vertices;
         fill_cube(&vertices[0]);
         for (usize face = 0; face < 6; ++face) {
-            usize first = face * 54;
-            f32 nx = vertices[first + 6];
-            f32 ny = vertices[first + 7];
-            f32 nz = vertices[first + 8];
+            usize first = face * 6;
+            f32 nx = vertices[first].normal[0];
+            f32 ny = vertices[first].normal[1];
+            f32 nz = vertices[first].normal[2];
             if (!near(nx*nx + ny*ny + nz*nz, 1.0)) return 7;
             for (usize index = 0; index < 6; ++index) {
-                usize offset = first + index * 9;
-                if (!near(vertices[offset]*nx + vertices[offset+1]*ny + vertices[offset+2]*nz, 1.0)) return 8;
-                for (usize lane = 3; lane < 9; ++lane)
-                    if (vertices[offset+lane] != vertices[first+lane]) return 9;
+                usize vertex = first + index;
+                if (!near(vertices[vertex].position[0]*nx + vertices[vertex].position[1]*ny + vertices[vertex].position[2]*nz, 1.0)) return 8;
+                for (usize lane = 0; lane < 3; ++lane) {
+                    if (vertices[vertex].color[lane] != vertices[first].color[lane] ||
+                        vertices[vertex].normal[lane] != vertices[first].normal[lane]) return 9;
+                }
             }
-            f32 ax = vertices[first+9] - vertices[first];
-            f32 ay = vertices[first+10] - vertices[first+1];
-            f32 az = vertices[first+11] - vertices[first+2];
-            f32 bx = vertices[first+18] - vertices[first];
-            f32 by = vertices[first+19] - vertices[first+1];
-            f32 bz = vertices[first+20] - vertices[first+2];
+            f32 ax = vertices[first+1].position[0] - vertices[first].position[0];
+            f32 ay = vertices[first+1].position[1] - vertices[first].position[1];
+            f32 az = vertices[first+1].position[2] - vertices[first].position[2];
+            f32 bx = vertices[first+2].position[0] - vertices[first].position[0];
+            f32 by = vertices[first+2].position[1] - vertices[first].position[1];
+            f32 bz = vertices[first+2].position[2] - vertices[first].position[2];
             if (!near((ay*bz-az*by)*nx + (az*bx-ax*bz)*ny + (ax*by-ay*bx)*nz, 4.0)) return 10;
         }
         return 0;

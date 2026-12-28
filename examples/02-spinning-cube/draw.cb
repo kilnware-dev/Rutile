@@ -2,6 +2,7 @@ include <clib>;
 include <std>;
 include <rutile>;
 include "mesh.cb";
+include "cube.rtsl";
 include "examples/shared/camera.cb";
 
 import <clib>;
@@ -10,6 +11,7 @@ import <std::numbers>;
 import <std::vector>;
 import <rutile>;
 import "mesh.cb";
+import "cube.rtsl";
 import "examples/shared/camera.cb";
 
 export fn render_ok() -> bool {
@@ -35,28 +37,26 @@ export class cube_draw {
     }
 
     fn initialize(mut this, u08* shader, usize shader_size) -> bool {
-        f32[324] vertex_data;
+        Point[36] vertex_data;
         fill_cube(&vertex_data[0]);
-        rt_vertex_attribute[3] attributes;
-        attributes[0].name = "position";
-        attributes[0].offset = 0;
-        attributes[0].format = rt_format::rgb32_sfloat;
-        attributes[1].name = "color";
-        attributes[1].offset = 3 * #sizeof(f32);
-        attributes[1].format = rt_format::rgb32_sfloat;
-        attributes[2].name = "normal";
-        attributes[2].offset = 6 * #sizeof(f32);
-        attributes[2].format = rt_format::rgb32_sfloat;
+        __rtsl_layout_Point shader_layout = Point::__rtsl_layout();
+        rt_vertex_attribute[Point::__rtsl_attribute_count] attributes;
+        if (shader_layout.count != Point::__rtsl_attribute_count) return false;
+        for (usize index = 0; index < shader_layout.count; ++index) {
+            if (!rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
+                    shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
+                    shader_layout.attributes[index].location_span, __rtsl_scalar_f32, @attributes[index])) return false;
+        }
         rt_vertex_input input;
         input.attributes = &attributes[0];
-        input.attribute_count = 3;
-        input.stride = 9 * #sizeof(f32);
+        input.attribute_count = Point::__rtsl_attribute_count;
+        input.stride = shader_layout.stride;
         input.rate = rt_vertex_rate::vertex;
         rt_vertex_layout layout;
         layout.inputs = &input;
         layout.input_count = 1;
         this.range.offset = 0;
-        this.range.size = #sizeof(f32[324]);
+        this.range.size = #sizeof(Point[36]);
 
         this.program = rt::Program::Create();
         if (!render_ok() || this.program == nullptr) return false;
@@ -68,7 +68,7 @@ export class cube_draw {
         if (!render_ok()) return false;
         rt::Program::Finalize(this.program);
         if (!render_ok()) return false;
-        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], 3);
+        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::__rtsl_attribute_count);
         if (!render_ok() || this.vertex_binding == nullptr) return false;
         this.scene_binding = rt::Program::UniformLocation(this.program, "scene");
         if (!render_ok() || this.scene_binding == nullptr) return false;
