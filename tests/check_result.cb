@@ -1,0 +1,22 @@
+include <clib>;
+
+import <clib>;
+
+namespace rutile_check {
+
+    export fn status(i32 actual, i32 expected) -> bool {
+        if (actual == expected) return true;
+        clib::puts("Fixture returned an unexpected assertion code:");
+        i64 magnitude = (i64)actual;
+        if (magnitude < 0) { clib::putchar(45); magnitude = -magnitude; }
+        i64 divisor = 1;
+        while (magnitude / divisor >= 10) divisor *= 10;
+        while (divisor > 0) {
+            clib::putchar((i32)(48 + (magnitude / divisor) % 10));
+            divisor /= 10;
+        }
+        clib::putchar(10);
+        return false;
+    }
+
+}

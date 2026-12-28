@@ -16,6 +16,21 @@ include "resource/main.cb";
 include "transpiler/main.cb";
 include "vk/vulkan.cb";
 
+meta if (concept { typename std::build::Tests; }) {
+    include "checks/handle_lifetime.cb";
+    include "checks/multidraw.cb";
+    include "checks/sampler.cb";
+    include "checks/timeline.cb";
+    include "checks/vulkan_texture.cb";
+    include "checks/uniform_descriptor.cb";
+    include "checks/vulkan_framebuffer.cb";
+    include "checks/vulkan_offscreen_submission.cb";
+    include "checks/vulkan_texture_transfer.cb";
+    include "checks/vulkan_loader.cb";
+    include "checks/texture_readback.cb";
+    include "checks/transpiler.cb";
+}
+
 module rutile_abi {
     import "api/constants.cb";
 }

@@ -4,7 +4,7 @@ The original demo generates an animated 480x270 RGBA8 image on the CPU, uploads 
 to a texture each frame, and draws a fullscreen textured quad. The mouse adds
 energy near the cursor; holding the left button increases that energy. The
 ported formula and palette are in `pixels.cb`, with independent pixel assertions
-in `test_plasma_pixels`.
+in `plasma_pixels`.
 
 The application uses a host-memory vertex buffer, RGBA8_UNORM texture, color
 view, linear clamp sampler, explicit transfer and fragment-read barriers, and
@@ -29,3 +29,5 @@ libraries, then `03_plasma_lab`. The app takes an optional linked artifact path.
 Launch from the project root and use `--frames N` for a bounded run with a
 fixed mouse center and deterministic animation at 60 Hz. Such a run requires
 N actually presented frames to succeed.
+
+With the debug profile, build the existing example target and use `run --tests 03_plasma_lab` in the Crucible shell to run its embedded CPU check without launching the example.

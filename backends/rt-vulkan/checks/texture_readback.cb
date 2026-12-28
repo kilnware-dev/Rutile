@@ -1,0 +1,232 @@
+include <std>;
+include <clib>;
+include "api/constants.cb";
+include "rutile.cb";
+include "context/main.cb";
+include "error.cb";
+include "platform/main.cb";
+include "resource/resource.cb";
+include "resource/handles.cb";
+include "resource/image.cb";
+include "resource/readback_state.cb";
+include "resource/texture_storage.cb";
+include "resource/texture_view_state.cb";
+include "resource/texture_readback.cb";
+include "vk/vulkan.cb";
+
+import "api/constants.cb";
+import "context/main.cb";
+import "error.cb";
+import "resource/image.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_view_state.cb";
+import "resource/texture_readback.cb";
+import "resource/readback_state.cb";
+import "vk/vulkan.cb";
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace texture_readback_checks {
+
+    u08[16] gpu_bytes;
+    u32 copies = 0;
+    u32 barriers = 0;
+    u32 freed_buffers = 0;
+    u32 freed_pools = 0;
+    u32 freed_memory = 0;
+    u64 signal = 0;
+    bool failed = false;
+    bool fail_wait = false;
+
+    extern "system" fn check_texture_readback_create_buffer(vk::Device device, vk::BufferCreateInfo* info, vk::AllocationCallbacks* allocator, mut vk::Buffer* out) -> vk::Result {
+        if (info->size != 16 || info->usage != (u32)vk::BufferUsageFlagBits::eTransferDst) failed = true;
+        *out = (vk::Buffer)20;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_destroy_buffer(vk::Device device, vk::Buffer buffer, vk::AllocationCallbacks* allocator) -> void {
+        if (buffer != nullptr) freed_buffers += 1;
+    }
+
+    extern "system" fn check_texture_readback_requirements(vk::Device device, vk::Buffer buffer, mut vk::MemoryRequirements* out) -> void {
+        out->size = 16;
+        out->memoryTypeBits = 1;
+    }
+
+    extern "system" fn check_texture_readback_properties(vk::PhysicalDevice device, mut vk::PhysicalDeviceMemoryProperties* out) -> void {
+        out->memoryTypeCount = 1;
+        out->memoryTypes[0].propertyFlags = (u32)vk::MemoryPropertyFlagBits::eHostVisible | (u32)vk::MemoryPropertyFlagBits::eHostCoherent;
+    }
+
+    extern "system" fn check_texture_readback_allocate(vk::Device device, vk::MemoryAllocateInfo* info, vk::AllocationCallbacks* allocator, mut vk::DeviceMemory* out) -> vk::Result {
+        *out = (vk::DeviceMemory)21;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_free_memory(vk::Device device, vk::DeviceMemory memory, vk::AllocationCallbacks* allocator) -> void {
+        if (memory != nullptr) freed_memory += 1;
+    }
+
+    extern "system" fn check_texture_readback_bind(vk::Device device, vk::Buffer buffer, vk::DeviceMemory memory, vk::DeviceSize offset) -> vk::Result {
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_create_pool(vk::Device device, vk::CommandPoolCreateInfo* info, vk::AllocationCallbacks* allocator, mut vk::CommandPool* out) -> vk::Result {
+        *out = (vk::CommandPool)22;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_destroy_pool(vk::Device device, vk::CommandPool pool, vk::AllocationCallbacks* allocator) -> void {
+        if (pool != nullptr) freed_pools += 1;
+    }
+
+    extern "system" fn check_texture_readback_allocate_command(vk::Device device, vk::CommandBufferAllocateInfo* info, mut vk::CommandBuffer* out) -> vk::Result {
+        *out = (vk::CommandBuffer)23;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_begin(vk::CommandBuffer command, vk::CommandBufferBeginInfo* info) -> vk::Result {
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_end_command(vk::CommandBuffer command) -> vk::Result {
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_barrier(vk::CommandBuffer command, vk::PipelineStageFlags src, vk::PipelineStageFlags dst,
+        vk::DependencyFlags flags, u32 memory_count, vk::MemoryBarrier* memory, u32 buffer_count,
+        vk::BufferMemoryBarrier* buffer, u32 image_count, vk::ImageMemoryBarrier* image) -> void {
+        barriers += 1;
+        if (image_count != 1 || image == nullptr) { failed = true; return; }
+        if (buffer_count == 0) {
+            if (image->oldLayout != vk::ImageLayout::eColorAttachmentOptimal || image->newLayout != vk::ImageLayout::eTransferSrcOptimal
+                || image->srcAccessMask != (u32)vk::AccessFlagBits::eColorAttachmentWrite
+                || image->dstAccessMask != (u32)vk::AccessFlagBits::eTransferRead) failed = true;
+        } else {
+            if (buffer_count != 1 || buffer == nullptr || image->oldLayout != vk::ImageLayout::eTransferSrcOptimal
+                || image->newLayout != vk::ImageLayout::eColorAttachmentOptimal
+                || buffer->srcAccessMask != (u32)vk::AccessFlagBits::eTransferWrite
+                || buffer->dstAccessMask != (u32)vk::AccessFlagBits::eHostRead
+                || (dst & (u32)vk::PipelineStageFlagBits::eHost) == 0) failed = true;
+        }
+    }
+
+    extern "system" fn check_texture_readback_copy(vk::CommandBuffer command, vk::Image image, vk::ImageLayout layout, vk::Buffer buffer, u32 count,
+        vk::BufferImageCopy* region) -> void {
+        copies += 1;
+        if (layout != vk::ImageLayout::eTransferSrcOptimal || count != 1 || region == nullptr
+            || region->bufferRowLength != 0 || region->bufferImageHeight != 0 || region->bufferOffset != 0
+            || region->imageOffset.x != 1 || region->imageOffset.y != 1
+            || region->imageExtent.width != 2 || region->imageExtent.height != 2 || region->imageExtent.depth != 1) failed = true;
+    }
+
+    extern "system" fn check_texture_readback_queue_submit(vk::Queue queue, u32 count, vk::SubmitInfo* submit, vk::Fence fence) -> vk::Result {
+        if (count != 1 || submit->pNext == nullptr || submit->waitSemaphoreCount != 0 || submit->signalSemaphoreCount != 1) {
+            failed = true;
+            return vk::Result::eErrorUnknown;
+        }
+        vk::TimelineSemaphoreSubmitInfo* timeline = (vk::TimelineSemaphoreSubmitInfo*)submit->pNext;
+        if (timeline->signalSemaphoreValueCount != 1 || timeline->pSignalSemaphoreValues[0] != signal + 1) failed = true;
+        signal = timeline->pSignalSemaphoreValues[0];
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_wait(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
+        if (fail_wait && info->pValues[0] == signal && signal == 2) return vk::Result::eErrorOutOfHostMemory;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_map(vk::Device device, vk::DeviceMemory memory, vk::DeviceSize offset, vk::DeviceSize size, vk::MemoryMapFlags flags, mut void** out) -> vk::Result {
+        *out = &gpu_bytes[0];
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_unmap(vk::Device device, vk::DeviceMemory memory) -> void {}
+
+    extern "system" fn check_texture_readback_create_view(vk::Device device, vk::ImageViewCreateInfo* info, vk::AllocationCallbacks* allocator, mut vk::ImageView* out) -> vk::Result {
+        *out = (vk::ImageView)24;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_texture_readback_destroy_view(vk::Device device, vk::ImageView view, vk::AllocationCallbacks* allocator) -> void {}
+    extern "system" fn check_texture_readback_destroy_image(vk::Device device, vk::Image image, vk::AllocationCallbacks* allocator) -> void {}
+
+    fn exercise() -> i32 {
+        rtvk::context_flags flags;
+        rtvk::context ctx(flags);
+        vk::vkCreateBuffer = &check_texture_readback_create_buffer;
+        vk::vkDestroyBuffer = &check_texture_readback_destroy_buffer;
+        vk::vkGetBufferMemoryRequirements = &check_texture_readback_requirements;
+        vk::vkGetPhysicalDeviceMemoryProperties = &check_texture_readback_properties;
+        vk::vkAllocateMemory = &check_texture_readback_allocate;
+        vk::vkFreeMemory = &check_texture_readback_free_memory;
+        vk::vkBindBufferMemory = &check_texture_readback_bind;
+        vk::vkCreateCommandPool = &check_texture_readback_create_pool;
+        vk::vkDestroyCommandPool = &check_texture_readback_destroy_pool;
+        vk::vkAllocateCommandBuffers = &check_texture_readback_allocate_command;
+        vk::vkBeginCommandBuffer = &check_texture_readback_begin;
+        vk::vkEndCommandBuffer = &check_texture_readback_end_command;
+        vk::vkCmdPipelineBarrier = &check_texture_readback_barrier;
+        vk::vkCmdCopyImageToBuffer = &check_texture_readback_copy;
+        vk::vkQueueSubmit = &check_texture_readback_queue_submit;
+        vk::vkWaitSemaphores = &check_texture_readback_wait;
+        vk::vkMapMemory = &check_texture_readback_map;
+        vk::vkUnmapMemory = &check_texture_readback_unmap;
+        vk::vkCreateImageView = &check_texture_readback_create_view;
+        vk::vkDestroyImageView = &check_texture_readback_destroy_view;
+        vk::vkDestroyImage = &check_texture_readback_destroy_image;
+
+        rtvk::texture source(@ctx);
+        source.image = (vk::Image)10;
+        source.format = vk::Format::eR8G8B8A8Unorm;
+        source.width = 4;
+        source.height = 4;
+        source.depth = 1;
+        source.mip_levels = 1;
+        rtvk::texture_view view(@ctx);
+        rt_texture_subresource_range subresource;
+        subresource.aspects = rt_texture_aspect_flag::texture_aspect_color;
+        subresource.mip_count = 1;
+        subresource.layer_count = 1;
+        if (!@view.set_texture(&source, subresource)) return 1;
+
+        rt_texture_range range;
+        range.aspects = rt_texture_aspect_flag::texture_aspect_color;
+        range.mip_count = 1;
+        range.layer_count = 1;
+        range.offset.width = 1;
+        range.offset.height = 1;
+        range.extent.width = 2;
+        range.extent.height = 2;
+        range.extent.depth = 1;
+        u08[16] output;
+        if (rtvk::read_texture_rgba8(@ctx, @view, range, &output[0], 16) || copies != 0) return 2;
+        @source.commit_access(vk::ImageLayout::eColorAttachmentOptimal,
+            (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput, (u32)vk::AccessFlagBits::eColorAttachmentWrite, true);
+        if (rtvk::read_texture_rgba8(@ctx, @view, range, &output[0], 15) || copies != 0) return 3;
+        rtvk::clear_error();
+        for (usize index = 0; index < 16; ++index) gpu_bytes[index] = (u08)(index + 10);
+        if (!rtvk::read_texture_rgba8(@ctx, @view, range, &output[0], 16) || failed || copies != 1 || barriers != 2
+            || freed_buffers != 1 || freed_pools != 1 || freed_memory != 1 || signal != 1) return 4;
+        for (usize index = 0; index < 16; ++index) if (output[index] != gpu_bytes[index]) return 5;
+
+        fail_wait = true;
+        for (usize index = 0; index < 16; ++index) output[index] = 0xcc;
+        if (rtvk::read_texture_rgba8(@ctx, @view, range, &output[0], 16) || ctx.readback.value != 2
+            || freed_buffers != 1 || freed_pools != 1 || freed_memory != 1) return 6;
+        for (usize index = 0; index < 16; ++index) if (output[index] != 0xcc) return 7;
+        fail_wait = false;
+        rtvk::clear_error();
+        if (!rtvk::read_texture_rgba8(@ctx, @view, range, &output[0], 16) || failed || ctx.readback.value != 0
+            || signal != 3 || freed_buffers != 3 || freed_pools != 3 || freed_memory != 3) return 8;
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_texture_readback() -> bool {
+    rtvk::clear_error();
+    return rutile_check::status(texture_readback_checks::exercise(), 0);
+}

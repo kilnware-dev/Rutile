@@ -25,33 +25,17 @@ silent success. Headless initialization accepts no optional features;
 swapchain and GLFW symbols are absent. Calls use an exclusive caller,
 like the core loader.
 
-Build `rt_software`, `test_software_clear`, `test_software_loader`,
-`test_software_rasterizer`, `test_software_triangle`, `test_software_draw`,
-`test_software_cube_vertex` and `test_software_cube_draw`.
-The loader fixture checks actual core library loading, clear/readback and
-absent swapchain on targets with native library loader support.
-The direct exported-ABI fixtures exercise native clear/readback, ownership,
-timeline, linked shader execution, perspective interpolation and actual
-depth and directional cube pixels without a GPU or a window.
+Build `rt_software` with the debug profile, prepare the actual linked shader
+fixtures as described in `tests/README.md`, then issue `run --tests rt_software`
+in the Crucible shell. The compiler launches its transient test runner against
+this same production shared library; there are no separate regression targets.
+The direct exported-ABI checks exercise native clear/readback, ownership,
+timeline, linked shader execution, perspective interpolation and actual depth
+and directional cube pixels without a GPU or a window. The independent public
+loader check lives in the existing `01_triangle` target.
 
-Generate the unchanged neutral shader sources' actual linked artifacts:
-
-```sh
-rtslc examples/01-triangle/shader.rtsl -o examples/01-triangle/shader.rtslp
-rtslc examples/02-spinning-cube/cube.rtsl -o examples/02-spinning-cube/cube.rtslp
-```
-
-From a shell with byte-preserving redirection, run the actual fixtures and
-optionally request their ASCII PPM outputs:
-
-```sh
-test_software_draw < examples/01-triangle/shader.rtslp
-test_software_draw ppm < examples/01-triangle/shader.rtslp > triangle.ppm
-test_software_triangle ppm < examples/01-triangle/shader.rtslp > reference.ppm
-test_software_cube_vertex < examples/02-spinning-cube/cube.rtslp
-test_software_cube_draw ppm < examples/02-spinning-cube/cube.rtslp > cube.ppm
-```
-
+The embedded checks retain `.build/software_draw.ppm`,
+`.build/software_reference.ppm` and `.build/software_cube_draw.ppm`.
 The triangle backend and private reference images agree exactly. The cube
 fixture checks the original mesh/camera at time zero and 0.6 seconds,
 independent interior color/depth samples, copied uniforms, depth attachment

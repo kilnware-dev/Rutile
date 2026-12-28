@@ -1,0 +1,42 @@
+include <std>;
+include <rutile>;
+import <std::lib>;
+import <rutile>;
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace backend_loading_checks {
+
+    fn exercise() -> i32 {
+        // Establish that the deliberately incomplete fixture exists and is
+        // loadable before testing rejection of its incomplete core ABI.
+        {
+            std::lib incomplete("test_incomplete_backend") ?? {
+                default: return 1;
+            };
+            void* entry = nullptr;
+            incomplete.get_address(@entry, "rtInit") ?? {
+                case void: yield;
+                default: return 2;
+            };
+        }
+
+        if (rt::LoadDevelopment("test_incomplete_backend") != rt_error::no_backend) { return 3; }
+        if (rt::Loaded() || rt::GetProcAddress("rtInit") != nullptr) { return 4; }
+
+        // Loading a complete backend must still work after an incomplete one.
+        if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) { return 5; }
+        if (!rt::Loaded() || rt::GetProcAddress("rtInit") == nullptr) { return 6; }
+        if (rt::GetProcAddress("not_a_rutile_function") != nullptr) { return 7; }
+        rt::Unload();
+        if (rt::Loaded() || rt::GetProcAddress("rtInit") != nullptr) { return 8; }
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_backend_loading() -> bool {
+    return rutile_check::status(backend_loading_checks::exercise(), 0);
+}

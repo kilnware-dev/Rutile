@@ -6,6 +6,10 @@ include <rutile_ext_glfw>;
 include "examples/shared/camera.cb";
 include "camera.cb";
 include "draw.cb";
+meta if (concept { typename std::build::Tests; }) {
+    include "checks.cb";
+    include "pixel_checks.cb";
+}
 
 import <clib>;
 import <std::fs>;

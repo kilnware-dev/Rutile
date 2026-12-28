@@ -12,3 +12,14 @@ include "draw.cb";
 include "commands.cb";
 include "lifetime.cb";
 include "unsupported.cb";
+meta if (concept { typename std::build::Tests; }) {
+    include "checks/artifact.cb";
+    include "checks/software_clear.cb";
+    include "checks/software_draw.cb";
+    include "checks/software_cube_draw.cb";
+    include "checks/software_cube_vertex.cb";
+    include "checks/software_rasterizer.cb";
+    include "checks/software_triangle.cb";
+    include "checks/software_interpreter.cb";
+    include "checks/voxel_shader.cb";
+}

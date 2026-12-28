@@ -1,0 +1,134 @@
+include <clib>;
+include <std>;
+include "backends/rt-software/interpreter/reader.cb";
+include "backends/rt-software/interpreter/invocation.cb";
+
+import <clib>;
+import <std::vector>;
+import <std::string_view>;
+import <std::error>;
+import "backends/rt-software/interpreter/reader.cb";
+import "backends/rt-software/interpreter/module.cb";
+import "backends/rt-software/interpreter/invocation.cb";
+
+import "artifact.cb";
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace voxel_shader_checks {
+
+    fn function_id(ir_module& program, std::string_view name, i32 stage) -> i32 {
+        for (usize index = 0; index < program.functions.size(); ++index) {
+            ir_function& definition = program.functions.data()[index];
+            if (definition.stage == stage && program.spelling(definition.name) == name) return (i32)index;
+        }
+        return -1;
+    }
+
+    fn mask_matches(ir_module& program, i32 function, f32 mask, f32 bit, bool expected) -> bool ! var {
+        ir_invocation invocation = begin_invocation(program, function);
+        i32 first = program.functions.data()[(usize)function].first_local;
+        ir_component value;
+        value.floating = mask;
+        set_parameter(@invocation, 0, program.locals.data()[(usize)first].type, &value, 1);
+        value.floating = bit;
+        set_parameter(@invocation, 1, program.locals.data()[(usize)(first + 1)].type, &value, 1);
+        for (usize i = 0; i < 128 && !invocation.complete; ++i) step(@invocation);
+        ir_value_view output = inspect_result(invocation) ?? {
+            case ir_value_view view: yield view;
+            default: return false;
+        };
+        return output.count == 1 && output.data[0].boolean == expected;
+    }
+
+    fn near(f32 value, f32 expected) -> bool {
+        return value >= expected - 0.0001 && value <= expected + 0.0001;
+    }
+
+    fn terrain_matches(ir_module& program, i32 function, f32 uv_x, f32 uv_y, f32 edge, f32 corner, bool dark) -> bool ! var {
+        ir_component[15] vertex;
+        vertex[3].floating = 1.0;
+        vertex[4].floating = 0.2;
+        vertex[5].floating = 0.4;
+        vertex[6].floating = 0.6;
+        vertex[8].floating = 1.0;
+        vertex[10].floating = 0.7;
+        vertex[11].floating = uv_x;
+        vertex[12].floating = uv_y;
+        vertex[13].floating = edge;
+        vertex[14].floating = corner;
+        ir_invocation invocation = begin_invocation(program, function);
+        i32 first = program.functions.data()[(usize)function].first_local;
+        set_parameter(@invocation, 0, program.locals.data()[(usize)first].type, &vertex[0], 15);
+        for (usize i = 0; i < 1024 && !invocation.complete; ++i) step(@invocation);
+        ir_value_view output = inspect_result(invocation) ?? {
+            case ir_value_view view: yield view;
+            default: return false;
+        };
+        f32 factor = 0.98 * 0.7;
+        if (dark) factor = factor * 0.82;
+        return output.count == 4 && near(output.data[0].floating, 0.2 * factor) &&
+            near(output.data[1].floating, 0.4 * factor) && near(output.data[2].floating, 0.6 * factor) &&
+            near(output.data[3].floating, 1.0);
+    }
+
+    fn water_matches(ir_module& program, i32 function) -> bool ! var {
+        ir_component[15] vertex;
+        vertex[3].floating = 1.0;
+        vertex[4].floating = 0.08;
+        vertex[5].floating = 0.42;
+        vertex[6].floating = 0.76;
+        vertex[8].floating = 1.0;
+        vertex[10].floating = 1.0;
+        ir_invocation invocation = begin_invocation(program, function);
+        i32 first = program.functions.data()[(usize)function].first_local;
+        set_parameter(@invocation, 0, program.locals.data()[(usize)first].type, &vertex[0], 15);
+        for (usize i = 0; i < 128 && !invocation.complete; ++i) step(@invocation);
+        ir_value_view output = inspect_result(invocation) ?? {
+            case ir_value_view view: yield view;
+            default: return false;
+        };
+        return output.count == 4 && near(output.data[0].floating, 0.112) &&
+            near(output.data[1].floating, 0.458) && near(output.data[2].floating, 0.804) &&
+            near(output.data[3].floating, 0.72);
+    }
+
+    fn exercise() -> i32 {
+        // Read the actual rtslc-generated voxel artifact through stdin.
+        std::vector<char> artifact;
+        @artifact.resize(32768) ?? {
+            case void: yield;
+            default: return 1;
+        };
+        mut char* text = @artifact.data();
+        usize length = 0;
+        if (!software_check_files::read("examples/08-voxel-renderer/voxel.rtslp", (mut u08*)text, artifact.size(), @length)) return 2;
+        ir_module program = read_ir(std::string_view(text, length)) ?? { default: return 3; };
+        i32 mask = function_id(program, "mask_bit", 0);
+        i32 terrain = function_id(program, "terrain", 2);
+        i32 water = function_id(program, "water", 2);
+        if (mask < 0 || terrain < 0 || water < 0 || function_id(program, "terrain", 1) < 0 ||
+            function_id(program, "water", 1) < 0) return 4;
+        for (i32 value = 0; value < 16; ++value) {
+            for (i32 bit = 1; bit <= 8; bit = bit * 2) {
+                bool expected = (value & bit) != 0;
+                if (!(mask_matches(program, mask, (f32)value, (f32)bit, expected) ?? { default: return 5; })) return 6;
+                if (!(mask_matches(program, mask, (f32)value - 0.001, (f32)bit, expected) ?? { default: return 7; })) return 8;
+                if (!(mask_matches(program, mask, (f32)value + 0.001, (f32)bit, expected) ?? { default: return 9; })) return 10;
+            }
+        }
+        if (!(terrain_matches(program, terrain, 0.05, 0.5, 1.0, 0.0, true) ?? { default: return 11; })) return 12;
+        if (!(terrain_matches(program, terrain, 0.05, 0.5, 0.0, 0.0, false) ?? { default: return 13; })) return 14;
+        if (!(terrain_matches(program, terrain, 0.05, 0.05, 0.0, 1.0, true) ?? { default: return 15; })) return 16;
+        if (!(terrain_matches(program, terrain, 0.5, 0.5, 15.0, 15.0, false) ?? { default: return 17; })) return 18;
+        if (!(water_matches(program, water) ?? { default: return 19; })) return 20;
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_voxel_shader() -> bool {
+    return rutile_check::status(voxel_shader_checks::exercise(), 0);
+}

@@ -4,6 +4,9 @@ include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 include "pixels.cb";
+meta if (concept { typename std::build::Tests; }) {
+    include "checks.cb";
+}
 
 import <clib>;
 import <std::fs>;

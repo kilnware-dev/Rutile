@@ -1,0 +1,187 @@
+include <std>;
+include <clib>;
+include <rtsl_ir>;
+
+import "api/constants.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/framebuffer_state.cb";
+import "resource/image.cb";
+import "resource/swapchain.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_view_state.cb";
+
+import "vk/vulkan.cb";
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace vulkan_framebuffer_checks {
+
+    u32 failure_step;
+    u32 pools_destroyed;
+    u32 invalid_pools_destroyed;
+    u32 timeline_waits;
+
+    extern "system" fn check_vulkan_framebuffer_create_pool(vk::Device device, vk::CommandPoolCreateInfo* info,
+        vk::AllocationCallbacks* allocator, mut vk::CommandPool* output) -> vk::Result {
+        if (info->queueFamilyIndex != 7) { return vk::Result::eErrorInitializationFailed; }
+        if (failure_step == 1) {
+            *output = (vk::CommandPool)(usize)0xdead;
+            return vk::Result::eErrorOutOfHostMemory;
+        }
+        *output = (vk::CommandPool)(usize)1;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_vulkan_framebuffer_allocate_commands(vk::Device device, vk::CommandBufferAllocateInfo* info,
+        mut vk::CommandBuffer* output) -> vk::Result {
+        if (info->commandPool != (vk::CommandPool)(usize)1 || info->commandBufferCount != 1) {
+            return vk::Result::eErrorInitializationFailed;
+        }
+        if (failure_step == 2) { return vk::Result::eErrorOutOfHostMemory; }
+        *output = (vk::CommandBuffer)(usize)2;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_vulkan_framebuffer_destroy_pool(vk::Device device, vk::CommandPool pool, vk::AllocationCallbacks* allocator) {
+        if (pool == (vk::CommandPool)(usize)0xdead) { invalid_pools_destroyed += 1; }
+        if (pool != nullptr) { pools_destroyed += 1; }
+    }
+
+    extern "system" fn check_vulkan_framebuffer_create_view(vk::Device device, vk::ImageViewCreateInfo* info,
+        vk::AllocationCallbacks* allocator, mut vk::ImageView* output) -> vk::Result {
+        *output = (vk::ImageView)info->image;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_vulkan_framebuffer_destroy_view(vk::Device device, vk::ImageView view, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn check_vulkan_framebuffer_destroy_image(vk::Device device, vk::Image image, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn check_vulkan_framebuffer_free_memory(vk::Device device, vk::DeviceMemory memory, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn check_vulkan_framebuffer_destroy_semaphore(vk::Device device, vk::Semaphore semaphore, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn check_vulkan_framebuffer_destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn check_vulkan_framebuffer_destroy_surface(vk::Instance instance, vk::SurfaceKHR surface, vk::AllocationCallbacks* allocator) {}
+
+    extern "system" fn check_vulkan_framebuffer_wait_semaphore(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
+        if (info->semaphoreCount != 1 || info->pValues[0] != 5) { return vk::Result::eErrorUnknown; }
+        timeline_waits += 1;
+        return vk::Result::eSuccess;
+    }
+
+    fn mock_texture(mut rtvk::texture& texture, vk::Format format, usize identity, u32 width) {
+        texture.image = (vk::Image)identity;
+        texture.format = format;
+        texture.width = width;
+        texture.height = 32;
+        texture.depth = 1;
+    }
+
+    fn exercise(mut rtvk::context& ctx, mut rtvk::context& other) -> i32 {
+        failure_step = 1;
+        if (rtvk::framebuffer_create(&ctx) != nullptr || ctx.live_framebuffers != 0
+            || pools_destroyed != 0 || invalid_pools_destroyed != 0) { return 1; }
+        rtvk::clear_error();
+        failure_step = 2;
+        if (rtvk::framebuffer_create(&ctx) != nullptr || ctx.live_framebuffers != 0
+            || pools_destroyed != 1 || invalid_pools_destroyed != 0) { return 2; }
+        rtvk::clear_error();
+        failure_step = 0;
+
+        mut rtvk::framebuffer* target = rtvk::framebuffer_create(&ctx);
+        if (target == nullptr || !target->owned_by(&ctx) || target->owned_by(&other)
+            || target->presentation_owner() != nullptr || target->renderable()
+            || ctx.live_framebuffers != 1 || target->color_view() != nullptr) { return 3; }
+
+        rtvk::texture color(@ctx);
+        rtvk::texture depth(@ctx);
+        rtvk::texture too_wide(@ctx);
+        rtvk::texture foreign(@other);
+        mock_texture(@color, vk::Format::eR8G8B8A8Unorm, 3, 64);
+        mock_texture(@depth, vk::Format::eD32Sfloat, 4, 64);
+        mock_texture(@too_wide, vk::Format::eD32Sfloat, 5, 65);
+        mock_texture(@foreign, vk::Format::eR8G8B8A8Unorm, 6, 64);
+        rtvk::texture_view color_view(@ctx);
+        rtvk::texture_view depth_view(@ctx);
+        rtvk::texture_view wrong_extent(@ctx);
+        rtvk::texture_view foreign_view(@other);
+
+        rt_texture_subresource_range color_range;
+        color_range.aspects = rt_texture_aspect_flag::texture_aspect_color;
+        color_range.mip_count = 1;
+        color_range.layer_count = 1;
+        rt_texture_subresource_range depth_range = color_range;
+        depth_range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
+        if (!@color_view.set_texture(&color, color_range) || !@depth_view.set_texture(&depth, depth_range)
+            || !@wrong_extent.set_texture(&too_wide, depth_range) || !@foreign_view.set_texture(&foreign, color_range)) { return 4; }
+
+        if (!@target->set_depth_view(&depth_view) || target->renderable()
+            || !@target->set_color_view(&color_view) || !target->renderable()
+            || !color_view.attached() || !depth_view.attached() || target->color_view() != &color_view) { return 5; }
+        rt_extent_3d extent = target->extent();
+        if (extent.width != 64 || extent.height != 32 || extent.depth != 1) { return 6; }
+        if (@target->set_depth_view(&wrong_extent) || target->depth_view() != &depth_view
+            || wrong_extent.attached() || !depth_view.attached()) { return 7; }
+        rtvk::clear_error();
+        if (@target->set_color_view(&foreign_view) || foreign_view.attached() || target->color_view() != &color_view) { return 8; }
+        rtvk::clear_error();
+        if (@target->set_color_view(&depth_view) || target->color_view() != &color_view) { return 9; }
+        rtvk::clear_error();
+        rtvk::image_base& source = color;
+        rtvk::texture_view borrowed(@ctx, source, color_view.native_handle());
+        if (@target->set_color_view(&borrowed) || borrowed.attached()) { return 10; }
+        rtvk::clear_error();
+
+        @target->retain_recording();
+        if (@target->set_color_view(nullptr) || !color_view.attached()) { return 11; }
+        rtvk::clear_error();
+        rtvk::framebuffer_destroy(target);
+        if (rtvk::error() != rt_error::improper_usage || ctx.live_framebuffers != 1) { return 12; }
+        rtvk::clear_error();
+        @target->release_recording();
+        ctx.submitted = 5;
+        @target->mark_used(5);
+        if (!@target->set_depth_view(nullptr) || depth_view.attached() || timeline_waits != 1) { return 13; }
+        rtvk::framebuffer_destroy(target);
+        if (ctx.live_framebuffers != 0 || color_view.attached() || timeline_waits != 2 || pools_destroyed != 2) { return 14; }
+
+        rtvk::swapchain presentation(@ctx);
+        if (presentation.frame.presentation_owner() != &presentation || !presentation.frame.owned_by(&ctx)
+            || ctx.live_framebuffers != 0) { return 15; }
+        rtvk::framebuffer_destroy(&presentation.frame);
+        if (rtvk::error() != rt_error::improper_usage || ctx.live_swapchains != 1) { return 16; }
+        rtvk::clear_error();
+        return 0;
+    }
+
+    fn exercise() -> i32 {
+        rtvk::context_flags flags;
+        rtvk::context ctx(flags);
+        rtvk::context other(flags);
+        ctx.family = 7;
+        vk::vkCreateCommandPool = &check_vulkan_framebuffer_create_pool;
+        vk::vkAllocateCommandBuffers = &check_vulkan_framebuffer_allocate_commands;
+        vk::vkDestroyCommandPool = &check_vulkan_framebuffer_destroy_pool;
+        vk::vkCreateImageView = &check_vulkan_framebuffer_create_view;
+        vk::vkDestroyImageView = &check_vulkan_framebuffer_destroy_view;
+        vk::vkDestroyImage = &check_vulkan_framebuffer_destroy_image;
+        vk::vkFreeMemory = &check_vulkan_framebuffer_free_memory;
+        vk::vkDestroySemaphore = &check_vulkan_framebuffer_destroy_semaphore;
+        vk::vkDestroySwapchainKHR = &check_vulkan_framebuffer_destroy_swapchain;
+        vk::vkDestroySurfaceKHR = &check_vulkan_framebuffer_destroy_surface;
+        vk::vkWaitSemaphores = &check_vulkan_framebuffer_wait_semaphore;
+        i32 status = exercise(@ctx, @other);
+        if (status != 0) { return status; }
+        if (ctx.live_framebuffers != 0 || ctx.live_textures != 0 || ctx.live_texture_views != 0
+            || other.live_textures != 0 || other.live_texture_views != 0 || ctx.live_swapchains != 0
+            || invalid_pools_destroyed != 0) { return 17; }
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_vulkan_framebuffer() -> bool {
+    rtvk::clear_error();
+    return rutile_check::status(vulkan_framebuffer_checks::exercise(), 0);
+}

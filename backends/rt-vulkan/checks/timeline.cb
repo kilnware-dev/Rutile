@@ -1,0 +1,79 @@
+
+import "rutile.cb";
+import "api/constants.cb";
+import "context/main.cb";
+import "error.cb";
+import "resource/queue.cb";
+import "vk/vulkan.cb";
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace timeline_checks {
+
+    u64 counter = 0;
+    u64 native_wait = 0;
+    u64 native_signal = 0;
+    u32 submits = 0;
+    bool fail_submit = false;
+
+    extern "system" fn check_timeline_read_counter(vk::Device device, vk::Semaphore semaphore, mut u64* value) -> vk::Result {
+        *value = counter;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_timeline_wait_semaphore(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
+        if (info->semaphoreCount != 1 || info->pValues == nullptr) return vk::Result::eErrorUnknown;
+        native_wait = info->pValues[0];
+        counter = native_wait;
+        return vk::Result::eSuccess;
+    }
+
+    extern "system" fn check_timeline_submit(vk::Queue queue, u32 count, vk::SubmitInfo* infos, vk::Fence fence) -> vk::Result {
+        submits += 1;
+        if (count != 1 || infos->pNext == nullptr || infos->waitSemaphoreCount != 1 || infos->signalSemaphoreCount != 1)
+            return vk::Result::eErrorUnknown;
+        vk::TimelineSemaphoreSubmitInfo* timeline = (vk::TimelineSemaphoreSubmitInfo*)infos->pNext;
+        if (timeline->waitSemaphoreValueCount != 1 || timeline->signalSemaphoreValueCount != 1)
+            return vk::Result::eErrorUnknown;
+        native_wait = timeline->pWaitSemaphoreValues[0];
+        native_signal = timeline->pSignalSemaphoreValues[0];
+        if (fail_submit) return vk::Result::eErrorOutOfHostMemory;
+        return vk::Result::eSuccess;
+    }
+
+    fn exercise() -> i32 {
+        rtvk::context_flags flags;
+        rtvk::context ctx(flags);
+        rtvk::virtual_queue queue(@ctx);
+        vk::vkGetSemaphoreCounterValue = &check_timeline_read_counter;
+        vk::vkWaitSemaphores = &check_timeline_wait_semaphore;
+        vk::vkQueueSubmit = &check_timeline_submit;
+
+        ctx.submitted = 4;
+        counter = 1;
+        if (ctx.reached(4) || !ctx.reached(1) || !ctx.reached(0)) return 1;
+        if (!ctx.wait_value(4) || native_wait != 4 || !ctx.reached(4)) return 2;
+        if (ctx.wait_value(9) || rtvk::error() != rt_error::improper_usage) return 3;
+        rtvk::clear_error();
+
+        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)2);
+        if (submits != 1 || native_wait != 2 || native_signal != 5 || ctx.submitted != 5 || ctx.reached(5)) return 4;
+        fail_submit = true;
+        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)5);
+        if (submits != 2 || native_signal != 6 || ctx.submitted != 5 || rtvk::error() != rt_error::out_of_host_memory) return 5;
+        rtvk::clear_error();
+        fail_submit = false;
+        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)5);
+        if (submits != 3 || ctx.submitted != 6 || native_signal != 6) return 6;
+        if ((u64)rtvk::virtual_queue_flush(&ctx, &queue) != 6) return 7;
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_timeline() -> bool {
+    rtvk::clear_error();
+    return rutile_check::status(timeline_checks::exercise(), 0);
+}

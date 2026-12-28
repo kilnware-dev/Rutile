@@ -23,5 +23,12 @@ For a bounded run pass `--frames N`; this disables interactive camera updates,
 uses deterministic 60 Hz rotation steps, and exits only after N frames have
 actually been presented (unless a rendering error occurs).
 
-The independent `test_cube_math` target tests vertex geometry, winding, camera
+The embedded `cube_math` check tests vertex geometry, winding, camera
 movement, projection and matrix layout without needing a GPU or a window.
+
+With the debug profile, build the existing example target and use `run --tests 02_spinning_cube` in the Crucible shell to run its embedded CPU check without launching the example.
+
+The embedded `cube_pixels` check loads the actual linked `cube.rtslp` artifact from this example
+and uses the real headless Vulkan backend, with no GLFW window. Run the existing
+example in test mode from the project root after generating the shader artifact
+and building `rt_vulkan`. The verified scene capture is retained as `.build/cube_pixels.ppm`.

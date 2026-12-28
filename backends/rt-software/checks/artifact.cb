@@ -1,0 +1,47 @@
+include <clib>;
+
+import <clib>;
+
+extern "C" fn fgetc(mut void* stream) -> i32;
+extern "C" fn fputc(i32 character, mut void* stream) -> i32;
+extern "C" fn fputs(char* text, mut void* stream) -> i32;
+extern "C" fn ferror(mut void* stream) -> i32;
+
+namespace software_check_files {
+
+    export fn read(char* path, mut u08* data, usize capacity, mut usize& length) -> bool {
+        mut void* input = clib::fopen(path, "rb");
+        if (input == nullptr) return false;
+        bool ok = true;
+        length = 0;
+        while (true) {
+            i32 value = fgetc(input);
+            if (value < 0) break;
+            if (length == capacity) { ok = false; break; }
+            data[length] = (u08)value;
+            ++length;
+        }
+        if (ferror(input) != 0) ok = false;
+        if (clib::fclose(input) != 0) return false;
+        return ok;
+    }
+
+    export fn ppm(char* path, u08* pixels, usize stride) -> bool {
+        mut void* output = clib::fopen(path, "wb");
+        if (output == nullptr) return false;
+        bool ok = fputs("P3\n128 128\n255\n", output) >= 0;
+        for (usize y = 0; y < 128; ++y) {
+            for (usize x = 0; x < 128; ++x) {
+                for (usize lane = 0; lane < 3; ++lane) {
+                    i32 value = (i32)pixels[(y * 128 + x) * stride + lane];
+                    if (fputc(48 + value / 100, output) < 0 || fputc(48 + (value / 10) % 10, output) < 0 ||
+                        fputc(48 + value % 10, output) < 0 || fputc(32, output) < 0) ok = false;
+                }
+            }
+            if (fputc(10, output) < 0) ok = false;
+        }
+        if (clib::fclose(output) != 0) return false;
+        return ok;
+    }
+
+}

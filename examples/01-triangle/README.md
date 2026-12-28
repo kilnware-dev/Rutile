@@ -39,3 +39,8 @@ RGBA with alpha 1. No uniform buffer is required.
 The example requires the Vulkan backend's linked RTSL artifact, graphics
 pipeline and draw-command support; the example alone does not provide
 that backend implementation.
+
+The embedded `triangle_pixels` check loads the actual linked `shader.rtslp` artifact from this example
+and uses the real headless Vulkan backend, with no GLFW window. Run the existing
+example in test mode from the project root after generating the shader artifact
+and building `rt_vulkan`. The check verifies triangle coverage and directional colors.

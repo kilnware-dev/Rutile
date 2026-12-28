@@ -1,7 +1,7 @@
 # Voxel renderer
 
 The original deterministic terrain and water generator is ported in
-`terrain.cb` and `world.cb`. The independent `test_voxel_world` fixture checks
+`terrain.cb` and `world.cb`. The embedded `voxel_world` check verifies
 terrain/water mesh lengths, vertex ABI and byte digests against the old
 generator (302,928 terrain and 9,270 water vertices). It also verifies that the
 terrain's color, normal and integral 0..15 edge/corner masks are face-constant.
@@ -28,15 +28,10 @@ rtslc examples/08-voxel-renderer/voxel.rtsl -o examples/08-voxel-renderer/voxel.
 ```
 
 All four emitted SPIR-V stage modules validate with the Vulkan 1.0 validator.
-The private `test_voxel_shader` executable consumes that actual artifact on
-stdin and executes its helper and fragment functions to check all mask/bit
-combinations (including small rounding perturbations), terrain edge/corner
-shading and water color/alpha. Run it from a shell with byte-preserving
-redirection:
-
-```sh
-test_voxel_shader < examples/08-voxel-renderer/voxel.rtslp
-```
+The embedded `check_voxel_shader` in `rt_software` consumes that actual artifact
+and executes helper and fragment functions to check all mask/bit combinations,
+terrain edge/corner shading and water color/alpha. Run it as part of
+`run --tests rt_software` after preparing the real shader fixtures.
 
 Build `08_voxel_renderer` and its actual Vulkan and GLFW extension dependencies.
 Launch from the project root and optionally pass a different linked artifact
@@ -45,3 +40,10 @@ presented frames to succeed. The CPU mesh and shader fixtures do not require
 a window or GPU. Native presentation and multi-draw depth/blend behavior
 require the corresponding backend integration and are not demonstrated by
 the shader checks alone.
+
+With the debug profile, build the existing example target and use `run --tests 08_voxel_renderer` in the Crucible shell to run its embedded CPU check without launching the example.
+
+The embedded `voxel_pixels` check loads the actual linked `voxel.rtslp` artifact from this example
+and uses the real headless Vulkan backend, with no GLFW window. Run the existing
+example in test mode from the project root after generating the shader artifact
+and building `rt_vulkan`. The verified scene capture is retained as `.build/voxel_pixels.ppm`.

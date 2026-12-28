@@ -1,0 +1,129 @@
+include <rtsl_ir>;
+include <std>;
+include <clib>;
+include "transpiler/main.cb";
+import <rtsl_ir>;
+import <std::string>;
+import <std::string_view>;
+import <std::memory>;
+import <std::error>;
+import <clib>;
+import "transpiler/main.cb";
+extern "C" fn fgetc(mut void* stream) -> i32;
+extern "C" fn fputc(i32 character, mut void* stream) -> discard i32;
+
+include "tests/check_result.cb";
+import "tests/check_result.cb";
+
+namespace transpiler_checks {
+
+    fn read_file(char* path, mut std::string& text) -> bool {
+        mut void* stream = clib::fopen(path, "rb");
+        if (stream == nullptr) return false;
+        bool ok = true;
+        i32 byte = fgetc(stream);
+        while (byte >= 0 && ok) {
+            @text.push_back((char)byte) ?? {
+                case void: yield;
+                default: ok = false; yield;
+            };
+            byte = fgetc(stream);
+        }
+        if (clib::fclose(stream) != 0) ok = false;
+        return ok;
+    }
+
+    fn exercise(char* input, char* vertex, char* fragment, char* entry) -> i32 {
+        std::string text;
+        if (!read_file(input, @text)) return 2;
+        ir_module ir;
+        identifier_table names;
+        read_ir(text, @ir, @names) ?? {
+            case void: yield;
+            default failure: return 1;
+        };
+            for (i32 stage = 1; stage <= 2; ++stage) {
+                spirv_module target;
+                bool lowered = false;
+                if (entry != nullptr) {
+                lowered = lower_spirv(ir, names, (shader_stage)stage, std::string_view(entry), @target) ?? {
+                    case bool value: yield value;
+                    default: return 3;
+                };
+                } else {
+                lowered = lower_spirv(ir, names, (shader_stage)stage, @target) ?? {
+                    case bool value: yield value;
+                    default: return 3;
+                };
+                }
+                if (!lowered) return 3;
+                usize count = target.word_count();
+                mut u32* data = nullptr;
+                std::malloc(count * #sizeof(u32), #alignof(u32)) ?? {
+                    case mut void* value: data = (mut u32*)value; yield;
+                    default: return 4;
+                };
+                bool copied = target.copy(data, count) && !target.copy(data, count - 1);
+                char* output = fragment;
+                if (stage == 1) output = vertex;
+                mut void* stream = clib::fopen(output, "wb");
+                if (stream == nullptr) {
+                    std::free(data);
+                    return 4;
+                }
+                // Sample uses the exact caller-owned Vulkan word buffer.
+                for (usize index = 0; index < count; ++index)
+                    for (u32 shift = 0; shift < 32; shift += 8)
+                        if (fputc((i32)((data[index] >> shift) & 255), stream) < 0) copied = false;
+                std::free(data);
+                if (clib::fclose(stream) != 0 || !copied) return 4;
+            }
+        return 0;
+    }
+
+}
+
+#["test"]
+fn check_transpiler_cube() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/cube.rtslp", ".build/test-fixtures/cube.vert.spv", ".build/test-fixtures/cube.frag.spv", nullptr), 0);
+}
+
+#["test"]
+fn check_transpiler_selection() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/selection.rtslp", ".build/test-fixtures/selection.vert.spv", ".build/test-fixtures/selection.frag.spv", nullptr), 0);
+}
+
+#["test"]
+fn check_transpiler_backward() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/backward.rtslp", ".build/test-fixtures/backward.vert.spv", ".build/test-fixtures/backward.frag.spv", nullptr), 3);
+}
+
+#["test"]
+fn check_transpiler_merge_value() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/merge_value.rtslp", ".build/test-fixtures/merge_value.vert.spv", ".build/test-fixtures/merge_value.frag.spv", nullptr), 3);
+}
+
+#["test"]
+fn check_transpiler_multi_terrain() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_terrain.vert.spv", ".build/test-fixtures/multi_terrain.frag.spv", "terrain"), 0);
+}
+
+#["test"]
+fn check_transpiler_multi_water() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_water.vert.spv", ".build/test-fixtures/multi_water.frag.spv", "water"), 0);
+}
+
+#["test"]
+fn check_transpiler_multi_missing() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/multi.rtslp", ".build/test-fixtures/multi_missing.vert.spv", ".build/test-fixtures/multi_missing.frag.spv", "missing"), 3);
+}
+
+#["test"]
+fn check_transpiler_voxel_terrain() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/voxel_operations.rtslp", ".build/test-fixtures/voxel_terrain.vert.spv", ".build/test-fixtures/voxel_terrain.frag.spv", "terrain"), 0);
+}
+
+#["test"]
+fn check_transpiler_voxel_water() -> bool {
+    return rutile_check::status(transpiler_checks::exercise(".build/test-fixtures/voxel_operations.rtslp", ".build/test-fixtures/voxel_water.vert.spv", ".build/test-fixtures/voxel_water.frag.spv", "water"), 0);
+}

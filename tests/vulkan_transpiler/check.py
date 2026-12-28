@@ -1,23 +1,27 @@
-"""Validate private Vulkan lowering of neutral linked shader artifacts."""
+"""Prepare real shader artifacts and validate embedded Vulkan check output."""
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
+import shutil
 
-compiler, transpiler, validator = [Path(arg).resolve() for arg in sys.argv[1:]]
+root = Path(__file__).resolve().parents[2]
 fixtures = Path(__file__).parent / "fixtures"
-with tempfile.TemporaryDirectory() as directory:
-    work = Path(directory)
-    linked = work / "linked.rtslp"
-    vertex, fragment = work / "vertex.spv", work / "fragment.spv"
-    for fixture in ("cube.rtsl", "selection.rtsl"):
-        subprocess.run([compiler, fixtures / fixture, "-o", linked], check=True)
-        subprocess.run([transpiler, linked, vertex, fragment], check=True)
-        for stage in (vertex, fragment):
-            subprocess.run([validator, "--target-env", "vulkan1.0", stage], check=True)
-    # The canonical verifier accepts branch targets within a function. The
-    # Vulkan subset rejects a backward branch until structured loops exist.
-    original = linked.read_text().splitlines()
+work = root / ".build" / "test-fixtures"
+
+
+def prepare(compiler):
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    for directory, name in (("01-triangle", "shader"), ("02-spinning-cube", "cube"),
+                            ("08-voxel-renderer", "voxel")):
+        source = root / "examples" / directory / (name + ".rtsl")
+        subprocess.run([compiler, source, "-o", source.with_suffix(".rtslp")], check=True)
+    position = root / "tests/software_triangle/position_read.rtsl"
+    subprocess.run([compiler, position, "-o", position.with_suffix(".rtslp")], check=True)
+    for name in ("cube", "selection", "voxel_operations"):
+        subprocess.run([compiler, fixtures / (name + ".rtsl"), "-o", work / (name + ".rtslp")], check=True)
+    original = (work / "selection.rtslp").read_text().splitlines()
     rows = original.copy()
     for i, row in enumerate(rows):
         fields = row.split()
@@ -27,36 +31,22 @@ with tempfile.TemporaryDirectory() as directory:
             break
     else:
         raise AssertionError("selection fixture has no conditional branch")
-    linked.write_text("\n".join(rows) + "\n")
-    result = subprocess.run([transpiler, linked, vertex, fragment])
-    assert result.returncode == 3, result
-    # A branch-local arithmetic result cannot be reused after the merge.
+    (work / "backward.rtslp").write_text("\n".join(rows) + "\n")
     rows = original.copy()
-    arm_value = next(row.split()[1] for row in rows
-                     if row.startswith("inst ") and row.split()[2:4] == ["15", "4"])
+    arm_value = next(row.split()[1] for row in rows if row.startswith("inst ") and row.split()[2:4] == ["15", "4"])
     for i in range(len(rows) - 1, -1, -1):
         fields = rows[i].split()
         if fields[:1] == ["inst"] and fields[2] == "15":
             fields[5] = arm_value
             rows[i] = " ".join(fields)
             break
-    linked.write_text("\n".join(rows) + "\n")
-    result = subprocess.run([transpiler, linked, vertex, fragment])
-    assert result.returncode == 3, result
-    # Two programs in one linked artifact select independent stage pairs.
+    (work / "merge_value.rtslp").write_text("\n".join(rows) + "\n")
     selection = (fixtures / "selection.rtsl").read_text()
     first = selection.index("#[stage")
     multi = work / "multi.rtsl"
     multi.write_text(selection[:first] + selection[first:].replace("fn main", "fn terrain") +
                      selection[first:].replace("fn main", "fn water"))
-    subprocess.run([compiler, multi, "-o", linked], check=True)
-    for name in ("terrain", "water"):
-        subprocess.run([transpiler, linked, vertex, fragment, name], check=True)
-        for stage in (vertex, fragment):
-            subprocess.run([validator, "--target-env", "vulkan1.0", stage], check=True)
-    assert subprocess.run([transpiler, linked, vertex, fragment, "missing"]).returncode == 3
-    # Old voxel math: the integral mask decoding is equivalent on the
-    # original mesh, without introducing floating remainder semantics.
+    subprocess.run([compiler, multi, "-o", work / "multi.rtslp"], check=True)
     for mask in range(16):
         for bit in (1, 2, 4, 8):
             reduced = mask
@@ -64,9 +54,20 @@ with tempfile.TemporaryDirectory() as directory:
                 if bit < high and reduced >= high:
                     reduced -= high
             assert (reduced >= bit) == bool(mask & bit)
-    subprocess.run([compiler, fixtures / "voxel_operations.rtsl", "-o", linked], check=True)
-    for name in ("terrain", "water"):
-        subprocess.run([transpiler, linked, vertex, fragment, name], check=True)
-        for stage in (vertex, fragment):
-            subprocess.run([validator, "--target-env", "vulkan1.0", stage], check=True)
-print("PASS matrix uniforms, cube lighting and nested selections; invalid flow rejected")
+
+
+def validate(validator):
+    for name in ("cube", "selection", "multi_terrain", "multi_water", "voxel_terrain", "voxel_water"):
+        for stage in ("vert", "frag"):
+            subprocess.run([validator, "--target-env", "vulkan1.0", work / f"{name}.{stage}.spv"], check=True)
+    print("PASS independently validated embedded Vulkan test outputs")
+
+
+if __name__ == "__main__":
+    action, executable = sys.argv[1:]
+    if action == "prepare":
+        prepare(Path(executable).resolve())
+    elif action == "validate":
+        validate(Path(executable).resolve())
+    else:
+        raise SystemExit("Use prepare <rtslc> or validate <spirv-val>.")
