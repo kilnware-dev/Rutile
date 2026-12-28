@@ -1,0 +1,47 @@
+// Design pending: preserve the old primitive input and output strip intent.
+// Exact primitive/strip types, initialization and completion rules remain open.
+// The user confirmed that emit x updates the implicit return value through
+// ordinary operator<-, and end is a typed constant selecting its overload.
+
+struct Point {
+    vec2 position;
+    vec4 color;
+};
+
+struct Vertex : Position {
+    vec4 color;
+};
+
+fn make_vertex(vec2 point, vec4 color) -> Vertex {
+    Vertex result;
+    result.position = vec4(point, 0.0, 1.0);
+    result.color = color;
+    return result;
+}
+
+#[stage : vertex]
+fn main(Point point) -> Vertex {
+    return make_vertex(point.position, point.color);
+}
+
+#[stage : geometry]
+fn main(triangle<Vertex> input) -> triangle_strip<Vertex, 8> {
+    vec2 shadow_offset = vec2(0.11, -0.12);
+    vec4 shadow_color = vec4(0.02, 0.03, 0.06, 1.0);
+
+    // One shadow triangle, end that strip, then the original triangle.
+    emit make_vertex(vec2(input[0].position.x, input[0].position.y) + shadow_offset, shadow_color);
+    emit make_vertex(vec2(input[1].position.x, input[1].position.y) + shadow_offset, shadow_color);
+    emit make_vertex(vec2(input[2].position.x, input[2].position.y) + shadow_offset, shadow_color);
+    emit end;
+    emit input[0];
+    emit input[1];
+    emit input[2];
+    // The final completion rule still needs a decision; no extra terminator
+    // or return syntax is assumed in this proposal.
+}
+
+#[stage : fragment]
+fn main(Vertex vertex) -> vec4 {
+    return vertex.color;
+}

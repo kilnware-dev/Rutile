@@ -1,0 +1,147 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/buffer.cb";
+import "resource/resource.cb";
+
+import <std::memory>;
+import <std::bytes>;
+import <std::vector>;
+import <std::error>;
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // One descriptor set and optional upload owned by the acquired frame.
+    // The swapchain retires it only after the submission timeline completes.
+    export class uniform_submission {
+        vk::DescriptorPool pool;
+        vk::DescriptorSet descriptor;
+        mut buffer* upload;
+
+        fn release(mut this, context& ctx) {
+            if (this.pool != nullptr) {
+                vk::vkDestroyDescriptorPool(ctx.device, this.pool, nullptr);
+            }
+            this.pool = nullptr;
+            this.descriptor = nullptr;
+            if (this.upload != nullptr) {
+                discard $*this.upload;
+                std::free(this.upload);
+                this.upload = nullptr;
+            }
+        }
+
+        fn prepare(mut this, mut context& ctx, vk::DescriptorSetLayout layout,
+                   u32 binding, u08* bytes, mut buffer* external, rt_buffer_range range) -> bool {
+            @this.release(ctx);
+            if (layout == nullptr || range.size == 0 || (bytes == nullptr && external == nullptr)
+                || (bytes != nullptr && external != nullptr) || (external == nullptr && range.offset != 0)) {
+                set_error(rt_error::improper_usage, "invalid uniform submission");
+                return false;
+            }
+            mut buffer* selected = external;
+            if (selected == nullptr) {
+                this.upload = (mut buffer*)allocate_storage(#sizeof(buffer), #alignof(buffer));
+                if (this.upload == nullptr) {
+                    set_error(rt_error::out_of_host_memory, "uniform upload");
+                    return false;
+                }
+                discard new buffer(@ctx) @ (this.upload);
+                selected = this.upload;
+                @selected->set_storage(rt_memory_type::host_memory, range.size);
+                if (error() != rt_error::success) { @this.release(ctx); return false; }
+                mut u08* mapped = @selected->map(range);
+                if (mapped == nullptr) { @this.release(ctx); return false; }
+                std::bytes::copy(mapped, bytes, range.size);
+                @selected->unmap();
+            }
+            vk::Buffer native = selected->uniform_buffer(range);
+            if (native == nullptr) { @this.release(ctx); return false; }
+
+            vk::DescriptorPoolSize size;
+            size.type = vk::DescriptorType::eUniformBuffer;
+            size.descriptorCount = 1;
+            vk::DescriptorPoolCreateInfo pool_info;
+            pool_info.maxSets = 1;
+            pool_info.poolSizeCount = 1;
+            pool_info.pPoolSizes = &size;
+            vk::DescriptorPool pending_pool;
+            if (!vk_check(vk::vkCreateDescriptorPool(ctx.device, &pool_info, nullptr, &pending_pool), "create uniform descriptor pool")) {
+                @this.release(ctx);
+                return false;
+            }
+            this.pool = pending_pool;
+            vk::DescriptorSetAllocateInfo alloc;
+            alloc.descriptorPool = this.pool;
+            alloc.descriptorSetCount = 1;
+            alloc.pSetLayouts = &layout;
+            vk::DescriptorSet pending_set;
+            if (!vk_check(vk::vkAllocateDescriptorSets(ctx.device, &alloc, &pending_set), "allocate uniform descriptor set")) {
+                @this.release(ctx);
+                return false;
+            }
+            this.descriptor = pending_set;
+            vk::DescriptorBufferInfo info;
+            info.buffer = native;
+            info.offset = (vk::DeviceSize)range.offset;
+            info.range = (vk::DeviceSize)range.size;
+            vk::WriteDescriptorSet write;
+            write.dstSet = this.descriptor;
+            write.dstBinding = binding;
+            write.descriptorCount = 1;
+            write.descriptorType = vk::DescriptorType::eUniformBuffer;
+            write.pBufferInfo = &info;
+            vk::vkUpdateDescriptorSets(ctx.device, 1, &write, 0, nullptr);
+            return true;
+        }
+    }
+
+    // Per-frame ownership: every draw has an independent descriptor set
+    // and optional upload. No set can be rewritten before queue retirement.
+    export class uniform_submission_batch {
+        fn release(mut this, context& ctx) {
+            mut uniform_submission* entries = @this.entries.data();
+            for (usize index = 0; index < this.entries.size(); ++index)
+                @entries[index].release(ctx);
+            @this.entries.clear();
+        }
+
+        fn prepare(mut this, mut context& ctx, vk::DescriptorSetLayout layout,
+            u32 binding, u08* bytes, mut buffer* external, rt_buffer_range range) -> vk::DescriptorSet {
+            mut uniform_submission& entry = @this.entries.emplace_back() ?? {
+                case mut uniform_submission& value: yield @value;
+                default:
+                    set_error(rt_error::out_of_host_memory, "uniform submission batch");
+                    return nullptr;
+            };
+            if (!@entry.prepare(@ctx, layout, binding, bytes, external, range)) {
+                @this.entries.pop_back();
+                return nullptr;
+            }
+            return entry.descriptor;
+        }
+
+      private:
+        std::vector<uniform_submission> entries;
+    }
+
+    export fn create_uniform_layout(context& ctx, u32 binding) -> vk::DescriptorSetLayout {
+        vk::DescriptorSetLayoutBinding entry;
+        entry.binding = binding;
+        entry.descriptorType = vk::DescriptorType::eUniformBuffer;
+        entry.descriptorCount = 1;
+        entry.stageFlags = (u32)vk::ShaderStageFlagBits::eVertex | (u32)vk::ShaderStageFlagBits::eFragment;
+        vk::DescriptorSetLayoutCreateInfo info;
+        info.bindingCount = 1;
+        info.pBindings = &entry;
+        vk::DescriptorSetLayout result;
+        if (!vk_check(vk::vkCreateDescriptorSetLayout(ctx.device, &info, nullptr, &result), "create uniform descriptor layout")) {
+            return nullptr;
+        }
+        return result;
+    }
+
+}

@@ -1,0 +1,479 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/resource.cb";
+import "resource/handles.cb";
+import "resource/program_pipeline.cb";
+import "resource/uniform_submission.cb";
+
+import <std::string>;
+import <std::string_view>;
+import <std::vector>;
+import <std::memory>;
+import <std::error>;
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    class vertex_attribute {
+        std::string name;
+        usize offset;
+        rt_format format;
+        u32 location;
+        bool mapped;
+    }
+
+    // Only the currently supported scalar/vector f32 vertex formats are
+    // accepted. No private hardcoded mapping from attribute names to locations.
+    fn vertex_format(rt_format format) -> vk::Format {
+        if (format == rt_format::r32_sfloat) { return vk::Format::eR32Sfloat; }
+        if (format == rt_format::rg32_sfloat) { return vk::Format::eR32G32Sfloat; }
+        if (format == rt_format::rgb32_sfloat) { return vk::Format::eR32G32B32Sfloat; }
+        if (format == rt_format::rgba32_sfloat) { return vk::Format::eR32G32B32A32Sfloat; }
+        return vk::Format::eUndefined;
+    }
+
+    fn vertex_format_size(rt_format format) -> usize {
+        if (format == rt_format::r32_sfloat) { return 4; }
+        if (format == rt_format::rg32_sfloat) { return 8; }
+        if (format == rt_format::rgb32_sfloat) { return 12; }
+        if (format == rt_format::rgba32_sfloat) { return 16; }
+        return 0;
+    }
+
+    export class program {
+        fn program(mut context& ctx)
+            : this.owner = &ctx {
+            ctx.live_programs += 1;
+        }
+
+        delete fn program(program& other);
+        delete fn program(program$ other);
+
+        fn ~program() {
+            @this.release_link();
+            this.owner->live_programs -= 1;
+        }
+
+        fn owned_by(this, context* ctx) -> bool {
+            return this.owner == ctx;
+        }
+
+        fn retain_recording(mut this) {
+            this.recordings += 1;
+        }
+
+        fn release_recording(mut this) {
+            this.recordings -= 1;
+        }
+
+        fn recorded(this) -> bool {
+            return this.recordings != 0;
+        }
+
+        fn mark_used(mut this, u64 value) {
+            this.last_use = value;
+        }
+
+        fn wait_for_use(this) -> bool {
+            return this.owner->wait_value(this.last_use);
+        }
+
+        fn release_pipeline(mut this) {
+            vk::vkDestroyPipeline(this.owner->device, this.pipeline, nullptr);
+            this.pipeline = nullptr;
+            this.pipeline_format = vk::Format::eUndefined;
+            this.pipeline_depth_format = vk::Format::eUndefined;
+        }
+
+        fn release_link(mut this) {
+            @this.release_pipeline();
+            vk::vkDestroyPipelineLayout(this.owner->device, this.native_layout, nullptr);
+            vk::vkDestroyDescriptorSetLayout(this.owner->device, this.uniform_layout, nullptr);
+            this.uniform_layout = nullptr;
+            @this.uniform_name.clear();
+            this.uniform_size = 0;
+            vk::vkDestroyShaderModule(this.owner->device, this.vertex_shader, nullptr);
+            vk::vkDestroyShaderModule(this.owner->device, this.fragment_shader, nullptr);
+            this.native_layout = nullptr;
+            this.vertex_shader = nullptr;
+            this.fragment_shader = nullptr;
+            mut vertex_attribute* attributes = @this.attributes.data();
+            for (usize index = 0; index < this.attributes.size(); ++index) {
+                attributes[index].mapped = false;
+            }
+        }
+
+        fn set_source(mut this, std::string_view entry, u08* bytes, usize byte_count) -> bool {
+            if (this.recorded()) {
+                set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+                return false;
+            }
+            if (entry.empty() || bytes == nullptr || byte_count == 0) {
+                set_error(rt_error::improper_usage, "empty linked shader artifact or entry point");
+                return false;
+            }
+
+            std::string pending_source;
+            @pending_source.assign((char*)bytes, byte_count) ?? {
+                case void: yield;
+                default: {
+                    set_error(rt_error::out_of_host_memory, "shader source storage");
+                    return false;
+                }
+            };
+            std::string pending_entry;
+            @pending_entry.assign(entry.data(), entry.size()) ?? {
+                case void: yield;
+                default: {
+                    set_error(rt_error::out_of_host_memory, "shader entry storage");
+                    return false;
+                }
+            };
+
+            if (!this.wait_for_use()) { return false; }
+            @this.release_link();
+            this.artifact = $pending_source;
+            this.entry = $pending_entry;
+            return true;
+        }
+
+        fn source(this) -> std::string_view {
+            return std::string_view(this.artifact);
+        }
+
+        fn entry_name(this) -> std::string_view {
+            return std::string_view(this.entry);
+        }
+
+        fn finalized(this) -> bool {
+            return this.native_layout != nullptr;
+        }
+
+        fn set_layout(mut this, rt_vertex_layout* layout) -> bool {
+            if (this.recorded()) {
+                set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+                return false;
+            }
+            if (layout == nullptr || layout->inputs == nullptr || layout->input_count != 1) {
+                set_error(rt_error::feature_not_supported, "one vertex input binding is supported");
+                return false;
+            }
+
+            rt_vertex_input& input = layout->inputs[0];
+            if (input.rate != rt_vertex_rate::vertex || input.attributes == nullptr
+                || input.attribute_count == 0 || input.attribute_count > 16 || input.stride == 0 || input.stride > 2048) {
+                set_error(rt_error::feature_not_supported, "unsupported vertex input layout");
+                return false;
+            }
+            std::vector<vertex_attribute> pending;
+            @pending.resize(input.attribute_count) ?? {
+                case void: yield;
+                default: {
+                    set_error(rt_error::out_of_host_memory, "vertex input storage");
+                    return false;
+                }
+            };
+            mut vertex_attribute* stored = @pending.data();
+            for (usize index = 0; index < input.attribute_count; ++index) {
+                rt_vertex_attribute& attr = input.attributes[index];
+                usize size = vertex_format_size(attr.format);
+                if (attr.name == nullptr || size == 0 || attr.offset > input.stride || size > input.stride - attr.offset) {
+                    set_error(rt_error::improper_usage, "invalid vertex attribute");
+                    return false;
+                }
+                std::string_view name(attr.name);
+                if (name.empty()) {
+                    set_error(rt_error::improper_usage, "empty vertex attribute name");
+                    return false;
+                }
+                for (usize previous = 0; previous < index; ++previous) {
+                    std::string_view existing(stored[previous].name);
+                    if (existing.equals(name)) {
+                        set_error(rt_error::improper_usage, "duplicate vertex attribute name");
+                        return false;
+                    }
+                }
+                @stored[index].name.assign(name.data(), name.size()) ?? {
+                    case void: yield;
+                    default: {
+                        set_error(rt_error::out_of_host_memory, "vertex attribute name");
+                        return false;
+                    }
+                };
+                stored[index].offset = attr.offset;
+                stored[index].format = attr.format;
+            }
+
+            if (!this.wait_for_use()) { return false; }
+            @this.release_link();
+            this.attributes = $pending;
+            this.stride = input.stride;
+            return true;
+        }
+
+        // Called by the linked IR adapter with actual stage-interface metadata.
+        // Match names and formats; never infer locations from declaration order.
+        fn map_vertex_input(mut this, std::string_view name, u32 location, rt_format format) -> bool {
+            mut vertex_attribute* data = @this.attributes.data();
+            for (usize index = 0; index < this.attributes.size(); ++index) {
+                if (data[index].mapped && data[index].location == location) {
+                    set_error(rt_error::shader_link_failed, "duplicate shader input location");
+                    return false;
+                }
+            }
+            for (usize index = 0; index < this.attributes.size(); ++index) {
+                std::string_view stored(data[index].name);
+                if (stored.equals(name)) {
+                    if (data[index].mapped || data[index].format != format) {
+                        set_error(rt_error::shader_link_failed, "shader vertex input format mismatch");
+                        return false;
+                    }
+                    data[index].mapped = true;
+                    data[index].location = location;
+                    return true;
+                }
+            }
+            set_error(rt_error::shader_link_failed, "shader vertex input missing from layout");
+            return false;
+        }
+
+        fn reset_vertex_mapping(mut this) {
+            mut vertex_attribute* data = @this.attributes.data();
+            for (usize index = 0; index < this.attributes.size(); ++index) {
+                data[index].mapped = false;
+            }
+        }
+
+        fn install_linked_shaders(
+            mut this,
+            u32* vertex_words,
+            usize vertex_count,
+            u32* fragment_words,
+            usize fragment_count
+        ) -> bool {
+            if (this.native_layout != nullptr || this.attributes.empty()) {
+                set_error(rt_error::improper_usage, "program is already finalized or missing vertex layout");
+                return false;
+            }
+            for (usize index = 0; index < this.attributes.size(); ++index) {
+                if (!this.attributes.data()[index].mapped) {
+                    set_error(rt_error::shader_link_failed, "vertex layout contains an unmapped attribute");
+                    return false;
+                }
+            }
+
+            context& ctx = *this.owner;
+            vk::ShaderModule vertex = create_shader_module(ctx, vertex_words, vertex_count);
+            if (vertex == nullptr) { return false; }
+            vk::ShaderModule fragment = create_shader_module(ctx, fragment_words, fragment_count);
+            if (fragment == nullptr) {
+                vk::vkDestroyShaderModule(ctx.device, vertex, nullptr);
+                return false;
+            }
+
+            vk::DescriptorSetLayout pending_uniform;
+            if (this.uniform_size != 0) {
+                pending_uniform = create_uniform_layout(ctx, this.uniform_binding);
+                if (pending_uniform == nullptr) {
+                    vk::vkDestroyShaderModule(ctx.device, fragment, nullptr);
+                    vk::vkDestroyShaderModule(ctx.device, vertex, nullptr);
+                    return false;
+                }
+            }
+            vk::PipelineLayoutCreateInfo info;
+            if (pending_uniform != nullptr) {
+                info.setLayoutCount = 1;
+                info.pSetLayouts = &pending_uniform;
+            }
+            vk::PipelineLayout native_layout;
+            if (!vk_check(vk::vkCreatePipelineLayout(ctx.device, &info, nullptr, &native_layout), "create pipeline layout")) {
+                vk::vkDestroyDescriptorSetLayout(ctx.device, pending_uniform, nullptr);
+                vk::vkDestroyShaderModule(ctx.device, fragment, nullptr);
+                vk::vkDestroyShaderModule(ctx.device, vertex, nullptr);
+                return false;
+            }
+            this.uniform_layout = pending_uniform;
+            this.vertex_shader = vertex;
+            this.fragment_shader = fragment;
+            this.native_layout = native_layout;
+            return true;
+        }
+
+        fn reset_uniform_mapping(mut this) {
+            @this.uniform_name.clear();
+            this.uniform_size = 0;
+        }
+
+        fn map_uniform(mut this, std::string_view name, u32 binding, usize size) -> bool {
+            if (this.uniform_size != 0 || name.empty() || size == 0) {
+                set_error(rt_error::feature_not_supported, "one uniform binding is supported");
+                return false;
+            }
+            @this.uniform_name.assign(name.data(), name.size()) ?? {
+                case void: yield;
+                default: {
+                    set_error(rt_error::out_of_host_memory, "program uniform name");
+                    return false;
+                }
+            };
+            this.uniform_binding = binding;
+            this.uniform_size = size;
+            return true;
+        }
+
+        fn uniform_location(this, std::string_view name) -> rt_location {
+            if (!this.finalized() || this.uniform_size == 0 || !std::string_view(this.uniform_name).equals(name)) {
+                set_error(rt_error::improper_usage, "unknown program uniform");
+                return nullptr;
+            }
+            u32* token = &this.uniform_binding;
+            return (rt_location)token;
+        }
+
+        fn accepts_uniform(this, rt_location location, usize size) -> bool {
+            u32* token = &this.uniform_binding;
+            return this.finalized() && this.uniform_size != 0 && size == this.uniform_size
+                && location == (rt_location)token;
+        }
+
+        fn uniform_byte_size(this) -> usize { return this.uniform_size; }
+        fn descriptor_layout(this) -> vk::DescriptorSetLayout { return this.uniform_layout; }
+        fn descriptor_binding(this) -> u32 { return this.uniform_binding; }
+        fn pipeline_layout(this) -> vk::PipelineLayout { return this.native_layout; }
+
+        fn input_location(this, rt_vertex_attribute* attributes, usize count) -> rt_location {
+            if (this.native_layout == nullptr || attributes == nullptr || count != this.attributes.size()) {
+                set_error(rt_error::improper_usage, "program input location requires finalized matching layout");
+                return nullptr;
+            }
+            for (usize index = 0; index < count; ++index) {
+                vertex_attribute& stored = this.attributes.data()[index];
+                rt_vertex_attribute& supplied = attributes[index];
+                if (supplied.name == nullptr || supplied.offset != stored.offset || supplied.format != stored.format
+                    || !std::string_view(stored.name).equals(std::string_view(supplied.name))) {
+                    set_error(rt_error::improper_usage, "program has no matching vertex input");
+                    return nullptr;
+                }
+            }
+            u32* token = &this.binding_token;
+            return (rt_location)token;
+        }
+
+        fn accepts_input(this, rt_location location) -> bool {
+            u32* token = &this.binding_token;
+            return this.native_layout != nullptr && location == (rt_location)token;
+        }
+
+        fn vertex_stride(this) -> usize {
+            return this.stride;
+        }
+
+        fn set_raster_state(mut this, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> bool {
+            if (this.recorded()) {
+                set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+                return false;
+            }
+            if (fill_mode != rt_fill_mode::solid ||
+                (cull_mode != rt_cull_mode::none && cull_mode != rt_cull_mode::front && cull_mode != rt_cull_mode::back) ||
+                (front_face != rt_front_face::ccw && front_face != rt_front_face::cw)) {
+                set_error(rt_error::feature_not_supported, "unsupported raster state");
+                return false;
+            }
+            if (!this.wait_for_use()) { return false; }
+            @this.release_pipeline();
+            this.cull_mode = cull_mode;
+            this.front_face = front_face;
+            return true;
+        }
+
+        fn set_blend_state(mut this, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color,
+            rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> bool {
+            if (this.recorded()) {
+                set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+                return false;
+            }
+            vk::PipelineColorBlendAttachmentState pending;
+            if (!map_blend_state(enabled, src_color, dst_color, color_op, src_alpha, dst_alpha, alpha_op, @pending)) {
+                set_error(rt_error::improper_usage, "invalid blend state");
+                return false;
+            }
+            if (!this.wait_for_use()) return false;
+            @this.release_pipeline();
+            this.blend_state = pending;
+            return true;
+        }
+
+        fn pipeline_for(mut this, vk::Format format, vk::Format depth_format) -> vk::Pipeline {
+            if (this.native_layout == nullptr || format == vk::Format::eUndefined) {
+                set_error(rt_error::improper_usage, "finalize the shader program before drawing");
+                return nullptr;
+            }
+            if (this.pipeline != nullptr && this.pipeline_format == format && this.pipeline_depth_format == depth_format) {
+                return this.pipeline;
+            }
+
+            vk::VertexInputBindingDescription binding;
+            binding.stride = (u32)this.stride;
+            binding.inputRate = vk::VertexInputRate::eVertex;
+
+            vk::VertexInputAttributeDescription[16] native;
+            for (usize index = 0; index < this.attributes.size(); ++index) {
+                vertex_attribute& attr = this.attributes.data()[index];
+                native[index].location = attr.location;
+                native[index].binding = 0;
+                native[index].format = vertex_format(attr.format);
+                native[index].offset = (u32)attr.offset;
+            }
+            vk::Pipeline pending = create_graphics_pipeline(*this.owner, format, depth_format, this.native_layout,
+                this.vertex_shader, this.entry.data(), this.fragment_shader, this.entry.data(),
+                binding, &native[0], (u32)this.attributes.size(), this.cull_mode, this.front_face, this.blend_state);
+            if (pending == nullptr) { return nullptr; }
+            if (!this.wait_for_use()) {
+                vk::vkDestroyPipeline(this.owner->device, pending, nullptr);
+                return nullptr;
+            }
+            @this.release_pipeline();
+            this.pipeline = pending;
+            this.pipeline_format = format;
+            this.pipeline_depth_format = depth_format;
+            return this.pipeline;
+        }
+
+      private:
+        mut context* owner;
+        std::string artifact;
+        std::string entry;
+        std::vector<vertex_attribute> attributes;
+        usize stride;
+        u32 binding_token;
+        rt_cull_mode cull_mode;
+        rt_front_face front_face;
+        vk::PipelineColorBlendAttachmentState blend_state;
+        vk::ShaderModule vertex_shader;
+        vk::ShaderModule fragment_shader;
+        vk::PipelineLayout native_layout;
+        vk::DescriptorSetLayout uniform_layout;
+        std::string uniform_name;
+        usize uniform_size;
+        u32 uniform_binding;
+        vk::Pipeline pipeline;
+        u64 last_use;
+        usize recordings;
+        vk::Format pipeline_format;
+        vk::Format pipeline_depth_format;
+    }
+
+    export fn checked_program(rt_program handle) -> mut program* {
+        mut program* resource = from_handle<program, rt_program>(handle);
+        mut context* ctx = get_current_context();
+        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
+            set_error(rt_error::improper_usage, "invalid shader program");
+            return nullptr;
+        }
+        return resource;
+    }
+
+}

@@ -1,0 +1,31 @@
+import "api/swapchain.cb";
+import "rutile.cb";
+import "context/main.cb";
+
+import "resource/handles.cb";
+import "resource/swapchain.cb";
+
+export extern "C" fn rtSwapchainCreate() -> rt_swapchain {
+    return rtvk::to_handle<rt_swapchain, rtvk::swapchain>(rtvk::swapchain_create(rtvk::get_current_context()));
+}
+
+export extern "C" fn rtSwapchainDestroy(rt_swapchain swapchain) -> void {
+    rtvk::swapchain_destroy(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain));
+}
+
+export extern "C" fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) -> void {
+    discard rtvk::swapchain_resize(
+        rtvk::get_current_context(),
+        rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain),
+        width,
+        height
+    );
+}
+
+export extern "C" fn rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result {
+    return rtvk::swapchain_acquire(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain));
+}
+
+export extern "C" fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) -> void {
+    rtvk::swapchain_present(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), rendered);
+}

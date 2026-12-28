@@ -1,3 +1,8 @@
 include <windows>;
+include "platform/windows/vulkan_image_loader.cb";
+include "platform/windows/vulkan_sampler_loader.cb";
+include "platform/windows/uniform_loader.cb";
+include "platform/windows/vulkan_graphics_loader.cb";
 include "platform/windows/vulkan_loader.cb";
+export import "platform/windows/vulkan_graphics_loader.cb";
 export import "platform/windows/vulkan_loader.cb";

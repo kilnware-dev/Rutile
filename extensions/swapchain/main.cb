@@ -1,0 +1,18 @@
+include <rutile>;
+include <std>;
+include "api/swapchain.cb";
+include "binding.cb";
+include "slots.cb";
+include "swapchain.cb";
+include "dependency.cb";
+
+module rutile_ext_swapchain {
+    import "api/swapchain.cb";
+    import "binding.cb";
+    import "slots.cb";
+    import "swapchain.cb";
+}
+
+module rutile_swapchain_internal {
+    import "dependency.cb";
+}

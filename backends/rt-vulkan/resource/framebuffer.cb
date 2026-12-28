@@ -1,77 +1,91 @@
-import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
-import "resource/texture.cb";
+
+import "resource/framebuffer_state.cb";
+import "resource/texture_view_state.cb";
+import "resource/swapchain.cb";
+import "resource/swapchain_rendering.cb";
+import "resource/handles.cb";
+import <std::vector>;
 
 export extern "C" fn rtFramebufferCreate() -> rt_framebuffer {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferCreate not implemented"));
-    return nullptr;
+    rtvk::clear_error();
+    return rtvk::to_handle<rt_framebuffer, rtvk::framebuffer>(rtvk::framebuffer_create(rtvk::get_current_context()));
 }
 
 export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferDestroy not implemented"));
+    if (framebuffer == nullptr) { return; }
+    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    if (target != nullptr) { rtvk::framebuffer_destroy(target); }
 }
 
-export extern "C" fn rtFramebufferColorView(
-    rt_framebuffer framebuffer,
-    rt_location location
-) -> rt_texture_view {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferColorView not implemented"));
-    return nullptr;
+export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view {
+    rtvk::clear_error();
+    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    if (target == nullptr) { return nullptr; }
+    if (location != nullptr) {
+        rtvk::set_error(rt_error::feature_not_supported, "only the default color attachment is supported");
+        return nullptr;
+    }
+    mut rtvk::swapchain* presentation = target->presentation_owner();
+    if (presentation == nullptr) {
+        return rtvk::to_handle<rt_texture_view, rtvk::texture_view>(target->color_view());
+    }
+    if (!presentation->acquired || (usize)presentation->index >= presentation->images.size()) {
+        rtvk::set_error(rt_error::improper_usage, "framebuffer has no acquired swapchain image");
+        return nullptr;
+    }
+    return rtvk::to_handle<rt_texture_view, rtvk::texture_view>(presentation->images.data()[(usize)presentation->index].color_view);
 }
 
-export extern "C" fn rtFramebufferSetColorView(
-    rt_framebuffer framebuffer,
-    rt_texture_view view,
-    rt_location location
-) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferSetColorView not implemented"));
+export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void {
+    rtvk::clear_error();
+    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    if (target == nullptr) { return; }
+    if (location != nullptr) {
+        rtvk::set_error(rt_error::feature_not_supported, "only the default color attachment is supported");
+        return;
+    }
+    if (target->presentation_owner() != nullptr) {
+        rtvk::set_error(rt_error::improper_usage, "swapchain owns the framebuffer color attachment");
+        return;
+    }
+    mut rtvk::texture_view* color = nullptr;
+    if (view != nullptr) {
+        color = rtvk::checked_texture_view(view);
+        if (color == nullptr) { return; }
+    }
+    discard @target->set_color_view(color);
 }
 
 export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferSetDepthView not implemented"));
+    rtvk::clear_error();
+    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    if (target == nullptr) { return; }
+    mut rtvk::texture_view* depth = nullptr;
+    if (view != nullptr) {
+        depth = rtvk::checked_texture_view(view);
+        if (depth == nullptr) { return; }
+    }
+    mut rtvk::swapchain* presentation = target->presentation_owner();
+    if (presentation == nullptr) {
+        discard @target->set_depth_view(depth);
+        return;
+    }
+    if (!presentation->acquired) {
+        rtvk::set_error(rt_error::improper_usage, "framebuffer has no acquired swapchain image");
+        return;
+    }
+    if (depth != nullptr && presentation->submitted) {
+        rtvk::set_error(rt_error::improper_usage, "cannot attach depth after submission");
+        return;
+    }
+    discard @presentation->set_depth_view(depth);
 }
 
 export extern "C" fn rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtFramebufferSetStencilView not implemented"));
-}
-
-namespace rtvk {
-
-    export class framebuffer;
-
-    export fn framebuffer_color_view(mut rtvk::framebuffer* framebuffer, u32 slot) -> mut rtvk::texture_view*;
-
-    export fn framebuffer_set_color_view(
-        mut rtvk::context* ctx,
-        mut rtvk::framebuffer* framebuffer,
-        u32 slot,
-        mut rtvk::texture_view* view
-    ) -> void;
-
-    export fn framebuffer_set_depth_view(
-        mut rtvk::context* ctx,
-        mut rtvk::framebuffer* framebuffer,
-        mut rtvk::texture_view* view
-    ) -> void;
-
-    export fn framebuffer_set_stencil_view(
-        mut rtvk::context* ctx,
-        mut rtvk::framebuffer* framebuffer,
-        mut rtvk::texture_view* view
-    ) -> void;
-
-    export fn framebuffer_from_handle(rt_framebuffer handle) -> mut rtvk::framebuffer*;
-
-    export fn framebuffer_to_handle(mut rtvk::framebuffer* handle) -> rt_framebuffer;
-
-    export fn framebuffer_create(mut rtvk::context* ctx) -> mut rtvk::framebuffer*;
-
-    export fn framebuffer_destroy(mut rtvk::context* ctx, mut rtvk::framebuffer* resource) -> void;
-
-    export fn framebuffer_init(mut rtvk::context* ctx, mut rtvk::framebuffer* resource) -> void;
-
-    export fn framebuffer_finish(mut rtvk::framebuffer* resource) -> void;
-
+    rtvk::clear_error();
+    if (rtvk::checked_framebuffer(framebuffer) != nullptr)
+        rtvk::set_error(rt_error::feature_not_supported, "stencil attachments not supported");
 }

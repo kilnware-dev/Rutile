@@ -1,4 +1,5 @@
 include <rutile>;
+include <rutile_ext_swapchain>;
 include <std>;
 include "api/glfw.cb";
 include "glfw.cb";

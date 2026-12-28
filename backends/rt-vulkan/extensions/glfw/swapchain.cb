@@ -1,0 +1,61 @@
+import "api/swapchain.cb";
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "api/glfw.cb";
+import "extensions/glfw/main.cb";
+import "resource/handles.cb";
+import "resource/swapchain.cb";
+
+import "vk/vulkan.cb";
+
+export extern "C" fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) -> void {
+    rtvk::swapchain_bind_glfw(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), window);
+}
+
+namespace rtvk {
+
+    export fn swapchain_bind_glfw(
+        mut context* ctx,
+        mut swapchain* resource,
+        mut GLFWwindow* window
+    ) -> void {
+        clear_error();
+        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
+            set_error(rt_error::improper_usage, "null swapchain");
+            return;
+        }
+
+        mut swapchain& target = *resource;
+        if (target.surface != nullptr) {
+            set_error(rt_error::improper_usage, "swapchain already bound");
+            return;
+        }
+
+        target.surface = create_glfw_surface(*ctx, window);
+        if (target.surface == nullptr) {
+            return;
+        }
+
+        mut context& owner_context = *ctx;
+
+        mut vk::Bool32 supported;
+        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceSupportKHR(owner_context.physical, owner_context.family, target.surface, &supported), "surface support") || supported == 0) {
+            if (error() == rt_error::success) {
+                set_error(rt_error::unsupported_platform, "selected queue cannot present to this surface");
+            }
+            vk::vkDestroySurfaceKHR(owner_context.instance(), target.surface, nullptr);
+            target.surface = nullptr;
+            return;
+        }
+
+        mut i32 width = 0;
+        mut i32 height = 0;
+        glfw_get_framebuffer_size(window, &width, &height);
+        if (width > 0 && height > 0) {
+            discard swapchain_resize(ctx, resource, (u32)width, (u32)height);
+        }
+    }
+
+}

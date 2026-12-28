@@ -1,0 +1,38 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/framebuffer_state.cb";
+import "resource/command_buffer/records.cb";
+import "resource/command_buffer/lowering.cb";
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // Standalone framebuffer submissions signal only the context timeline.
+    // There is no acquired image, presentation semaphore or WSI dependency.
+    export fn submit_offscreen(mut context& ctx, mut command_buffer& data,
+        mut framebuffer& target, mut lowered_command_buffer& lowered, u64 next) -> rt_timepoint {
+        vk::TimelineSemaphoreSubmitInfo timeline;
+        timeline.signalSemaphoreValueCount = 1;
+        timeline.pSignalSemaphoreValues = &next;
+
+        vk::SubmitInfo submit;
+        submit.pNext = &timeline;
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &lowered.command;
+        submit.signalSemaphoreCount = 1;
+        submit.pSignalSemaphores = &ctx.timeline;
+        if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "submit offscreen framebuffer")) {
+            return (rt_timepoint)0;
+        }
+        ctx.submitted = next;
+        @lowered.commit_resources(next);
+        @target.mark_used(next);
+        lowered_command_buffer_destroy(ctx, @lowered);
+        data.ready = false;
+        return (rt_timepoint)next;
+    }
+
+}

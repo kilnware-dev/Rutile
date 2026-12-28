@@ -1,0 +1,33 @@
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    export fn load_image_instance(vk::Instance instance) -> bool {
+        vk::vkGetPhysicalDeviceImageFormatProperties = (vk::PFN_GetPhysicalDeviceImageFormatProperties)
+            vk::vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceImageFormatProperties");
+        return vk::vkGetPhysicalDeviceImageFormatProperties != nullptr;
+    }
+
+    export fn load_image_device(vk::Device device) -> bool {
+        vk::vkCreateImage = (vk::PFN_CreateImage)vk::vkGetDeviceProcAddr(device, "vkCreateImage");
+        vk::vkDestroyImage = (vk::PFN_DestroyImage)vk::vkGetDeviceProcAddr(device, "vkDestroyImage");
+        vk::vkGetImageMemoryRequirements = (vk::PFN_GetImageMemoryRequirements)vk::vkGetDeviceProcAddr(device, "vkGetImageMemoryRequirements");
+        vk::vkBindImageMemory = (vk::PFN_BindImageMemory)vk::vkGetDeviceProcAddr(device, "vkBindImageMemory");
+        vk::vkCmdCopyBufferToImage = (vk::PFN_CmdCopyBufferToImage)vk::vkGetDeviceProcAddr(device, "vkCmdCopyBufferToImage");
+        vk::vkCmdCopyImageToBuffer = (vk::PFN_CmdCopyImageToBuffer)vk::vkGetDeviceProcAddr(device, "vkCmdCopyImageToBuffer");
+        return vk::vkCreateImage != nullptr && vk::vkDestroyImage != nullptr
+            && vk::vkGetImageMemoryRequirements != nullptr && vk::vkBindImageMemory != nullptr
+            && vk::vkCmdCopyBufferToImage != nullptr && vk::vkCmdCopyImageToBuffer != nullptr;
+    }
+
+    export fn unload_image_functions() {
+        vk::vkGetPhysicalDeviceImageFormatProperties = nullptr;
+        vk::vkCreateImage = nullptr;
+        vk::vkDestroyImage = nullptr;
+        vk::vkGetImageMemoryRequirements = nullptr;
+        vk::vkBindImageMemory = nullptr;
+        vk::vkCmdCopyBufferToImage = nullptr;
+        vk::vkCmdCopyImageToBuffer = nullptr;
+    }
+
+}

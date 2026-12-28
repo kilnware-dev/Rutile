@@ -1,0 +1,173 @@
+import "vk/vulkan.cb";
+import "platform/windows/uniform_loader.cb";
+
+// Float member view of VkClearColorValue (four f32s, passed by pointer).
+namespace rtvk {
+
+    export class clear_color {
+        f32 r;
+        f32 g;
+        f32 b;
+        f32 a;
+    }
+
+    export using pfn_clear_color_image = (extern "system" fn(vk::CommandBuffer, vk::Image, vk::ImageLayout, rtvk::clear_color*, u32, vk::ImageSubresourceRange*) -> void)*;
+
+    export extern "system" dynamic fn vkCmdClearColorImage(
+        vk::CommandBuffer command_buffer,
+        vk::Image image,
+        vk::ImageLayout layout,
+        rtvk::clear_color* color,
+        u32 range_count,
+        vk::ImageSubresourceRange* ranges
+    ) -> void;
+
+    // Generated RenderingAttachmentInfo is omitted because of its inline
+    // ClearValue union. The color-only reference path uses the four-f32 member
+    // view of the union (16 bytes, 4-byte alignment), not a new union ABI.
+    export class rendering_attachment_info {
+        vk::StructureType sType;
+        void* pNext;
+        vk::ImageView imageView;
+        vk::ImageLayout imageLayout;
+        vk::ResolveModeFlagBits resolveMode;
+        vk::ImageView resolveImageView;
+        vk::ImageLayout resolveImageLayout;
+        vk::AttachmentLoadOp loadOp;
+        vk::AttachmentStoreOp storeOp;
+        rtvk::clear_color clearValue;
+
+        fn rendering_attachment_info()
+            : this.sType = vk::StructureType::eRenderingAttachmentInfo {}
+    }
+
+    export class rendering_info {
+        vk::StructureType sType;
+        void* pNext;
+        vk::RenderingFlags flags;
+        vk::Rect2D renderArea;
+        u32 layerCount;
+        u32 viewMask;
+        u32 colorAttachmentCount;
+        rtvk::rendering_attachment_info* pColorAttachments;
+        rtvk::rendering_attachment_info* pDepthAttachment;
+        rtvk::rendering_attachment_info* pStencilAttachment;
+
+        fn rendering_info()
+            : this.sType = vk::StructureType::eRenderingInfo {}
+    }
+
+    export using pfn_begin_rendering = (extern "system" fn(vk::CommandBuffer, rtvk::rendering_info*) -> void)*;
+
+    export extern "system" dynamic fn vkCmdBeginRendering(
+        vk::CommandBuffer command_buffer,
+        rtvk::rendering_info* begin_info
+    ) -> void;
+
+    export fn load_graphics_device(vk::Device device) -> bool {
+        vk::vkCreateImageView = (vk::PFN_CreateImageView)vk::vkGetDeviceProcAddr(device, "vkCreateImageView");
+        if (vk::vkCreateImageView == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyImageView = (vk::PFN_DestroyImageView)vk::vkGetDeviceProcAddr(device, "vkDestroyImageView");
+        if (vk::vkDestroyImageView == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateShaderModule = (vk::PFN_CreateShaderModule)vk::vkGetDeviceProcAddr(device, "vkCreateShaderModule");
+        if (vk::vkCreateShaderModule == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyShaderModule = (vk::PFN_DestroyShaderModule)vk::vkGetDeviceProcAddr(device, "vkDestroyShaderModule");
+        if (vk::vkDestroyShaderModule == nullptr) {
+            return false;
+        }
+
+        vk::vkCreatePipelineLayout = (vk::PFN_CreatePipelineLayout)vk::vkGetDeviceProcAddr(device, "vkCreatePipelineLayout");
+        if (vk::vkCreatePipelineLayout == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyPipelineLayout = (vk::PFN_DestroyPipelineLayout)vk::vkGetDeviceProcAddr(device, "vkDestroyPipelineLayout");
+        if (vk::vkDestroyPipelineLayout == nullptr) {
+            return false;
+        }
+
+        vk::vkCreateGraphicsPipelines = (vk::PFN_CreateGraphicsPipelines)vk::vkGetDeviceProcAddr(device, "vkCreateGraphicsPipelines");
+        if (vk::vkCreateGraphicsPipelines == nullptr) {
+            return false;
+        }
+
+        vk::vkDestroyPipeline = (vk::PFN_DestroyPipeline)vk::vkGetDeviceProcAddr(device, "vkDestroyPipeline");
+        if (vk::vkDestroyPipeline == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdBindPipeline = (vk::PFN_CmdBindPipeline)vk::vkGetDeviceProcAddr(device, "vkCmdBindPipeline");
+        if (vk::vkCmdBindPipeline == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdBindVertexBuffers = (vk::PFN_CmdBindVertexBuffers)vk::vkGetDeviceProcAddr(device, "vkCmdBindVertexBuffers");
+        if (vk::vkCmdBindVertexBuffers == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdSetViewport = (vk::PFN_CmdSetViewport)vk::vkGetDeviceProcAddr(device, "vkCmdSetViewport");
+        if (vk::vkCmdSetViewport == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdSetScissor = (vk::PFN_CmdSetScissor)vk::vkGetDeviceProcAddr(device, "vkCmdSetScissor");
+        if (vk::vkCmdSetScissor == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdDraw = (vk::PFN_CmdDraw)vk::vkGetDeviceProcAddr(device, "vkCmdDraw");
+        if (vk::vkCmdDraw == nullptr) {
+            return false;
+        }
+
+        vk::vkCmdEndRendering = (vk::PFN_CmdEndRendering)vk::vkGetDeviceProcAddr(device, "vkCmdEndRendering");
+        if (vk::vkCmdEndRendering == nullptr) {
+            return false;
+        }
+
+        vk::vkGetSemaphoreCounterValue = (vk::PFN_GetSemaphoreCounterValue)vk::vkGetDeviceProcAddr(device, "vkGetSemaphoreCounterValue");
+        if (vk::vkGetSemaphoreCounterValue == nullptr) {
+            return false;
+        }
+
+        vk::vkWaitSemaphores = (vk::PFN_WaitSemaphores)vk::vkGetDeviceProcAddr(device, "vkWaitSemaphores");
+        if (vk::vkWaitSemaphores == nullptr) {
+            return false;
+        }
+
+        vkCmdBeginRendering = (rtvk::pfn_begin_rendering)vk::vkGetDeviceProcAddr(device, "vkCmdBeginRendering");
+        return vkCmdBeginRendering != nullptr && load_uniform_device(device);
+    }
+
+    export fn unload_graphics_device() -> void {
+        unload_uniform_device();
+        vk::vkCreateImageView = nullptr;
+        vk::vkDestroyImageView = nullptr;
+        vk::vkCreateShaderModule = nullptr;
+        vk::vkDestroyShaderModule = nullptr;
+        vk::vkCreatePipelineLayout = nullptr;
+        vk::vkDestroyPipelineLayout = nullptr;
+        vk::vkCreateGraphicsPipelines = nullptr;
+        vk::vkDestroyPipeline = nullptr;
+        vk::vkCmdBindPipeline = nullptr;
+        vk::vkCmdBindVertexBuffers = nullptr;
+        vk::vkCmdSetViewport = nullptr;
+        vk::vkCmdSetScissor = nullptr;
+        vk::vkCmdDraw = nullptr;
+        vk::vkCmdEndRendering = nullptr;
+        vk::vkGetSemaphoreCounterValue = nullptr;
+        vk::vkWaitSemaphores = nullptr;
+        vkCmdBeginRendering = nullptr;
+    }
+
+}

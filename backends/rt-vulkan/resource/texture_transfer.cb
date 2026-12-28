@@ -1,0 +1,321 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/buffer.cb";
+import "resource/image.cb";
+import "resource/texture_storage.cb";
+import "resource/resource.cb";
+
+import <std::bytes>;
+import <std::error>;
+import <std::limits>;
+import <std::memory>;
+import <std::vector>;
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // TextureData receives tightly packed host bytes. The public range defines
+    // their size; validate the full arithmetic before copying caller memory.
+    export fn texture_upload_size(texture& image, rt_texture_range& range) -> usize {
+        if (image.image == nullptr || image.format != vk::Format::eR8G8B8A8Unorm
+            || range.aspects != rt_texture_aspect_flag::texture_aspect_color
+            || range.base_mip != 0 || range.mip_count != 1
+            || range.base_layer != 0 || range.layer_count != 1) {
+            set_error(rt_error::feature_not_supported, "unsupported texture upload format or subresource");
+            return 0;
+        }
+        rt_extent_3d& extent = range.extent;
+        rt_extent_3d& offset = range.offset;
+        if (extent.width == 0 || extent.height == 0 || extent.depth != 1 || offset.depth != 0
+            || offset.width > (usize)i32::max || offset.height > (usize)i32::max
+            || offset.width > (usize)image.width || extent.width > (usize)image.width - offset.width
+            || offset.height > (usize)image.height || extent.height > (usize)image.height - offset.height
+            || extent.width > usize::max / extent.height || extent.width * extent.height > usize::max / 4) {
+            set_error(rt_error::improper_usage, "invalid texture upload extent or byte count");
+            return 0;
+        }
+        return extent.width * extent.height * 4;
+    }
+
+    fn whole_texture_range(texture& image, rt_texture_range& range) -> bool {
+        rt_extent_3d& extent = range.extent;
+        rt_extent_3d& offset = range.offset;
+        return image.image != nullptr && (u32)range.aspects == texture_native_aspect(image.format)
+            && range.base_mip == 0 && range.mip_count == 1
+            && range.base_layer == 0 && range.layer_count == 1
+            && extent.width == (usize)image.width && extent.height == (usize)image.height
+            && extent.depth == (usize)image.depth
+            && offset.width == 0 && offset.height == 0 && offset.depth == 0;
+    }
+
+    export class texture_access_state {
+        vk::ImageLayout layout;
+        vk::PipelineStageFlags stage;
+        vk::AccessFlags access;
+        bool defined;
+    }
+
+    fn access_state(rt_access& requested, mut texture_access_state& result) -> bool {
+        if (requested.stage == rt_stage_flag::stage_none && requested.type == rt_access_type::access_none) {
+            result.layout = vk::ImageLayout::eUndefined;
+            result.stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe;
+            result.access = 0;
+        } else if (requested.stage == rt_stage_flag::stage_transfer && requested.type == rt_access_type::access_write) {
+            result.layout = vk::ImageLayout::eTransferDstOptimal;
+            result.stage = (u32)vk::PipelineStageFlagBits::eTransfer;
+            result.access = (u32)vk::AccessFlagBits::eTransferWrite;
+        } else if (requested.stage == rt_stage_flag::stage_transfer && requested.type == rt_access_type::access_read) {
+            result.layout = vk::ImageLayout::eTransferSrcOptimal;
+            result.stage = (u32)vk::PipelineStageFlagBits::eTransfer;
+            result.access = (u32)vk::AccessFlagBits::eTransferRead;
+        } else if (requested.stage == rt_stage_flag::stage_fragment && requested.type == rt_access_type::access_read) {
+            result.layout = vk::ImageLayout::eShaderReadOnlyOptimal;
+            result.stage = (u32)vk::PipelineStageFlagBits::eFragmentShader;
+            result.access = (u32)vk::AccessFlagBits::eShaderRead;
+        } else if (requested.stage == rt_stage_flag::stage_color_attachment && requested.type == rt_access_type::access_write) {
+            result.layout = vk::ImageLayout::eColorAttachmentOptimal;
+            result.stage = (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput;
+            result.access = (u32)vk::AccessFlagBits::eColorAttachmentWrite;
+        } else if (requested.stage == rt_stage_flag::stage_depth_stencil_attachment && requested.type == rt_access_type::access_write) {
+            result.layout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+            result.stage = (u32)vk::PipelineStageFlagBits::eEarlyFragmentTests | (u32)vk::PipelineStageFlagBits::eLateFragmentTests;
+            result.access = (u32)vk::AccessFlagBits::eDepthStencilAttachmentRead | (u32)vk::AccessFlagBits::eDepthStencilAttachmentWrite;
+        } else {
+            set_error(rt_error::feature_not_supported, "unsupported explicit texture access");
+            return false;
+        }
+        return true;
+    }
+
+    fn format_allows_layout(vk::Format format, vk::ImageLayout layout) -> bool {
+        if (layout == vk::ImageLayout::eUndefined) { return true; }
+        if (format == vk::Format::eD32Sfloat) {
+            return layout == vk::ImageLayout::eDepthStencilAttachmentOptimal;
+        }
+        if (format == vk::Format::eR8G8B8A8Unorm) {
+            return layout == vk::ImageLayout::eTransferDstOptimal
+                || layout == vk::ImageLayout::eTransferSrcOptimal
+                || layout == vk::ImageLayout::eShaderReadOnlyOptimal
+                || layout == vk::ImageLayout::eColorAttachmentOptimal;
+        }
+        return false;
+    }
+
+    class texture_transfer_operation {
+        mut texture* target;
+        mut buffer* staging;
+        vk::Buffer native_buffer;
+        vk::BufferImageCopy copy;
+        vk::ImageMemoryBarrier barrier;
+        vk::PipelineStageFlags src_stage;
+        vk::ImageLayout layout;
+        vk::PipelineStageFlags stage;
+        vk::AccessFlags access;
+        bool defined;
+    }
+
+    // One ordered pre-render transfer list owned by a native submission.
+    // Native staging buffers are retired only after the submission timeline.
+    // Preflight shadows explicit state; recording and failed submits must not
+    // mutate a texture's committed layout or contents.
+    export class texture_transfer_batch {
+        fn ~texture_transfer_batch() { @this.release(); }
+
+        fn release(mut this) {
+            for (usize index = 0; index < this.operations.size(); ++index) {
+                texture_transfer_operation& operation = this.operations.data()[index];
+                if (operation.staging != nullptr) {
+                    discard $*operation.staging;
+                    std::free(operation.staging);
+                }
+            }
+            @this.operations.clear();
+        }
+
+        fn current_state(this, texture& target) -> texture_access_state {
+            texture_access_state result;
+            usize index = this.operations.size();
+            while (index != 0) {
+                --index;
+                texture_transfer_operation& operation = this.operations.data()[index];
+                if (operation.target == &target) {
+                    result.layout = operation.layout;
+                    result.stage = operation.stage;
+                    result.access = operation.access;
+                    result.defined = operation.defined;
+                    return result;
+                }
+            }
+            result.layout = target.committed_layout();
+            result.stage = target.committed_stage();
+            result.access = target.committed_access();
+            result.defined = target.contents_defined();
+            return result;
+        }
+
+        fn append_barrier(mut this, context& ctx, mut texture& target, rt_texture_range& range,
+                          rt_access& source, rt_access& destination) -> bool {
+            if (!target.owned_by(&ctx) || !whole_texture_range(target, range)) {
+                set_error(rt_error::improper_usage, "texture barrier requires the entire owned subresource");
+                return false;
+            }
+
+            texture_access_state from;
+            texture_access_state to;
+            if (!access_state(source, @from) || !access_state(destination, @to)) { return false; }
+            if (!format_allows_layout(target.format, from.layout) || !format_allows_layout(target.format, to.layout)) {
+                set_error(rt_error::feature_not_supported, "texture storage does not support requested access");
+                return false;
+            }
+            texture_access_state actual = this.current_state(target);
+            // An uninitialized image has no committed source pipeline stage;
+            // the Vulkan transition itself names TOP_OF_PIPE as usual.
+            if (from.layout != actual.layout || from.access != actual.access
+                || (from.layout != vk::ImageLayout::eUndefined && from.stage != actual.stage)
+                || to.layout == vk::ImageLayout::eUndefined) {
+                set_error(rt_error::improper_usage, "texture barrier source differs from committed access");
+                return false;
+            }
+
+            texture_transfer_operation operation;
+            operation.target = &target;
+            operation.src_stage = from.stage;
+            operation.layout = to.layout;
+            operation.stage = to.stage;
+            operation.access = to.access;
+            operation.defined = actual.defined && from.layout != vk::ImageLayout::eUndefined;
+            mut vk::ImageMemoryBarrier& barrier = operation.barrier;
+            barrier.srcAccessMask = from.access;
+            barrier.dstAccessMask = to.access;
+            barrier.oldLayout = from.layout;
+            barrier.newLayout = to.layout;
+            barrier.srcQueueFamilyIndex = u32::max;
+            barrier.dstQueueFamilyIndex = u32::max;
+            barrier.image = target.image;
+            mut vk::ImageSubresourceRange& subresource = barrier.subresourceRange;
+            subresource.aspectMask = texture_native_aspect(target.format);
+            subresource.levelCount = 1;
+            subresource.layerCount = 1;
+            @this.operations.push_back($operation) ?? {
+                case void: yield;
+                default:
+                    set_error(rt_error::out_of_host_memory, "texture barrier storage");
+                    return false;
+            };
+            return true;
+        }
+
+        fn append_upload(mut this, mut context& ctx, mut texture& target,
+                         rt_texture_range& range, u08* bytes) -> bool {
+            if (!target.owned_by(&ctx) || bytes == nullptr) {
+                set_error(rt_error::improper_usage, "invalid texture upload owner or data");
+                return false;
+            }
+            usize count = texture_upload_size(target, range);
+            if (count == 0) { return false; }
+            texture_access_state actual = this.current_state(target);
+            if (actual.layout != vk::ImageLayout::eTransferDstOptimal
+                || actual.access != (u32)vk::AccessFlagBits::eTransferWrite) {
+                set_error(rt_error::improper_usage, "texture upload requires an explicit transfer-write barrier");
+                return false;
+            }
+
+            // Transfers to the same subresource write memory. Require an
+            // explicit intervening barrier even when the layout is unchanged.
+            usize previous = this.operations.size();
+            bool ordered = false;
+            while (previous != 0) {
+                --previous;
+                texture_transfer_operation& operation = this.operations.data()[previous];
+                if (operation.target == &target) {
+                    ordered = operation.staging == nullptr;
+                    break;
+                }
+            }
+            if (!ordered) {
+                set_error(rt_error::improper_usage, "texture upload requires an intervening explicit barrier");
+                return false;
+            }
+
+            mut buffer* staging = (mut buffer*)allocate_storage(#sizeof(buffer), #alignof(buffer));
+            if (staging == nullptr) {
+                set_error(rt_error::out_of_host_memory, "texture upload staging");
+                return false;
+            }
+            discard new buffer(@ctx) @ (staging);
+            std::unique<buffer> pending(staging);
+            @staging->set_storage(rt_memory_type::host_memory, count);
+            if (error() != rt_error::success) { return false; }
+            rt_buffer_range staging_range;
+            staging_range.size = count;
+            mut u08* mapped = @staging->map(staging_range);
+            if (mapped == nullptr) { return false; }
+            std::bytes::copy(mapped, bytes, count);
+            @staging->unmap();
+            vk::Buffer native = staging->transfer_buffer(staging_range);
+            if (native == nullptr) { return false; }
+
+            texture_transfer_operation operation;
+            operation.target = &target;
+            operation.staging = staging;
+            operation.native_buffer = native;
+            operation.layout = actual.layout;
+            operation.stage = actual.stage;
+            operation.access = actual.access;
+            operation.defined = actual.defined || whole_texture_range(target, range);
+            mut vk::BufferImageCopy& copy = operation.copy;
+            mut vk::ImageSubresourceLayers& subresource = copy.imageSubresource;
+            subresource.aspectMask = (u32)vk::ImageAspectFlagBits::eColor;
+            subresource.layerCount = 1;
+            mut vk::Offset3D& offset = copy.imageOffset;
+            offset.x = (i32)range.offset.width;
+            offset.y = (i32)range.offset.height;
+            mut vk::Extent3D& extent = copy.imageExtent;
+            extent.width = (u32)range.extent.width;
+            extent.height = (u32)range.extent.height;
+            extent.depth = 1;
+            @this.operations.push_back($operation) ?? {
+                case void: yield;
+                default:
+                    set_error(rt_error::out_of_host_memory, "texture upload operation storage");
+                    return false;
+            };
+            discard @pending.release();
+            return true;
+        }
+
+        fn can_sample(this, texture& target) -> bool {
+            texture_access_state state = this.current_state(target);
+            return state.defined && state.layout == vk::ImageLayout::eShaderReadOnlyOptimal
+                && state.access == (u32)vk::AccessFlagBits::eShaderRead;
+        }
+
+        fn encode(this, vk::CommandBuffer command) {
+            for (usize index = 0; index < this.operations.size(); ++index) {
+                texture_transfer_operation& operation = this.operations.data()[index];
+                if (operation.staging != nullptr) {
+                    vk::vkCmdCopyBufferToImage(command, operation.native_buffer, operation.target->image,
+                        vk::ImageLayout::eTransferDstOptimal, 1, &operation.copy);
+                } else {
+                    vk::vkCmdPipelineBarrier(command, operation.src_stage, operation.stage,
+                        0, 0, nullptr, 0, nullptr, 1, &operation.barrier);
+                }
+            }
+        }
+
+        fn mark_submitted(mut this, u64 serial) {
+            for (usize index = 0; index < this.operations.size(); ++index) {
+                mut texture_transfer_operation& operation = @this.operations.data()[index];
+                @operation.target->commit_access(operation.layout, operation.stage, operation.access, operation.defined);
+                @operation.target->mark_used(serial);
+            }
+        }
+
+      private:
+        std::vector<texture_transfer_operation> operations;
+    }
+
+}

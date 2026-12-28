@@ -1,0 +1,135 @@
+// The platform C runtime supplies the scalar math functions until the
+// standard math library has equivalent operations.
+extern "C" fn sinf(f32 value) -> f32;
+extern "C" fn cosf(f32 value) -> f32;
+extern "C" fn sqrtf(f32 value) -> f32;
+
+export class example_vector {
+    f32 x;
+    f32 y;
+    f32 z;
+}
+
+export class example_matrix {
+    // Column-major, identical to the linked RTSL mat4 uniform layout.
+    f32[16] components;
+}
+
+export class example_camera {
+    example_vector position;
+    f32 yaw;
+    f32 pitch;
+}
+
+export fn make_vector(f32 x, f32 y, f32 z) -> example_vector {
+    example_vector result;
+    result.x = x;
+    result.y = y;
+    result.z = z;
+    return result;
+}
+
+fn dot(example_vector a, example_vector b) -> f32 {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+fn cross(example_vector a, example_vector b) -> example_vector {
+    return make_vector(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x);
+}
+
+fn normalized(example_vector value) -> example_vector {
+    f32 length = sqrtf(dot(value, value));
+    if (length == 0.0) return value;
+    return make_vector(value.x / length, value.y / length, value.z / length);
+}
+
+export fn camera_forward(example_camera& camera) -> example_vector {
+    f32 pitch_cosine = cosf(camera.pitch);
+    return normalized(make_vector(cosf(camera.yaw) * pitch_cosine,
+                                  sinf(camera.pitch), sinf(camera.yaw) * pitch_cosine));
+}
+
+export fn move_camera(mut example_camera& camera, f32 dx, f32 dy, f32 forward, f32 right, f32 up, f32 delta, f32 speed, f32 sensitivity, f32 pitch_limit, bool flat_motion) {
+    camera.yaw = camera.yaw + dx * sensitivity;
+    camera.pitch = camera.pitch - dy * sensitivity;
+    if (camera.pitch > pitch_limit) camera.pitch = pitch_limit;
+    if (camera.pitch < -pitch_limit) camera.pitch = -pitch_limit;
+    example_vector direction = camera_forward(camera);
+    if (flat_motion) direction = normalized(make_vector(direction.x, 0.0, direction.z));
+    example_vector side = normalized(cross(direction, make_vector(0.0, 1.0, 0.0)));
+    example_vector motion = normalized(make_vector(direction.x * forward + side.x * right,
+                                               direction.y * forward + side.y * right + up,
+                                               direction.z * forward + side.z * right));
+    camera.position.x = camera.position.x + motion.x * delta * speed;
+    camera.position.y = camera.position.y + motion.y * delta * speed;
+    camera.position.z = camera.position.z + motion.z * delta * speed;
+}
+
+export fn multiply(example_matrix& left, example_matrix& right) -> example_matrix {
+    example_matrix result;
+    for (usize column = 0; column < 4; ++column) {
+        for (usize row = 0; row < 4; ++row) {
+            for (usize lane = 0; lane < 4; ++lane)
+                result.components[column * 4 + row] = result.components[column * 4 + row] + left.components[lane * 4 + row] * right.components[column * 4 + lane];
+        }
+    }
+    return result;
+}
+
+export fn view_matrix(example_camera& camera) -> example_matrix {
+    example_vector forward = camera_forward(camera);
+    example_vector right = normalized(cross(forward, make_vector(0.0, 1.0, 0.0)));
+    example_vector up = cross(right, forward);
+    example_matrix view;
+    view.components[0] = right.x;
+    view.components[4] = right.y;
+    view.components[8] = right.z;
+    view.components[12] = -dot(right, camera.position);
+    view.components[1] = up.x;
+    view.components[5] = up.y;
+    view.components[9] = up.z;
+    view.components[13] = -dot(up, camera.position);
+    view.components[2] = -forward.x;
+    view.components[6] = -forward.y;
+    view.components[10] = -forward.z;
+    view.components[14] = dot(forward, camera.position);
+    view.components[15] = 1.0;
+    return view;
+}
+
+export fn perspective_matrix(f32 aspect, f32 scale, f32 near_plane, f32 far_plane) -> example_matrix {
+    // Right-handed Vulkan clip depth: near -> 0, far -> 1.
+    example_matrix projection;
+    projection.components[0] = scale / aspect;
+    projection.components[5] = scale;
+    projection.components[10] = far_plane / (near_plane - far_plane);
+    projection.components[11] = -1.0;
+    projection.components[14] = far_plane * near_plane / (near_plane - far_plane);
+    return projection;
+}
+
+export fn rotation_y(f32 angle) -> example_matrix {
+    f32 sine = sinf(angle);
+    f32 cosine = cosf(angle);
+    example_matrix result;
+    result.components[0] = cosine;
+    result.components[2] = -sine;
+    result.components[5] = 1.0;
+    result.components[8] = sine;
+    result.components[10] = cosine;
+    result.components[15] = 1.0;
+    return result;
+}
+
+export fn rotation_x(f32 angle) -> example_matrix {
+    f32 sine = sinf(angle);
+    f32 cosine = cosf(angle);
+    example_matrix result;
+    result.components[0] = 1.0;
+    result.components[5] = cosine;
+    result.components[6] = sine;
+    result.components[9] = -sine;
+    result.components[10] = cosine;
+    result.components[15] = 1.0;
+    return result;
+}

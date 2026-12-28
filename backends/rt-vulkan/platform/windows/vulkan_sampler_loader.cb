@@ -1,0 +1,14 @@
+import "vk/vulkan.cb";
+
+namespace rtvk {
+    export fn load_sampler_device(vk::Device device) -> bool {
+        vk::vkCreateSampler = (vk::PFN_CreateSampler)vk::vkGetDeviceProcAddr(device, "vkCreateSampler");
+        vk::vkDestroySampler = (vk::PFN_DestroySampler)vk::vkGetDeviceProcAddr(device, "vkDestroySampler");
+        return vk::vkCreateSampler != nullptr && vk::vkDestroySampler != nullptr;
+    }
+
+    export fn unload_sampler_functions() {
+        vk::vkCreateSampler = nullptr;
+        vk::vkDestroySampler = nullptr;
+    }
+}

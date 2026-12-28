@@ -9,6 +9,14 @@ export extern "C" fn glfwCreateWindow(i32 width, i32 height, char* title, mut GL
 export extern "C" fn glfwDestroyWindow(mut GLFWwindow* window) -> void;
 export extern "C" fn glfwWindowShouldClose(mut GLFWwindow* window) -> i32;
 export extern "C" fn glfwPollEvents() -> void;
+export extern "C" fn glfwGetKey(mut GLFWwindow* window, i32 key) -> i32;
+export extern "C" fn glfwGetCursorPos(mut GLFWwindow* window, mut f64* x, mut f64* y) -> void;
+export extern "C" fn glfwSetInputMode(mut GLFWwindow* window, i32 mode, i32 value) -> void;
+export extern "C" fn glfwSetWindowShouldClose(mut GLFWwindow* window, i32 value) -> void;
+export extern "C" fn glfwRawMouseMotionSupported() -> i32;
+export extern "C" fn glfwSetWindowTitle(mut GLFWwindow* window, char* title) -> void;
+export extern "C" fn glfwGetWindowSize(mut GLFWwindow* window, mut i32* width, mut i32* height) -> void;
+export extern "C" fn glfwGetMouseButton(mut GLFWwindow* window, i32 button) -> i32;
 export extern "C" fn glfwGetFramebufferSize(mut GLFWwindow* window, mut i32* width, mut i32* height) -> void;
 export extern "C" fn glfwCreateWindowSurface(void* instance, mut GLFWwindow* window, void* allocator, mut void** surface) -> i32;
 

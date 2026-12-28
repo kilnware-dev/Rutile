@@ -1,0 +1,298 @@
+import "rutile.cb";
+import "error.cb";
+import "platform/main.cb";
+
+import "resource/image.cb";
+import "resource/buffer.cb";
+import "resource/texture.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_transfer.cb";
+import "resource/texture_view_state.cb";
+
+import <std::string_view>;
+
+import "records.cb";
+import "record_allocation.cb";
+
+namespace rtvk {
+
+    export fn command_buffer_texture_copy(
+        mut rtvk::command_buffer& data,
+        mut rtvk::texture* src,
+        rt_texture_range& src_range,
+        mut rtvk::texture* dst,
+        rt_texture_range& dst_range
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (src == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null src"));
+            return;
+        }
+
+        if (dst == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null dst"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_copy, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_texture_copy* payload = (mut rtvk::ir_texture_copy*)command_payload(record);
+        discard new rtvk::ir_texture_copy() @ (payload);
+        payload->src = src;
+        mut rt_texture_range& dest_src_range = payload->src_range;
+        dest_src_range.aspects = src_range.aspects;
+        dest_src_range.base_mip = src_range.base_mip;
+        dest_src_range.mip_count = src_range.mip_count;
+        dest_src_range.base_layer = src_range.base_layer;
+        dest_src_range.layer_count = src_range.layer_count;
+        rt_extent_3d& src_range_extent = src_range.extent;
+        mut rt_extent_3d& dest_src_range_extent = dest_src_range.extent;
+        dest_src_range_extent.width = src_range_extent.width;
+        dest_src_range_extent.height = src_range_extent.height;
+        dest_src_range_extent.depth = src_range_extent.depth;
+        rt_extent_3d& src_range_offset = src_range.offset;
+        mut rt_extent_3d& dest_src_range_offset = dest_src_range.offset;
+        dest_src_range_offset.width = src_range_offset.width;
+        dest_src_range_offset.height = src_range_offset.height;
+        dest_src_range_offset.depth = src_range_offset.depth;
+        payload->dst = dst;
+        mut rt_texture_range& dest_dst_range = payload->dst_range;
+        dest_dst_range.aspects = dst_range.aspects;
+        dest_dst_range.base_mip = dst_range.base_mip;
+        dest_dst_range.mip_count = dst_range.mip_count;
+        dest_dst_range.base_layer = dst_range.base_layer;
+        dest_dst_range.layer_count = dst_range.layer_count;
+        rt_extent_3d& dst_range_extent = dst_range.extent;
+        mut rt_extent_3d& dest_dst_range_extent = dest_dst_range.extent;
+        dest_dst_range_extent.width = dst_range_extent.width;
+        dest_dst_range_extent.height = dst_range_extent.height;
+        dest_dst_range_extent.depth = dst_range_extent.depth;
+        rt_extent_3d& dst_range_offset = dst_range.offset;
+        mut rt_extent_3d& dest_dst_range_offset = dest_dst_range.offset;
+        dest_dst_range_offset.width = dst_range_offset.width;
+        dest_dst_range_offset.height = dst_range_offset.height;
+        dest_dst_range_offset.depth = dst_range_offset.depth;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_texture_copy(
+        mut rtvk::command_buffer* cb,
+        mut rtvk::texture* src,
+        rt_texture_range& src_range,
+        mut rtvk::texture* dst,
+        rt_texture_range& dst_range
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_texture_copy(@data, src, src_range, dst, dst_range);
+    }
+
+    export fn command_buffer_texture_data(
+        mut rtvk::command_buffer& data,
+        mut rtvk::texture* texture,
+        rt_texture_range& range,
+        u08* bytes
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording", 31));
+            return;
+        }
+
+        if (texture == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null texture", 12));
+            return;
+        }
+
+        if (bytes == nullptr) {
+            set_error(rt_error::improper_usage, "null texture data");
+            return;
+        }
+        usize count = texture_upload_size(*texture, range);
+        if (count == 0) { return; }
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_data, bytes, count);
+        if (record == nullptr) { return; }
+        mut rtvk::ir_texture_data* payload = (mut rtvk::ir_texture_data*)command_payload(record);
+        discard new rtvk::ir_texture_data() @ (payload);
+        payload->texture = texture;
+        @texture->retain_recording();
+        payload->bytes = record->owned_data;
+        mut rt_texture_range& destination = payload->range;
+        destination.aspects = range.aspects;
+        destination.base_mip = range.base_mip;
+        destination.mip_count = range.mip_count;
+        destination.base_layer = range.base_layer;
+        destination.layer_count = range.layer_count;
+        mut rt_extent_3d& extent = destination.extent;
+        extent.width = range.extent.width;
+        extent.height = range.extent.height;
+        extent.depth = range.extent.depth;
+        mut rt_extent_3d& offset = destination.offset;
+        offset.width = range.offset.width;
+        offset.height = range.offset.height;
+        offset.depth = range.offset.depth;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_texture_data(
+        mut rtvk::command_buffer* cb,
+        mut rtvk::texture* texture,
+        rt_texture_range& range,
+        u08* bytes
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_texture_data(@data, texture, range, bytes);
+    }
+
+    export fn command_buffer_texture_copy_to_buffer(
+        mut rtvk::command_buffer& data,
+        mut rtvk::texture* src,
+        rt_texture_range& src_range,
+        mut rtvk::buffer* dst,
+        rt_buffer_range& dst_range
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (src == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null src"));
+            return;
+        }
+
+        if (dst == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null dst"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_copy_to_buffer, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_texture_copy_to_buffer* payload = (mut rtvk::ir_texture_copy_to_buffer*)command_payload(record);
+        discard new rtvk::ir_texture_copy_to_buffer() @ (payload);
+        payload->src = src;
+        mut rt_texture_range& dest_src_range = payload->src_range;
+        dest_src_range.aspects = src_range.aspects;
+        dest_src_range.base_mip = src_range.base_mip;
+        dest_src_range.mip_count = src_range.mip_count;
+        dest_src_range.base_layer = src_range.base_layer;
+        dest_src_range.layer_count = src_range.layer_count;
+        rt_extent_3d& src_range_extent = src_range.extent;
+        mut rt_extent_3d& dest_src_range_extent = dest_src_range.extent;
+        dest_src_range_extent.width = src_range_extent.width;
+        dest_src_range_extent.height = src_range_extent.height;
+        dest_src_range_extent.depth = src_range_extent.depth;
+        rt_extent_3d& src_range_offset = src_range.offset;
+        mut rt_extent_3d& dest_src_range_offset = dest_src_range.offset;
+        dest_src_range_offset.width = src_range_offset.width;
+        dest_src_range_offset.height = src_range_offset.height;
+        dest_src_range_offset.depth = src_range_offset.depth;
+        payload->dst = dst;
+        mut rt_buffer_range& dest_dst_range = payload->dst_range;
+        dest_dst_range.size = dst_range.size;
+        dest_dst_range.offset = dst_range.offset;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_texture_copy_to_buffer(
+        mut rtvk::command_buffer* cb,
+        mut rtvk::texture* src,
+        rt_texture_range& src_range,
+        mut rtvk::buffer* dst,
+        rt_buffer_range& dst_range
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_texture_copy_to_buffer(@data, src, src_range, dst, dst_range);
+    }
+
+    export fn command_buffer_texture_barrier(
+        mut rtvk::command_buffer& data,
+        mut rtvk::texture* texture,
+        rt_texture_range& range,
+        rt_access& src,
+        rt_access& dst
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (texture == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null texture"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_barrier, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_texture_barrier* payload = (mut rtvk::ir_texture_barrier*)command_payload(record);
+        discard new rtvk::ir_texture_barrier() @ (payload);
+        payload->texture = texture;
+        @texture->retain_recording();
+        mut rt_texture_range& dest_range = payload->range;
+        dest_range.aspects = range.aspects;
+        dest_range.base_mip = range.base_mip;
+        dest_range.mip_count = range.mip_count;
+        dest_range.base_layer = range.base_layer;
+        dest_range.layer_count = range.layer_count;
+        rt_extent_3d& range_extent = range.extent;
+        mut rt_extent_3d& dest_range_extent = dest_range.extent;
+        dest_range_extent.width = range_extent.width;
+        dest_range_extent.height = range_extent.height;
+        dest_range_extent.depth = range_extent.depth;
+        rt_extent_3d& range_offset = range.offset;
+        mut rt_extent_3d& dest_range_offset = dest_range.offset;
+        dest_range_offset.width = range_offset.width;
+        dest_range_offset.height = range_offset.height;
+        dest_range_offset.depth = range_offset.depth;
+        mut rt_access& dest_src = payload->src;
+        dest_src.stage = src.stage;
+        dest_src.type = src.type;
+        mut rt_access& dest_dst = payload->dst;
+        dest_dst.stage = dst.stage;
+        dest_dst.type = dst.type;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_texture_barrier(
+        mut rtvk::command_buffer* cb,
+        mut rtvk::texture* texture,
+        rt_texture_range& range,
+        rt_access& src,
+        rt_access& dst
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_texture_barrier(@data, texture, range, src, dst);
+    }
+
+}

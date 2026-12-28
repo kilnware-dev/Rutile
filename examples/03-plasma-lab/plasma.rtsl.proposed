@@ -1,0 +1,26 @@
+// Design pending: exact resource declaration and sample intrinsic aren't yet
+// accepted by current RTSL. Original RutileGraphics2 used texture_2d<f32> and
+// sample(plasma, vertex.uv). This candidate keeps that sampled-image behavior.
+uniform texture_2d<f32> plasma;
+
+struct Point {
+    vec2 position;
+    vec2 uv;
+};
+
+struct Vertex : Position {
+    vec2 uv;
+};
+
+#[stage : vertex]
+fn main(Point point) -> Vertex {
+    Vertex result;
+    result.position = vec4(point.position, 1.0, 1.0);
+    result.uv = point.uv;
+    return result;
+}
+
+#[stage : fragment]
+fn main(Vertex vertex) -> vec4 {
+    return sample(plasma, vertex.uv);
+}

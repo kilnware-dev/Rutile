@@ -1,0 +1,101 @@
+// Complete core ABI fixture. Only Load/Unload and Version are exercised.
+include "api/constants.cb";
+import "api/constants.cb";
+
+export extern "C" fn rtInit(char** features, usize feature_count) -> void {  }
+export extern "C" fn rtSettingSet(char* name, char* value) -> void {  }
+export extern "C" fn rtExit() -> void {  }
+export extern "C" fn rtVersion() -> u64 { return 42; }
+export extern "C" fn rtSetOutput(rt_output output, mut void* user_data) -> void {  }
+export extern "C" fn rtError() -> rt_error { return rt_error::success; }
+export extern "C" fn rtErrorMessage() -> char* { return "headless fixture"; }
+export extern "C" fn rtClearError() -> void {  }
+export extern "C" fn rtGetName() -> char* { return "headless fixture"; }
+export extern "C" fn rtCommandBufferCreate() -> rt_command_buffer { return nullptr; }
+export extern "C" fn rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void {  }
+export extern "C" fn rtCommandBufferReset(rt_command_buffer command_buffer) -> void {  }
+export extern "C" fn rtCommandBufferBegin(rt_command_buffer command_buffer, rt_command_buffer_mode mode) -> void {  }
+export extern "C" fn rtCommandBufferEnd(rt_command_buffer command_buffer) -> void {  }
+export extern "C" fn rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary) -> void {  }
+export extern "C" fn rtCmdBeginRendering(rt_command_buffer command_buffer, rt_framebuffer framebuffer) -> void {  }
+export extern "C" fn rtCmdEndRendering(rt_command_buffer command_buffer) -> void {  }
+export extern "C" fn rtCmdClearColor(rt_command_buffer command_buffer, rt_location location, f32 r, f32 g, f32 b, f32 a) -> void {  }
+export extern "C" fn rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth) -> void {  }
+export extern "C" fn rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil) -> void {  }
+export extern "C" fn rtCmdSetViewport(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void {  }
+export extern "C" fn rtCmdSetScissor(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height) -> void {  }
+export extern "C" fn rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program) -> void {  }
+export extern "C" fn rtCmdSetUniformData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void {  }
+export extern "C" fn rtCmdSetStorageData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void {  }
+export extern "C" fn rtCmdBindBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void {  }
+export extern "C" fn rtCmdBindTexture(rt_command_buffer command_buffer, rt_location location, rt_texture_view texture_view) -> void {  }
+export extern "C" fn rtCmdBindSampler(rt_command_buffer command_buffer, rt_location location, rt_sampler sampler) -> void {  }
+export extern "C" fn rtCmdSetVertexBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void {  }
+export extern "C" fn rtCmdSetIndexBuffer(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_index_format format) -> void {  }
+export extern "C" fn rtCmdDraw(rt_command_buffer command_buffer, usize vertex_count, usize first_vertex) -> void {  }
+export extern "C" fn rtCmdDrawInstanced(rt_command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance) -> void {  }
+export extern "C" fn rtCmdDrawIndexed(rt_command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void {  }
+export extern "C" fn rtCmdDrawIndexedInstanced(rt_command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void {  }
+export extern "C" fn rtCmdDispatch(rt_command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void {  }
+export extern "C" fn rtQueueCreate(rt_queue_capability capability) -> rt_queue { return nullptr; }
+export extern "C" fn rtQueueDestroy(rt_queue queue) -> void {  }
+export extern "C" fn rtQueueWait(rt_queue queue, rt_timepoint timepoint) -> void {  }
+export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer) -> rt_timepoint { return (rt_timepoint)0; }
+export extern "C" fn rtQueueFlush(rt_queue queue) -> rt_timepoint { return (rt_timepoint)0; }
+export extern "C" fn rtTimepointWait(rt_timepoint timepoint) -> void {  }
+export extern "C" fn rtTimepointReached(rt_timepoint timepoint) -> bool { return false; }
+export extern "C" fn rtFramebufferCreate() -> rt_framebuffer { return nullptr; }
+export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {  }
+export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view { return nullptr; }
+export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void {  }
+export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {  }
+export extern "C" fn rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void {  }
+export extern "C" fn rtProgramCreate() -> rt_program { return nullptr; }
+export extern "C" fn rtProgramDestroy(rt_program program) -> void {  }
+export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {  }
+export extern "C" fn rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {  }
+export extern "C" fn rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void {  }
+export extern "C" fn rtProgramSetBlendState(rt_program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void {  }
+export extern "C" fn rtProgramFinalize(rt_program program) -> void {  }
+export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location { return nullptr; }
+export extern "C" fn rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt_location { return nullptr; }
+export extern "C" fn rtProgramOutputLocation(rt_program program, char* name) -> rt_location { return nullptr; }
+export extern "C" fn rtBufferCreate() -> rt_buffer { return nullptr; }
+export extern "C" fn rtBufferDestroy(rt_buffer buffer) -> void {  }
+export extern "C" fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size) -> void {  }
+export extern "C" fn rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size) -> void {  }
+export extern "C" fn rtBufferMap(rt_buffer buffer, rt_buffer_range range) -> mut u08* { return nullptr; }
+export extern "C" fn rtBufferUnmap(rt_buffer buffer) -> void {  }
+export extern "C" fn rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data) -> void {  }
+export extern "C" fn rtCmdBufferCopy(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void {  }
+export extern "C" fn rtCmdBufferCopyToTexture(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_texture dst, rt_texture_range dst_range) -> void {  }
+export extern "C" fn rtCmdBufferBarrier(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_access src, rt_access dst) -> void {  }
+export extern "C" fn rtTextureCreate() -> rt_texture { return nullptr; }
+export extern "C" fn rtTextureDestroy(rt_texture texture) -> void {  }
+export extern "C" fn rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void {  }
+export extern "C" fn rtCmdTextureData(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, u08* data) -> void {  }
+export extern "C" fn rtCmdTextureCopy(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_texture dst, rt_texture_range dst_range) -> void {  }
+export extern "C" fn rtCmdTextureCopyToBuffer(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void {  }
+export extern "C" fn rtCmdTextureBarrier(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, rt_access src, rt_access dst) -> void {  }
+export extern "C" fn rtTextureViewCreate() -> rt_texture_view { return nullptr; }
+export extern "C" fn rtTextureViewDestroy(rt_texture_view texture_view) -> void {  }
+export extern "C" fn rtTextureViewExtent(rt_texture_view texture_view) -> rt_extent_3d { rt_extent_3d result; return result; }
+export extern "C" fn rtTextureViewSetTexture(rt_texture_view texture_view, rt_texture texture, rt_texture_subresource_range range) -> void {  }
+export extern "C" fn rtTextureViewRead(rt_texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void {  }
+export extern "C" fn rtSamplerCreate() -> rt_sampler { return nullptr; }
+export extern "C" fn rtSamplerDestroy(rt_sampler sampler) -> void {  }
+export extern "C" fn rtSamplerSetFilter(rt_sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {  }
+export extern "C" fn rtSamplerSetAddress(rt_sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {  }
+export extern "C" fn rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy) -> void {  }
+export extern "C" fn rtSamplerSetLod(rt_sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {  }
+export extern "C" fn rtCommandBufferContinue(rt_command_buffer command_buffer) -> void {  }
+export extern "C" fn rtCommandBufferContinueRendering(rt_command_buffer command_buffer) -> void {  }
+export extern "C" fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void {  }
+export extern "C" fn rtTextureViewSetFilter(rt_texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {  }
+export extern "C" fn rtTextureViewSetAddress(rt_texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {  }
+export extern "C" fn rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy) -> void {  }
+export extern "C" fn rtTextureViewSetLod(rt_texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {  }
+
+module rutile_abi {
+    import "api/constants.cb";
+}

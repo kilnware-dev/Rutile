@@ -1,0 +1,110 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/framebuffer_state.cb";
+import "resource/image.cb";
+import "resource/swapchain.cb";
+import "resource/swapchain_rendering.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_view_state.cb";
+import "resource/texture_transfer.cb";
+import "resource/uniform_submission.cb";
+
+import <std::vector>;
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    export fn framebuffer_serial(framebuffer& target) -> u64 {
+        mut swapchain* presentation = target.presentation_owner();
+        if (presentation != nullptr) { return presentation->serial; }
+        return target.serial;
+    }
+
+    export fn framebuffer_ready(context* ctx, framebuffer* target) -> bool {
+        if (target == nullptr || !target->owned_by(ctx)) { return false; }
+        mut swapchain* presentation = target->presentation_owner();
+        if (presentation == nullptr) { return target->renderable(); }
+        return presentation->acquired && !presentation->submitted && !presentation->unusable
+            && (usize)presentation->index < presentation->images.size();
+    }
+
+    export fn retain_framebuffer_recording(mut framebuffer* target) {
+        mut swapchain* presentation = target->presentation_owner();
+        if (presentation != nullptr) { @presentation->retain_recording(); }
+        else { @target->retain_recording(); }
+    }
+
+    export fn release_framebuffer_recording(mut framebuffer* target) {
+        mut swapchain* presentation = target->presentation_owner();
+        if (presentation != nullptr) { @presentation->release_recording(); }
+        else { @target->release_recording(); }
+    }
+
+    // Non-owning description of an already retained, validated frame. Native
+    // submission storage belongs to its actual swapchain or offscreen owner.
+    export class graphics_target {
+        mut framebuffer* handle;
+        mut swapchain* presentation;
+        vk::Image image;
+        vk::ImageView color_native;
+        vk::Format color_format;
+        mut texture_view* color_view;
+        mut texture* color_storage;
+        mut texture_view* depth_view;
+        u32 width;
+        u32 height;
+        vk::CommandPool pool;
+        vk::CommandBuffer command;
+        mut uniform_submission_batch* uniforms;
+        mut texture_transfer_batch* transfers;
+
+        fn resolve(mut this, context* ctx, mut framebuffer* target, u64 serial) -> bool {
+            if (!framebuffer_ready(ctx, target) || framebuffer_serial(*target) != serial) {
+                set_error(rt_error::improper_usage, "stale or invalid framebuffer target");
+                return false;
+            }
+            this.handle = target;
+            this.presentation = target->presentation_owner();
+            if (this.presentation != nullptr) {
+                mut swapchain& owner = *this.presentation;
+                swapchain_image& image = owner.images.data()[(usize)owner.index];
+                this.image = image.image;
+                this.color_native = image.view;
+                this.color_format = image.format;
+                this.depth_view = owner.depth_view();
+                this.width = owner.width;
+                this.height = owner.height;
+                this.pool = owner.pool;
+                this.command = owner.command;
+                this.uniforms = &owner.uniforms;
+                this.transfers = &owner.transfers;
+            } else {
+                if (!target->wait_for_use()) { return false; }
+                this.color_view = target->color_view();
+                this.color_storage = this.color_view->owned_texture();
+                this.image = this.color_view->image_handle();
+                this.color_native = this.color_view->native_handle();
+                this.color_format = this.color_view->format();
+                this.depth_view = target->depth_view();
+                rt_extent_3d extent = target->extent();
+                this.width = (u32)extent.width;
+                this.height = (u32)extent.height;
+                this.pool = target->pool;
+                this.command = target->command;
+                this.uniforms = &target->uniforms;
+                this.transfers = &target->transfers;
+            }
+            if (this.image == nullptr || this.color_native == nullptr || this.width == 0 || this.height == 0
+                || this.command == nullptr || (this.presentation == nullptr && this.color_storage == nullptr)
+                || (this.depth_view != nullptr && this.depth_view->owned_texture() == nullptr)) {
+                set_error(rt_error::improper_usage, "framebuffer has no renderable color attachment");
+                return false;
+            }
+            return true;
+        }
+    }
+
+}

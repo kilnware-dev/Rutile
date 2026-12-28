@@ -1,0 +1,50 @@
+export meta const i32 chunk_size = 16;
+export meta const i32 chunk_count_x = 8;
+export meta const i32 chunk_count_z = 8;
+export meta const i32 world_x = chunk_size * chunk_count_x;
+export meta const i32 world_y = 24;
+export meta const i32 world_z = chunk_size * chunk_count_z;
+
+fn hash_noise(i32 x, i32 z) -> f32 {
+    u32 n = (u32)x * (u32)374761393 + (u32)z * (u32)668265263;
+    n = (n ^ (n >> 13)) * (u32)1274126177;
+    return (f32)(n & (u32)0xffff) / 65535.0;
+}
+
+fn smooth(f32 v) -> f32 { return v * v * (3.0 - 2.0 * v); }
+
+fn mix(f32 a, f32 b, f32 t) -> f32 { return a * (1.0 - t) + b * t; }
+
+fn value_noise(f32 x, f32 z) -> f32 {
+    // All cached positions are nonnegative; preserve floor for outside samples.
+    i32 x0 = (i32)x;
+    i32 z0 = (i32)z;
+    if ((f32)x0 > x) x0 = x0 - 1;
+    if ((f32)z0 > z) z0 = z0 - 1;
+    f32 tx = smooth(x - (f32)x0);
+    f32 tz = smooth(z - (f32)z0);
+    f32 a = mix(hash_noise(x0, z0), hash_noise(x0 + 1, z0), tx);
+    f32 b = mix(hash_noise(x0, z0 + 1), hash_noise(x0 + 1, z0 + 1), tx);
+    return mix(a, b, tz);
+}
+
+export class terrain {
+    i32[world_x * world_z] heights;
+
+    fn terrain() {
+        for (i32 z = 0; z < world_z; ++z) {
+            for (i32 x = 0; x < world_x; ++x) {
+                this.heights[z * world_x + x] = 5 + (i32)(value_noise((f32)x * 0.12, (f32)z * 0.12) * 11.0);
+            }
+        }
+    }
+
+    fn height(this, i32 x, i32 z) -> i32 {
+        return this.heights[z * world_x + x];
+    }
+
+    fn solid(this, i32 x, i32 y, i32 z) -> bool {
+        if (x < 0 || x >= world_x || y < 0 || y >= world_y || z < 0 || z >= world_z) return false;
+        return y <= this.height(x, z);
+    }
+}

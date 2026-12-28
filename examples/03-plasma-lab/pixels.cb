@@ -1,0 +1,69 @@
+extern "C" fn sinf(f32 value) -> f32;
+extern "C" fn cosf(f32 value) -> f32;
+extern "C" fn sqrtf(f32 value) -> f32;
+
+export meta const usize plasma_width = 480;
+export meta const usize plasma_height = 270;
+export meta const usize plasma_bytes = plasma_width * plasma_height * 4;
+
+fn clamp_channel(f32 value, f32 low, f32 high) -> f32 {
+    if (value < low) return low;
+    if (value > high) return high;
+    return value;
+}
+
+fn absolute(f32 value) -> f32 {
+    if (value < 0.0) return -value;
+    return value;
+}
+
+export fn plasma_coordinate(f32 value) -> f32 {
+    return clamp_channel(value, 0.0, 1.0);
+}
+
+fn channel(f32 value) -> u08 {
+    return (u08)(plasma_coordinate(value) * 255.0);
+}
+
+fn write_pixel(mut u08* pixel, f32 px, f32 py, f32 time, f32 mx, f32 my, f32 mouse_strength) {
+    f32 dx = px - mx;
+    f32 dy = py - my;
+    f32 distance = sqrtf(dx * dx + dy * dy);
+    f32 energy = 0.5;
+    energy = energy + sinf(px * 13.0 + time * 1.1) * 0.16;
+    energy = energy + sinf(py * 17.0 - time * 1.4) * 0.16;
+    energy = energy + sinf((px + py) * 11.0 + time * 0.8) * 0.14;
+    energy = energy + cosf(sqrtf(px * px + py * py) * 25.0 - time * 2.2) * 0.18;
+    f32 mouse_energy = 0.22 - distance;
+    if (mouse_energy > 0.0) energy = energy + mouse_energy * mouse_strength;
+    energy = plasma_coordinate(energy);
+    f32 red = clamp_channel((energy - 0.42) * 2.2, 0.02, 1.0);
+    f32 green = clamp_channel(1.0 - absolute(energy - 0.58) * 2.4, 0.03, 1.0);
+    f32 blue = clamp_channel(1.15 - energy * 1.35, 0.08, 1.0);
+    pixel[0] = channel(red);
+    pixel[1] = channel(green);
+    pixel[2] = channel(blue);
+    pixel[3] = 255;
+}
+
+fn write_row(mut u08* pixels, usize y, f32 aspect, f32 time, f32 mx, f32 my, f32 mouse_strength) {
+    f32 v = (f32)y / (f32)(plasma_height - 1);
+    f32 py = v - 0.5;
+    for (usize x = 0; x < plasma_width; ++x) {
+        f32 u = (f32)x / (f32)(plasma_width - 1);
+        f32 px = (u - 0.5) * aspect;
+        write_pixel(pixels + x * 4, px, py, time, mx, my, mouse_strength);
+    }
+}
+
+// The old demo generates the animated 480x270 RGBA image on the CPU.
+// The linked graphics program samples this actual texture.
+export fn update_plasma(mut u08* pixels, f32 time, f32 mouse_x, f32 mouse_y, bool mouse_down) {
+    f32 aspect = (f32)plasma_width / (f32)plasma_height;
+    f32 mx = (plasma_coordinate(mouse_x) - 0.5) * aspect;
+    f32 my = plasma_coordinate(mouse_y) - 0.5;
+    f32 mouse_strength = 0.7;
+    if (mouse_down) mouse_strength = 2.8;
+    for (usize y = 0; y < plasma_height; ++y)
+        write_row(pixels + y * plasma_width * 4, y, aspect, time, mx, my, mouse_strength);
+}

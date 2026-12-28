@@ -1,0 +1,192 @@
+import "rutile.cb";
+import "error.cb";
+import "resource/resource.cb";
+
+import <std::bytes>;
+import <std::memory>;
+import <std::string_view>;
+
+import "records.cb";
+
+namespace rtvk {
+
+    export fn command_record_size(rtvk::command_opcode opcode) -> usize {
+        if (opcode == rtvk::command_opcode::execute) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_execute);
+        }
+
+        if (opcode == rtvk::command_opcode::buffer_data) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_buffer_data);
+        }
+
+        if (opcode == rtvk::command_opcode::buffer_copy) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_buffer_copy);
+        }
+
+        if (opcode == rtvk::command_opcode::buffer_copy_to_texture) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_buffer_copy_to_texture);
+        }
+
+        if (opcode == rtvk::command_opcode::buffer_barrier) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_buffer_barrier);
+        }
+
+        if (opcode == rtvk::command_opcode::texture_copy) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_texture_copy);
+        }
+
+        if (opcode == rtvk::command_opcode::texture_data) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_texture_data);
+        }
+
+        if (opcode == rtvk::command_opcode::texture_copy_to_buffer) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_texture_copy_to_buffer);
+        }
+
+        if (opcode == rtvk::command_opcode::texture_barrier) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_texture_barrier);
+        }
+
+        if (opcode == rtvk::command_opcode::begin_rendering) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_framebuffer);
+        }
+
+        if (opcode == rtvk::command_opcode::clear_color) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_clear_color);
+        }
+
+        if (opcode == rtvk::command_opcode::clear_depth) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_clear_depth);
+        }
+
+        if (opcode == rtvk::command_opcode::clear_stencil) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_clear_stencil);
+        }
+
+        if (opcode == rtvk::command_opcode::clear) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_clear);
+        }
+
+        if (opcode == rtvk::command_opcode::set_viewport) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_viewport);
+        }
+
+        if (opcode == rtvk::command_opcode::set_scissor) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_scissor);
+        }
+
+        if (opcode == rtvk::command_opcode::end_rendering) {
+            return #sizeof(rtvk::command_header);
+        }
+
+        if (opcode == rtvk::command_opcode::use_program) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_program);
+        }
+
+        if (opcode == rtvk::command_opcode::uniform_data) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_program_data);
+        }
+
+        if (opcode == rtvk::command_opcode::storage_data) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_program_data);
+        }
+
+        if (opcode == rtvk::command_opcode::bind_buffer) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_buffer);
+        }
+
+        if (opcode == rtvk::command_opcode::bind_texture) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_texture);
+        }
+
+        if (opcode == rtvk::command_opcode::bind_sampler) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_sampler);
+        }
+
+        if (opcode == rtvk::command_opcode::vertex_buffer) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_vertex_buffer);
+        }
+
+        if (opcode == rtvk::command_opcode::index_buffer) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_index_buffer);
+        }
+
+        if (opcode == rtvk::command_opcode::draw) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_draw);
+        }
+
+        if (opcode == rtvk::command_opcode::draw_instanced) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_draw_instanced);
+        }
+
+        if (opcode == rtvk::command_opcode::draw_indexed) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_draw_indexed);
+        }
+
+        if (opcode == rtvk::command_opcode::draw_indexed_instanced) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_draw_indexed_instanced);
+        }
+
+        if (opcode == rtvk::command_opcode::dispatch) {
+            return #sizeof(rtvk::command_header) + #sizeof(rtvk::ir_dispatch);
+        }
+
+        return 0;
+    }
+
+    export fn command_append(
+        mut rtvk::command_buffer& data,
+        rtvk::command_opcode opcode,
+        u08* bytes,
+        usize size
+    ) -> mut rtvk::command_header* {
+        if (size != 0 && bytes == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command payload"));
+            return nullptr;
+        }
+
+        usize record_size = command_record_size(opcode);
+        if (record_size == 0) {
+            set_error(rt_error::improper_usage, std::string_view("invalid command opcode"));
+            return nullptr;
+        }
+
+        mut rtvk::command_header* record = (mut rtvk::command_header*)allocate_storage(
+            record_size,
+            #alignof(u64)
+        );
+        if (record == nullptr) {
+            set_error(rt_error::out_of_host_memory, std::string_view("command record"));
+            return nullptr;
+        }
+
+        discard new rtvk::command_header() @ (record);
+        record->opcode = opcode;
+        if (size != 0) {
+            record->owned_data = (mut u08*)allocate_storage(
+                size,
+                #alignof(u08)
+            );
+            if (record->owned_data == nullptr) {
+                discard $*record;
+                std::free(record);
+                set_error(rt_error::out_of_host_memory, std::string_view("command payload"));
+                return nullptr;
+            }
+
+            std::bytes::copy(record->owned_data, bytes, size);
+        }
+
+        if (data.last == nullptr) {
+            data.first = record;
+        }
+        else {
+            mut rtvk::command_header* last = data.last;
+            last->next = record;
+        }
+
+        data.last = record;
+        return record;
+    }
+
+}

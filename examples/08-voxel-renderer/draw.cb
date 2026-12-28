@@ -1,0 +1,156 @@
+include <clib>;
+include <std>;
+include <rutile>;
+include "world.cb";
+include "examples/shared/camera.cb";
+
+import <clib>;
+import <std::bytes>;
+import <std::error>;
+import <std::fs>;
+import <std::numbers>;
+import <std::string_view>;
+import <std::vector>;
+import <rutile>;
+import "world.cb";
+import "examples/shared/camera.cb";
+
+export fn render_ok() -> bool {
+    if (rt::Error() == rt_error::success) return true;
+    clib::puts(rt::ErrorMessage());
+    return false;
+}
+
+export fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! std::invalid_path | std::not_found | std::permission_denied | std::interrupted | std::resource_exhausted | std::error | std::allocation_failure | std::overflow {
+    std::fs::file<std::fs::mode::read> input(path);
+    std::byte[4096] chunk;
+    while (true) {
+        usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
+        if (count == 0) break;
+        usize offset = bytes.size();
+        if (count > 16 * 1024 * 1024 - offset) return false;
+        @bytes.resize(offset + count) ?? {
+            case void: yield;
+            default failure: raise $failure;
+        };
+        std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
+    }
+    return bytes.size() != 0;
+}
+
+export class voxel_draw {
+    rt::program program;
+    rt::buffer vertices;
+    rt::buffer transform;
+    rt::location vertex_binding;
+    rt::location transform_binding;
+    rt_buffer_range vertex_range;
+    rt_buffer_range transform_range;
+    usize vertex_count;
+
+    delete fn voxel_draw(voxel_draw& other);
+    delete fn voxel_draw(voxel_draw$ other);
+    fn voxel_draw() {}
+
+    fn ~voxel_draw() {
+        if (this.program != nullptr) rt::Program::Destroy(this.program);
+        if (this.transform != nullptr) rt::Buffer::Destroy(this.transform);
+        if (this.vertices != nullptr) rt::Buffer::Destroy(this.vertices);
+    }
+
+    fn initialize(mut this, u08* shader, usize shader_size,
+        voxel_vertex* mesh, usize vertex_count, bool water) -> bool {
+        rt_vertex_attribute[7] attributes;
+        attributes[0].name = "position";
+        attributes[0].offset = 0;
+        attributes[0].format = rt_format::rgb32_sfloat;
+        attributes[1].name = "color";
+        attributes[1].offset = 3 * #sizeof(f32);
+        attributes[1].format = rt_format::rgb32_sfloat;
+        attributes[2].name = "normal";
+        attributes[2].offset = 6 * #sizeof(f32);
+        attributes[2].format = rt_format::rgb32_sfloat;
+        attributes[3].name = "ao";
+        attributes[3].offset = 9 * #sizeof(f32);
+        attributes[3].format = rt_format::r32_sfloat;
+        attributes[4].name = "pixel_uv";
+        attributes[4].offset = 10 * #sizeof(f32);
+        attributes[4].format = rt_format::rg32_sfloat;
+        attributes[5].name = "edge_mask";
+        attributes[5].offset = 12 * #sizeof(f32);
+        attributes[5].format = rt_format::r32_sfloat;
+        attributes[6].name = "corner_mask";
+        attributes[6].offset = 13 * #sizeof(f32);
+        attributes[6].format = rt_format::r32_sfloat;
+        rt_vertex_input input;
+        input.attributes = &attributes[0];
+        input.attribute_count = 7;
+        input.stride = #sizeof(voxel_vertex);
+        input.rate = rt_vertex_rate::vertex;
+        rt_vertex_layout layout;
+        layout.inputs = &input;
+        layout.input_count = 1;
+
+        this.program = rt::Program::Create();
+        if (!render_ok() || this.program == nullptr) return false;
+        if (water) rt::Program::SetSource(this.program, "water", shader, shader_size);
+        else rt::Program::SetSource(this.program, "terrain", shader, shader_size);
+        if (!render_ok()) return false;
+        rt::Program::SetLayout(this.program, &layout);
+        if (!render_ok()) return false;
+        rt::Program::SetRasterState(this.program, rt_cull_mode::back, rt_front_face::ccw, rt_fill_mode::solid);
+        if (!render_ok()) return false;
+        if (water) {
+            rt::Program::SetBlendState(this.program, true, rt_blend_factor::src_alpha,
+                rt_blend_factor::one_minus_src_alpha, rt_blend_op::add,
+                rt_blend_factor::one, rt_blend_factor::one_minus_src_alpha, rt_blend_op::add);
+            if (!render_ok()) return false;
+        }
+        rt::Program::Finalize(this.program);
+        if (!render_ok()) return false;
+        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], 7);
+        if (!render_ok() || this.vertex_binding == nullptr) return false;
+        this.transform_binding = rt::Program::UniformLocation(this.program, "mvp");
+        if (!render_ok() || this.transform_binding == nullptr) return false;
+
+        this.vertex_count = vertex_count;
+        this.vertex_range.size = vertex_count * #sizeof(voxel_vertex);
+        this.transform_range.size = 16 * #sizeof(f32);
+        this.vertices = rt::Buffer::Create();
+        if (!render_ok() || this.vertices == nullptr) return false;
+        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.vertex_range.size);
+        if (!render_ok()) return false;
+        mut u08* storage = rt::Buffer::Map(this.vertices, this.vertex_range);
+        if (storage == nullptr) { discard render_ok(); return false; }
+        bool mapped = render_ok();
+        if (mapped) std::bytes::copy(storage, mesh, this.vertex_range.size);
+        rt::Buffer::Unmap(this.vertices);
+        if (!render_ok() || !mapped) return false;
+
+        this.transform = rt::Buffer::Create();
+        if (!render_ok() || this.transform == nullptr) return false;
+        rt::Buffer::SetStorage(this.transform, rt_memory_type::host_memory, this.transform_range.size);
+        return render_ok();
+    }
+
+    fn update_transform(this, example_matrix& matrix) -> bool {
+        mut u08* storage = rt::Buffer::Map(this.transform, this.transform_range);
+        if (storage == nullptr) { discard render_ok(); return false; }
+        bool mapped = render_ok();
+        if (mapped) std::bytes::copy(storage, &matrix.components[0], this.transform_range.size);
+        rt::Buffer::Unmap(this.transform);
+        return render_ok() && mapped;
+    }
+
+    fn record(this, rt::command_buffer commands) -> bool {
+        rt::CommandBuffer::UseProgram(commands, this.program);
+        if (!render_ok()) return false;
+        rt::CommandBuffer::BindBuffer(commands, this.transform_binding, this.transform, this.transform_range);
+        if (!render_ok()) return false;
+        rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices, this.vertex_range);
+        if (!render_ok()) return false;
+        rt::CommandBuffer::Draw(commands, this.vertex_count, 0);
+        return render_ok();
+    }
+}
+

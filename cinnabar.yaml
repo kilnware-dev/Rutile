@@ -34,6 +34,8 @@ profiles:
 
 providers:
   - type: directory
+    path: ../RTSL/libs
+  - type: directory
     path: ../libs
   - type: directory
     path: C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64
@@ -48,6 +50,12 @@ targets:
     type: library-interface
     entry: extensions/glfw/binding.cb
     native-library: ../libs/glfw3.lib
+  rutile_ext_swapchain:
+    type: static
+    entry: extensions/swapchain/main.cb
+    source-paths:
+      - extensions/swapchain
+      - .
   rutile_ext_glfw:
     type: static
     entry: extensions/glfw/main.cb
@@ -57,6 +65,12 @@ targets:
   rt_opengl:
     type: shared
     entry: backends/rt-opengl/main.cb
+  rt_software:
+    type: shared
+    entry: backends/rt-software/main.cb
+    source-paths:
+      - backends/rt-software
+      - .
   rt_vulkan:
     type: shared
     entry: backends/rt-vulkan/main.cb
@@ -68,6 +82,81 @@ targets:
     entry: examples/01-triangle/main.cb
     source-paths:
       - .
+  02_spinning_cube:
+    type: executable
+    entry: examples/02-spinning-cube/main.cb
+    source-paths:
+      - .
+  test_cube_math:
+    type: executable
+    entry: tests/spinning_cube/main.cb
+    source-paths:
+      - .
+  03_plasma_lab:
+    type: executable
+    entry: examples/03-plasma-lab/main.cb
+    source-paths:
+      - .
+  07_geometry:
+    type: executable
+    entry: examples/07-geometry/main.cb
+    source-paths:
+      - .
+  08_voxel_renderer:
+    type: executable
+    entry: examples/08-voxel-renderer/main.cb
+    source-paths:
+      - .
+  test_plasma_pixels:
+    type: executable
+    entry: tests/plasma_lab/main.cb
+    source-paths:
+      - .
+  test_voxel_shader:
+    type: executable
+    entry: tests/voxel_shader/main.cb
+    source-paths:
+      - .
+  test_voxel_world:
+    type: executable
+    entry: tests/voxel_world/main.cb
+    source-paths:
+      - .
+  test_software_clear:
+    type: executable
+    entry: tests/software_clear/main.cb
+    source-paths:
+      - .
+  test_software_draw:
+    type: executable
+    entry: tests/software_draw/main.cb
+    source-paths:
+      - .
+  test_software_cube_draw:
+    type: executable
+    entry: tests/software_cube_draw/main.cb
+    source-paths:
+      - .
+  test_software_cube_vertex:
+    type: executable
+    entry: tests/software_cube_vertex/main.cb
+    source-paths:
+      - .
+  test_software_rasterizer:
+    type: executable
+    entry: tests/software_rasterizer/main.cb
+    source-paths:
+      - .
+  test_software_triangle:
+    type: executable
+    entry: tests/software_triangle/main.cb
+    source-paths:
+      - .
+  test_software_loader:
+    type: executable
+    entry: tests/software_loader/main.cb
+    source-paths:
+      - .
   test_backend_loading:
     type: executable
     entry: tests/backend_loading/main.cb
@@ -76,3 +165,119 @@ targets:
   test_incomplete_backend:
     type: shared
     entry: tests/backend_loading/incomplete.cb
+
+  test_vulkan_sampler:
+    type: executable
+    entry: tests/sampler/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_sampler_resources:
+    type: executable
+    entry: tests/sampler_resources/main.cb
+    source-paths:
+      - .
+  test_vulkan_loader:
+    type: executable
+    entry: tests/vulkan_loader/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_vulkan_timeline:
+    type: executable
+    entry: tests/timeline/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_vulkan_transpiler:
+    type: executable
+    entry: tests/vulkan_transpiler/linked.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_headless_backend:
+    type: shared
+    entry: tests/backend_loading/headless_core.cb
+    source-paths:
+      - .
+  test_partial_swapchain_backend:
+    type: shared
+    entry: tests/backend_loading/partial_swapchain.cb
+    source-paths:
+      - .
+  test_presentation_backend:
+    type: shared
+    entry: tests/backend_loading/presentation.cb
+    source-paths:
+      - .
+  test_extension_loading:
+    type: executable
+    entry: tests/backend_loading/extensions.cb
+    source-paths:
+      - .
+
+  test_vulkan_texture:
+    type: executable
+    entry: tests/vulkan_texture/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_uniform_descriptor:
+    type: executable
+    entry: tests/uniform_descriptor/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_multidraw:
+    type: executable
+    entry: tests/multidraw/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_vulkan_texture_transfer:
+    type: executable
+    entry: tests/vulkan_texture_transfer/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_handle_lifetime:
+    type: executable
+    entry: tests/handle_lifetime/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_vulkan_framebuffer:
+    type: executable
+    entry: tests/vulkan_framebuffer/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_vulkan_offscreen_submission:
+    type: executable
+    entry: tests/vulkan_offscreen_submission/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_texture_readback:
+    type: executable
+    entry: tests/texture_readback/main.cb
+    source-paths:
+      - backends/rt-vulkan
+      - .
+  test_vulkan_pixel_output:
+    type: executable
+    entry: tests/pixel_output/main.cb
+    source-paths:
+      - .
+
+  test_vulkan_voxel_pixels:
+    type: executable
+    entry: tests/voxel_pixels/main.cb
+    source-paths:
+      - .
+
+  test_vulkan_cube_pixels:
+    type: executable
+    entry: tests/cube_pixels/main.cb
+    source-paths:
+      - .

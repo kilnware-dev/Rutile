@@ -1,0 +1,364 @@
+import "rutile.cb";
+import "error.cb";
+import "context/main.cb";
+import "platform/main.cb";
+
+import "resource/resource.cb";
+import "resource/image.cb";
+import "resource/swapchain.cb";
+import "resource/framebuffer_state.cb";
+import "resource/framebuffer_target.cb";
+import "resource/buffer.cb";
+import "resource/program.cb";
+import "resource/program_state.cb";
+import "resource/sampler.cb";
+import "resource/texture.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_transfer.cb";
+import "resource/texture_view_state.cb";
+
+import <std::string_view>;
+import <std::memory>;
+import <std::bytes>;
+import <std::vector>;
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    export enum class command_opcode : i32 {
+        buffer_data = 0,
+        buffer_copy = 1,
+        buffer_copy_to_texture = 2,
+        buffer_barrier = 3,
+        texture_copy = 4,
+        texture_data = 5,
+        texture_copy_to_buffer = 6,
+        texture_barrier = 7,
+        execute = 8,
+        begin_rendering = 9,
+        clear_color = 10,
+        clear_depth = 11,
+        clear_stencil = 12,
+        clear = 13,
+        set_viewport = 14,
+        set_scissor = 15,
+        end_rendering = 16,
+        use_program = 17,
+        uniform_data = 18,
+        storage_data = 19,
+        bind_buffer = 20,
+        bind_texture = 21,
+        bind_sampler = 22,
+        vertex_buffer = 23,
+        index_buffer = 24,
+        draw = 25,
+        draw_instanced = 26,
+        draw_indexed = 27,
+        draw_indexed_instanced = 28,
+        dispatch = 29,
+    };
+
+    export class command_header {
+        mut rtvk::command_header* next;
+        rtvk::command_opcode opcode;
+        mut u08* owned_data;
+    }
+
+    export class ir_execute {
+        mut rtvk::command_buffer* secondary;
+    }
+
+    export class ir_buffer_data {
+        mut rtvk::buffer* buffer;
+        rt_buffer_range range;
+        mut u08* bytes;
+    }
+
+    export class ir_buffer_copy {
+        mut rtvk::buffer* src;
+        rt_buffer_range src_range;
+        mut rtvk::buffer* dst;
+        rt_buffer_range dst_range;
+    }
+
+    export class ir_buffer_copy_to_texture {
+        mut rtvk::buffer* src;
+        rt_buffer_range src_range;
+        mut rtvk::texture* dst;
+        rt_texture_range dst_range;
+    }
+
+    export class ir_buffer_barrier {
+        mut rtvk::buffer* buffer;
+        rt_buffer_range range;
+        rt_access src;
+        rt_access dst;
+    }
+
+    export class ir_texture_copy {
+        mut rtvk::texture* src;
+        rt_texture_range src_range;
+        mut rtvk::texture* dst;
+        rt_texture_range dst_range;
+    }
+
+    export class ir_texture_data {
+        mut rtvk::texture* texture;
+        rt_texture_range range;
+        mut u08* bytes;
+    }
+
+    export class ir_texture_copy_to_buffer {
+        mut rtvk::texture* src;
+        rt_texture_range src_range;
+        mut rtvk::buffer* dst;
+        rt_buffer_range dst_range;
+    }
+
+    export class ir_texture_barrier {
+        mut rtvk::texture* texture;
+        rt_texture_range range;
+        rt_access src;
+        rt_access dst;
+    }
+
+    export class ir_framebuffer {
+        mut rtvk::framebuffer* target;
+    }
+
+    export class ir_clear_color {
+        rt_location location;
+        f32 r;
+        f32 g;
+        f32 b;
+        f32 a;
+    }
+
+    export class ir_clear_depth {
+        f32 depth;
+    }
+
+    export class ir_clear_stencil {
+        usize stencil;
+    }
+
+    export class ir_clear {
+        rt_clear_flag attachments;
+    }
+
+    export class ir_viewport {
+        usize x;
+        usize y;
+        usize width;
+        usize height;
+        f32 min_depth;
+        f32 max_depth;
+    }
+
+    export class ir_scissor {
+        usize x;
+        usize y;
+        usize width;
+        usize height;
+    }
+
+    export class ir_program {
+        mut rtvk::program* program;
+    }
+
+    export class ir_program_data {
+        rt_location location;
+        mut u08* bytes;
+        usize size;
+    }
+
+    export class ir_buffer {
+        rt_location location;
+        mut rtvk::buffer* buffer;
+        rt_buffer_range range;
+    }
+
+    export class ir_texture {
+        rt_location location;
+        mut rtvk::texture_view* view;
+    }
+
+    export class ir_sampler {
+        rt_location location;
+        mut rtvk::sampler* sampler;
+    }
+
+    export class ir_vertex_buffer {
+        rt_location location;
+        mut rtvk::buffer* buffer;
+        rt_buffer_range range;
+    }
+
+    export class ir_index_buffer {
+        mut rtvk::buffer* buffer;
+        rt_buffer_range range;
+        rt_index_format format;
+    }
+
+    export class ir_draw {
+        usize count;
+        usize first;
+    }
+
+    export class ir_draw_instanced {
+        usize count;
+        usize instances;
+        usize first;
+        usize first_instance;
+    }
+
+    export class ir_draw_indexed {
+        usize count;
+        usize first;
+        ptrdiff vertex_offset;
+    }
+
+    export class ir_draw_indexed_instanced {
+        usize count;
+        usize instances;
+        usize first;
+        ptrdiff vertex_offset;
+        usize first_instance;
+    }
+
+    export class ir_dispatch {
+        usize group_count_x;
+        usize group_count_y;
+        usize group_count_z;
+    }
+
+    export class command_buffer {
+        fn command_buffer(mut context& ctx) : this.owner = &ctx {
+            ctx.live_command_buffers += 1;
+        }
+
+        delete fn command_buffer(command_buffer& other);
+        delete fn command_buffer(command_buffer$ other);
+
+        fn owned_by(this, context* ctx) -> bool {
+            return this.owner == ctx;
+        }
+
+        fn context_owner(this) -> context* {
+            return this.owner;
+        }
+
+        mut rtvk::framebuffer* target;
+        u64 target_serial;
+        rtvk::clear_color color;
+        rtvk::clear_color cleared;
+        bool recording;
+        bool rendering;
+        bool ready;
+        bool clear;
+        bool requires_full_lowering;
+        rt_command_buffer_mode mode;
+        mut rtvk::command_header* first;
+        mut rtvk::command_header* last;
+
+        fn ~command_buffer() {
+            command_records_destroy(this.first);
+            this.owner->live_command_buffers -= 1;
+        }
+
+      private:
+        mut context* owner;
+    }
+
+    export class graphics_resource_use {
+        mut program* shader;
+        mut buffer* vertices;
+        mut buffer* uniform_buffer;
+    }
+
+    export class lowered_command_buffer {
+        vk::CommandBuffer command;
+        mut texture_view* color;
+        mut texture_view* depth;
+        mut texture_transfer_batch* transfers;
+        std::vector<graphics_resource_use> draws;
+
+        // Only a successful native submit calls this. Transfer state is
+        // committed first, then the actual rendered attachment state.
+        // The target owner separately records attachment timeline use.
+        fn commit_resources(mut this, u64 next) {
+            for (usize index = 0; index < this.draws.size(); ++index) {
+                graphics_resource_use& use = this.draws.data()[index];
+                @use.shader->mark_used(next);
+                @use.vertices->mark_used(next);
+                if (use.uniform_buffer != nullptr) @use.uniform_buffer->mark_used(next);
+            }
+            if (this.transfers != nullptr) @this.transfers->mark_submitted(next);
+            if (this.color != nullptr) {
+                mut texture* storage = this.color->owned_texture();
+                @storage->commit_access(vk::ImageLayout::eColorAttachmentOptimal,
+                    (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput,
+                    (u32)vk::AccessFlagBits::eColorAttachmentWrite, true);
+            }
+            if (this.depth != nullptr) {
+                mut texture* storage = this.depth->owned_texture();
+                u32 stages = (u32)vk::PipelineStageFlagBits::eEarlyFragmentTests | (u32)vk::PipelineStageFlagBits::eLateFragmentTests;
+                u32 access = (u32)vk::AccessFlagBits::eDepthStencilAttachmentRead | (u32)vk::AccessFlagBits::eDepthStencilAttachmentWrite;
+                @storage->commit_access(vk::ImageLayout::eDepthStencilAttachmentOptimal, stages, access, true);
+            }
+        }
+    }
+
+    export class texture_write_owner;
+    export class texture_data_block;
+    export class lowered_staging_buffer;
+    export class lowered_image_view;
+    export class lowered_descriptor_pool;
+
+    export fn command_payload(mut rtvk::command_header* record) -> mut void* {
+        return (mut void*)((mut u08*)record + #sizeof(rtvk::command_header));
+    }
+
+    fn command_records_destroy(mut rtvk::command_header* record) -> void {
+        while (record != nullptr) {
+            mut rtvk::command_header* next = record->next;
+            if (record->opcode == command_opcode::use_program) {
+                mut ir_program* payload = (mut ir_program*)command_payload(record);
+                @payload->program->release_recording();
+            } else if (record->opcode == command_opcode::vertex_buffer) {
+                mut ir_vertex_buffer* payload = (mut ir_vertex_buffer*)command_payload(record);
+                @payload->buffer->release_recording();
+            } else if (record->opcode == command_opcode::bind_buffer) {
+                mut ir_buffer* payload = (mut ir_buffer*)command_payload(record);
+                @payload->buffer->release_recording();
+            } else if (record->opcode == command_opcode::bind_sampler) {
+                mut ir_sampler* payload = (mut ir_sampler*)command_payload(record);
+                @payload->sampler->release_recording();
+            } else if (record->opcode == command_opcode::bind_texture) {
+                mut ir_texture* payload = (mut ir_texture*)command_payload(record);
+                @payload->view->release_recording();
+            } else if (record->opcode == command_opcode::begin_rendering) {
+                mut ir_framebuffer* payload = (mut ir_framebuffer*)command_payload(record);
+                release_framebuffer_recording(payload->target);
+            } else if (record->opcode == command_opcode::texture_data) {
+                mut ir_texture_data* payload = (mut ir_texture_data*)command_payload(record);
+                @payload->texture->release_recording();
+            } else if (record->opcode == command_opcode::texture_barrier) {
+                mut ir_texture_barrier* payload = (mut ir_texture_barrier*)command_payload(record);
+                @payload->texture->release_recording();
+            }
+            std::free(record->owned_data);
+            discard $*record;
+            std::free(record);
+            record = next;
+        }
+    }
+
+    export fn command_buffer_release_resources(mut rtvk::command_buffer& data) -> void {
+        command_records_destroy(data.first);
+        data.first = nullptr;
+        data.last = nullptr;
+    }
+
+}

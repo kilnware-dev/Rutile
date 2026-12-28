@@ -1,0 +1,21 @@
+struct Point {
+    vec3 position;
+    vec3 color;
+};
+
+struct Vertex : Position {
+    vec3 color;
+};
+
+#[stage : vertex]
+fn main(Point point) -> Vertex {
+    Vertex result;
+    result.position = vec4(point.position, 1.0);
+    result.color = point.color;
+    return result;
+}
+
+#[stage : fragment]
+fn main(Vertex vertex) -> vec4 {
+    return vertex.position;
+}

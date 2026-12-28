@@ -1,20 +1,49 @@
-import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
+
+import "resource/resource.cb";
+import "resource/handles.cb";
+import "resource/program_state.cb";
+import "resource/program_link.cb";
+
+import <std::string_view>;
+import <std::memory>;
+
 import "vk/vulkan.cb";
 
 export extern "C" fn rtProgramCreate() -> rt_program {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramCreate not implemented"));
-    return nullptr;
+    rtvk::clear_error();
+    mut rtvk::context* ctx = rtvk::get_current_context();
+    if (ctx == nullptr) {
+        rtvk::set_error(rt_error::improper_usage, "initialize backend first");
+        return nullptr;
+    }
+    mut rtvk::program* resource = (mut rtvk::program*)rtvk::allocate_storage(#sizeof(rtvk::program), #alignof(rtvk::program));
+    if (resource == nullptr) { return nullptr; }
+    discard new rtvk::program(@*ctx) @ (resource);
+    return rtvk::to_handle<rt_program, rtvk::program>(resource);
 }
 
 export extern "C" fn rtProgramDestroy(rt_program program) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramDestroy not implemented"));
+    if (program == nullptr) { return; }
+    mut rtvk::program* resource = rtvk::checked_program(program);
+    if (resource == nullptr) { return; }
+    if (resource->recorded()) {
+        rtvk::set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+        return;
+    }
+    if (!resource->wait_for_use() && rtvk::error() != rt_error::device_lost) { return; }
+    discard $*resource;
+    std::free(resource);
 }
 
 export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramSetLayout not implemented"));
+    rtvk::clear_error();
+    mut rtvk::program* resource = rtvk::checked_program(program);
+    if (resource != nullptr) {
+        discard @resource->set_layout(layout);
+    }
 }
 
 export extern "C" fn rtProgramSetSource(
@@ -23,12 +52,14 @@ export extern "C" fn rtProgramSetSource(
     u08* program_bytes,
     usize program_byte_size
 ) -> void {
+    rtvk::clear_error();
+    mut rtvk::program* resource = rtvk::checked_program(program);
+    if (resource == nullptr) { return; }
     if (entry_point == nullptr) {
         rtvk::set_error(rt_error::improper_usage, std::string_view("null shader entry point"));
         return;
     }
-    rtvk::program_source(rtvk::get_current_context(), (mut rtvk::program*)program,
-        std::string_view(entry_point), program_bytes, program_byte_size);
+    discard @resource->set_source(std::string_view(entry_point), program_bytes, program_byte_size);
 }
 
 export extern "C" fn rtProgramSetRasterState(
@@ -37,7 +68,11 @@ export extern "C" fn rtProgramSetRasterState(
     rt_front_face front_face,
     rt_fill_mode fill_mode
 ) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramSetRasterState not implemented"));
+    rtvk::clear_error();
+    mut rtvk::program* resource = rtvk::checked_program(program);
+    if (resource != nullptr) {
+        discard @resource->set_raster_state(cull_mode, front_face, fill_mode);
+    }
 }
 
 export extern "C" fn rtProgramSetBlendState(
@@ -50,11 +85,18 @@ export extern "C" fn rtProgramSetBlendState(
     rt_blend_factor dst_alpha,
     rt_blend_op alpha_op
 ) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramSetBlendState not implemented"));
+    rtvk::clear_error();
+    mut rtvk::program* resource = rtvk::checked_program(program);
+    if (resource == nullptr) { return; }
+    discard @resource->set_blend_state(enabled, src_color, dst_color, color_op, src_alpha, dst_alpha, alpha_op);
 }
 
 export extern "C" fn rtProgramFinalize(rt_program program) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramFinalize not implemented"));
+    rtvk::clear_error();
+    mut rtvk::program* resource = rtvk::checked_program(program);
+    if (resource != nullptr) {
+        discard rtvk::link_program(@*resource);
+    }
 }
 
 export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location {
@@ -62,7 +104,10 @@ export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) ->
         rtvk::set_error(rt_error::improper_usage, std::string_view("null program location name"));
         return nullptr;
     }
-    return rtvk::program_uniform_location((mut rtvk::program*)program, std::string_view(name));
+    rtvk::clear_error();
+    mut rtvk::program* resource = rtvk::checked_program(program);
+    if (resource == nullptr) { return nullptr; }
+    return resource->uniform_location(std::string_view(name));
 }
 
 export extern "C" fn rtProgramInputLocation(
@@ -70,8 +115,10 @@ export extern "C" fn rtProgramInputLocation(
     rt_vertex_attribute* attributes,
     usize attribute_count
 ) -> rt_location {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtProgramInputLocation not implemented"));
-    return nullptr;
+    rtvk::clear_error();
+    mut rtvk::program* resource = rtvk::checked_program(program);
+    if (resource == nullptr) { return nullptr; }
+    return resource->input_location(attributes, attribute_count);
 }
 
 export extern "C" fn rtProgramOutputLocation(rt_program program, char* name) -> rt_location {
@@ -108,8 +155,6 @@ namespace rtvk {
     export class program_shader;
 
     export class graphics_pipeline_variant;
-
-    export class program;
 
     export fn program_prepare(
         mut rtvk::context* ctx,
@@ -160,8 +205,11 @@ namespace rtvk {
     export fn program_finalize(mut rtvk::context* ctx, mut rtvk::program* program) -> void;
 
     export fn program_uniform_location(mut rtvk::program* program, std::string_view name) -> rt_location {
-        set_error(rt_error::feature_not_supported, std::string_view("Program uniform locations not implemented"));
-        return nullptr;
+        if (program == nullptr) {
+            set_error(rt_error::improper_usage, "null program");
+            return nullptr;
+        }
+        return program->uniform_location(name);
     }
 
     export fn program_input_location(

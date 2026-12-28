@@ -1,0 +1,129 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "platform/main.cb";
+
+import "resource/image.cb";
+import "resource/swapchain.cb";
+import "resource/framebuffer_state.cb";
+import "resource/framebuffer_target.cb";
+import "resource/swapchain_rendering.cb";
+
+import <std::string_view>;
+import <std::vector>;
+import <std::limits>;
+
+import "vk/vulkan.cb";
+
+import "records.cb";
+import "graphics_lowering.cb";
+
+namespace rtvk {
+
+    export fn command_buffer_lower(
+        mut rtvk::context& c,
+        mut rtvk::command_buffer& data,
+        mut rtvk::lowered_command_buffer& lowered
+    ) -> void {
+        lowered.command = nullptr;
+        if (!data.ready) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer not executable"));
+            return;
+        }
+
+        if (data.requires_full_lowering || (data.target != nullptr && data.target->presentation_owner() == nullptr)) {
+            lower_graphics(@c, @data, @lowered);
+            return;
+        }
+
+        if (!data.clear || data.target == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("no executable clear command"));
+            return;
+        }
+
+        mut rtvk::swapchain& s = *data.target->presentation_owner();
+        if (!s.acquired || s.submitted) {
+            set_error(rt_error::improper_usage, std::string_view("no acquired image"));
+            return;
+        }
+
+        if (!vk_check(vk::vkResetCommandPool(c.device, s.pool, 0), std::string_view("reset command pool"))) {
+            return;
+        }
+
+        mut vk::CommandBufferBeginInfo begin;
+        begin.flags = (u32)vk::CommandBufferUsageFlagBits::eOneTimeSubmit;
+        if (!vk_check(vk::vkBeginCommandBuffer(s.command, &begin), std::string_view("begin command buffer"))) {
+            return;
+        }
+
+        mut vk::ImageMemoryBarrier barrier;
+        barrier.oldLayout = vk::ImageLayout::eUndefined;
+        barrier.newLayout = vk::ImageLayout::eTransferDstOptimal;
+        u32 queue_family_ignored = u32::max;
+        barrier.srcQueueFamilyIndex = queue_family_ignored;
+        barrier.dstQueueFamilyIndex = queue_family_ignored;
+        barrier.image = s.images.data()[(usize)s.index].image;
+        barrier.dstAccessMask = (u32)vk::AccessFlagBits::eTransferWrite;
+        mut vk::ImageSubresourceRange& range = barrier.subresourceRange;
+        range.aspectMask = (u32)vk::ImageAspectFlagBits::eColor;
+        range.levelCount = 1;
+        range.layerCount = 1;
+        vk::vkCmdPipelineBarrier(
+            s.command,
+            (u32)vk::PipelineStageFlagBits::eTransfer,
+            (u32)vk::PipelineStageFlagBits::eTransfer,
+            0,
+            0,
+            nullptr,
+            0,
+            nullptr,
+            1,
+            &barrier
+        );
+        rtvk::clear_color& stored = data.cleared;
+        mut rtvk::clear_color color;
+        color.r = stored.r;
+        color.g = stored.g;
+        color.b = stored.b;
+        color.a = stored.a;
+
+        mut vk::ImageSubresourceRange clear_range;
+        clear_range.aspectMask = (u32)vk::ImageAspectFlagBits::eColor;
+        clear_range.levelCount = 1;
+        clear_range.layerCount = 1;
+        vkCmdClearColorImage(s.command, barrier.image, barrier.newLayout, &color, 1, &clear_range);
+        barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+        barrier.newLayout = vk::ImageLayout::ePresentSrcKHR;
+        barrier.srcAccessMask = (u32)vk::AccessFlagBits::eTransferWrite;
+        barrier.dstAccessMask = 0;
+        vk::vkCmdPipelineBarrier(
+            s.command,
+            (u32)vk::PipelineStageFlagBits::eTransfer,
+            (u32)vk::PipelineStageFlagBits::eBottomOfPipe,
+            0,
+            0,
+            nullptr,
+            0,
+            nullptr,
+            1,
+            &barrier
+        );
+        if (!vk_check(vk::vkEndCommandBuffer(s.command), std::string_view("end command buffer"))) {
+            return;
+        }
+
+        lowered.command = s.command;
+    }
+
+    export fn lowered_command_buffer_destroy(
+        rtvk::context& c,
+        mut rtvk::lowered_command_buffer& lowered
+    ) -> void {
+        // The swapchain owns the command pool and native command buffer.
+        lowered.command = nullptr;
+        @lowered.draws.clear();
+        lowered.depth = nullptr;
+    }
+
+}

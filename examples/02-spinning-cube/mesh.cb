@@ -1,0 +1,34 @@
+// Each face keeps its own normal and color so the six sides remain distinct.
+// Vertices are position, RGB color, normal: nine contiguous f32 values.
+export fn fill_cube(mut f32* vertices) {
+    f32[18] normals = {
+         0, 0, 1,  0, 0,-1,
+         1, 0, 0, -1, 0, 0,
+         0, 1, 0,  0,-1, 0
+    };
+    f32[18] colors = {
+        1.00, 0.30, 0.24,  0.25, 0.52, 1.00,
+        0.32, 1.00, 0.48,  0.78, 0.34, 1.00,
+        1.00, 0.78, 0.22,  0.20, 0.88, 0.94
+    };
+    f32[72] corners = {
+        -1,-1, 1,  1,-1, 1,  1, 1, 1, -1, 1, 1,
+         1,-1,-1, -1,-1,-1, -1, 1,-1,  1, 1,-1,
+         1,-1, 1,  1,-1,-1,  1, 1,-1,  1, 1, 1,
+        -1,-1,-1, -1,-1, 1, -1, 1, 1, -1, 1,-1,
+        -1, 1, 1,  1, 1, 1,  1, 1,-1, -1, 1,-1,
+        -1,-1,-1,  1,-1,-1,  1,-1, 1, -1,-1, 1
+    };
+    usize[6] indices = {0, 1, 2, 0, 2, 3};
+    for (usize face = 0; face < 6; ++face) {
+        for (usize index = 0; index < 6; ++index) {
+            usize offset = (face * 6 + index) * 9;
+            usize corner = (face * 4 + indices[index]) * 3;
+            for (usize lane = 0; lane < 3; ++lane) {
+                vertices[offset + lane] = corners[corner + lane];
+                vertices[offset + 3 + lane] = colors[face * 3 + lane];
+                vertices[offset + 6 + lane] = normals[face * 3 + lane];
+            }
+        }
+    }
+}

@@ -1,0 +1,192 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/image.cb";
+import "resource/texture_storage.cb";
+import "resource/resource.cb";
+import "resource/handles.cb";
+
+import <std::memory>;
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // An ordinary view owns its native image view and retains its texture.
+    // A swapchain color view is a borrowed handle owned by that generation.
+    export class texture_view {
+        fn texture_view(mut context& ctx) : this.owner = &ctx {
+            ctx.live_texture_views += 1;
+        }
+
+        fn texture_view(mut context& ctx, image_base& source, vk::ImageView borrowed_view)
+            : this.owner = &ctx, this.borrowed = true, this.native = borrowed_view,
+              this.native_format = source.format, this.width = source.width,
+              this.height = source.height, this.depth = source.depth,
+              this.native_image = source.image, this.native_aspect = (u32)vk::ImageAspectFlagBits::eColor {}
+
+        delete fn texture_view(texture_view& other);
+        delete fn texture_view(texture_view$ other);
+
+        fn ~texture_view() {
+            if (!this.borrowed) {
+                @this.release_texture();
+                this.owner->live_texture_views -= 1;
+            }
+        }
+
+        fn owned_by(this, context* ctx) -> bool { return this.owner == ctx; }
+
+        fn is_borrowed(this) -> bool { return this.borrowed; }
+
+        fn owned_texture(this) -> mut texture* { return this.source; }
+
+        fn native_handle(this) -> vk::ImageView { return this.native; }
+
+        fn image_handle(this) -> vk::Image { return this.native_image; }
+
+        fn format(this) -> vk::Format { return this.native_format; }
+
+        fn aspect(this) -> vk::ImageAspectFlags { return this.native_aspect; }
+
+        fn extent(this) -> rt_extent_3d {
+            rt_extent_3d result;
+            result.width = (usize)this.width;
+            result.height = (usize)this.height;
+            result.depth = (usize)this.depth;
+            return result;
+        }
+
+        fn retain_attachment(mut this) { this.attachments += 1; }
+
+        fn release_attachment(mut this) { this.attachments -= 1; }
+
+        fn attached(this) -> bool { return this.attachments != 0; }
+
+        fn retain_recording(mut this) { this.recordings += 1; }
+        fn release_recording(mut this) { this.recordings -= 1; }
+        fn recorded(this) -> bool { return this.recordings != 0; }
+
+        fn wait_for_use(this) -> bool {
+            return this.source == nullptr || this.source->wait_for_use();
+        }
+
+        fn mark_used(mut this, u64 value) {
+            if (this.source != nullptr) {
+                @this.source->mark_used(value);
+            }
+        }
+
+        fn set_texture(mut this, mut texture* source, rt_texture_subresource_range& requested) -> bool {
+            if (this.borrowed || this.attached() || this.recorded()) {
+                set_error(rt_error::improper_usage, "cannot change a borrowed, attached or recorded texture view");
+                return false;
+            }
+            if (source == nullptr) {
+                if (!this.wait_for_use()) { return false; }
+                @this.release_texture();
+                return true;
+            }
+            if (!source->owned_by(this.owner) || source->image == nullptr) {
+                set_error(rt_error::improper_usage, "texture has no storage or belongs to another context");
+                return false;
+            }
+
+            vk::ImageAspectFlags aspect = texture_native_aspect(source->format);
+            if (aspect == 0 || (u32)requested.aspects != aspect
+                || requested.base_mip != 0 || requested.mip_count != 1
+                || requested.base_layer != 0 || requested.layer_count != 1) {
+                set_error(rt_error::feature_not_supported, "unsupported texture view subresource range");
+                return false;
+            }
+
+            vk::ImageViewCreateInfo info;
+            info.image = source->image;
+            info.viewType = vk::ImageViewType::e2D;
+            info.format = source->format;
+            mut vk::ImageSubresourceRange& range = info.subresourceRange;
+            range.aspectMask = aspect;
+            range.baseMipLevel = 0;
+            range.levelCount = 1;
+            range.baseArrayLayer = 0;
+            range.layerCount = 1;
+            vk::ImageView pending;
+            if (!vk_check(vk::vkCreateImageView(this.owner->device, &info, nullptr, &pending), "create texture view")) {
+                return false;
+            }
+            if (!this.wait_for_use()) {
+                vk::vkDestroyImageView(this.owner->device, pending, nullptr);
+                return false;
+            }
+
+            @source->retain_view();
+            @this.release_texture();
+            this.source = source;
+            this.native = pending;
+            this.native_image = source->image;
+            this.native_format = source->format;
+            this.native_aspect = aspect;
+            this.width = source->width;
+            this.height = source->height;
+            this.depth = source->depth;
+            return true;
+        }
+
+      private:
+        fn release_texture(mut this) {
+            vk::vkDestroyImageView(this.owner->device, this.native, nullptr);
+            if (this.source != nullptr) {
+                @this.source->release_view();
+            }
+            this.source = nullptr;
+            this.native = nullptr;
+            this.native_image = nullptr;
+            this.native_format = vk::Format::eUndefined;
+            this.native_aspect = 0;
+            this.width = 0;
+            this.height = 0;
+            this.depth = 0;
+        }
+
+        mut context* owner;
+        mut texture* source;
+        vk::ImageView native;
+        vk::Image native_image;
+        vk::Format native_format;
+        vk::ImageAspectFlags native_aspect;
+        u32 width;
+        u32 height;
+        u32 depth;
+        usize attachments;
+        usize recordings;
+        bool borrowed;
+    }
+
+    export fn checked_texture_view(rt_texture_view handle) -> mut texture_view* {
+        mut texture_view* result = from_handle<texture_view, rt_texture_view>(handle);
+        mut context* ctx = get_current_context();
+        if (result == nullptr || ctx == nullptr || !result->owned_by(ctx)) {
+            set_error(rt_error::improper_usage, "invalid texture view context");
+            return nullptr;
+        }
+        return result;
+    }
+
+    export fn borrow_swapchain_view(mut context& ctx, image_base& source, vk::ImageView native) -> mut texture_view* {
+        mut texture_view* result = (mut texture_view*)allocate_storage(#sizeof(texture_view), #alignof(texture_view));
+        if (result == nullptr) {
+            set_error(rt_error::out_of_host_memory, "swapchain color view handle");
+            return nullptr;
+        }
+        discard new texture_view(@ctx, source, native) @ (result);
+        return result;
+    }
+
+    export fn free_swapchain_view(mut texture_view* view) {
+        if (view == nullptr) { return; }
+        discard $*view;
+        std::free(view);
+    }
+
+}

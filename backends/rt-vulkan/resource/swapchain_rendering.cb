@@ -1,0 +1,89 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/image.cb";
+import "resource/texture_view_state.cb";
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // The native swapchain owns the borrowed image. Each generation owns its
+    // finished semaphore and color image view.
+    export class swapchain_image : public image_base {
+        vk::Semaphore finished;
+        vk::ImageView view;
+        mut texture_view* color_view;
+    }
+
+    export fn create_swapchain_image_view(mut context& ctx, mut swapchain_image& image) -> bool {
+        vk::ImageViewCreateInfo view_info;
+        view_info.image = image.image;
+        view_info.viewType = vk::ImageViewType::e2D;
+        view_info.format = image.format;
+        mut vk::ImageSubresourceRange& range = view_info.subresourceRange;
+        range.aspectMask = (u32)vk::ImageAspectFlagBits::eColor;
+        range.levelCount = 1;
+        range.layerCount = 1;
+        vk::ImageView view;
+        if (!vk_check(vk::vkCreateImageView(ctx.device, &view_info, nullptr, &view), "create swapchain image view")) {
+            return false;
+        }
+
+        image_base& base = image;
+        mut texture_view* borrowed = borrow_swapchain_view(@ctx, base, view);
+        if (borrowed == nullptr) {
+            vk::vkDestroyImageView(ctx.device, view, nullptr);
+            return false;
+        }
+        image.view = view;
+        image.color_view = borrowed;
+        return true;
+    }
+
+    // A swapchain generation retains its optional external depth view.
+    export class swapchain_depth_attachment {
+        fn ~swapchain_depth_attachment() { @this.detach(); }
+
+        fn get(this) -> mut texture_view* { return this.view; }
+
+        fn detach(mut this) {
+            if (this.view != nullptr) {
+                @this.view->release_attachment();
+                this.view = nullptr;
+            }
+        }
+
+        fn set(mut this, context& ctx, u32 width, u32 height, mut texture_view* view) -> bool {
+            if (view == this.view) { return true; }
+            if (view != nullptr) {
+                if (!view->owned_by(&ctx) || view->is_borrowed() || view->native_handle() == nullptr
+                    || view->aspect() != (u32)vk::ImageAspectFlagBits::eDepth) {
+                    set_error(rt_error::improper_usage, "invalid swapchain depth texture view");
+                    return false;
+                }
+                rt_extent_3d extent = view->extent();
+                if (extent.width != (usize)width || extent.height != (usize)height || extent.depth != 1) {
+                    set_error(rt_error::improper_usage, "depth view extent differs from framebuffer");
+                    return false;
+                }
+                @view->retain_attachment();
+            }
+            @this.detach();
+            this.view = view;
+            return true;
+        }
+
+      private:
+        mut texture_view* view;
+    }
+
+    // Called only after the swapchain owner has waited for pending native work.
+    export fn destroy_swapchain_image(context& ctx, swapchain_image& image) {
+        free_swapchain_view(image.color_view);
+        vk::vkDestroyImageView(ctx.device, image.view, nullptr);
+        vk::vkDestroySemaphore(ctx.device, image.finished, nullptr);
+    }
+
+}

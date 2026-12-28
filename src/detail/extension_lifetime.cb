@@ -1,0 +1,26 @@
+import <std::vector>;
+
+// Internal library-to-library seam. Only static extension wrappers register;
+// callbacks clear their own published function slots, never invoke backend code.
+namespace rt::detail {
+    export using extension_cleanup = (fn() -> void)*;
+    std::vector<extension_cleanup> extension_cleanups;
+
+    export fn register_extension_cleanup(extension_cleanup cleanup) -> bool {
+        if (cleanup == nullptr) return false;
+        for (usize i = 0; i < extension_cleanups.size(); ++i)
+            if (extension_cleanups.data()[i] == cleanup) return true;
+        @extension_cleanups.push_back(cleanup) ?? {
+            case void: return true;
+            default: return false;
+        };
+    }
+
+    export fn clear_extension_cleanups() {
+        while (extension_cleanups.size() != 0) {
+            extension_cleanup cleanup = extension_cleanups.data()[extension_cleanups.size() - 1];
+            @extension_cleanups.pop_back();
+            cleanup();
+        }
+    }
+}

@@ -1,0 +1,79 @@
+include <rtsl_ir>;
+include <std>;
+include "module.cb";
+include "words.cb";
+import <rtsl_ir>;
+import <std::error>;
+import "module.cb";
+import "words.cb";
+
+fn float_value(ir_module& ir, i32 type) -> bool {
+    ir_type& entry = ir.types[type];
+    return entry.kind == type_kind::floating || (entry.kind == type_kind::vector &&
+        ir.types[entry.element].kind == type_kind::floating);
+}
+
+export fn arithmetic_supported(ir_module& ir, ir_instruction& inst) -> bool {
+    if (inst.operation == opcode::negate)
+        return float_value(ir, inst.type);
+    i32 left = ir.instructions[inst.a].type;
+    i32 right = ir.instructions[inst.b].type;
+    if (inst.operation == opcode::multiply && ir.types[left].kind == type_kind::matrix)
+        return float_value(ir, right);
+    return float_value(ir, left) && float_value(ir, right);
+}
+
+fn splat(mut spirv_module& target, ir_module& ir, i32 type, u32 scalar) -> u32 ! std::allocation_failure | std::overflow {
+    u32 composite = @target.type(ir, type);
+    u32 value = @target.id();
+    i32 width = ir.types[type].width;
+    @target.body.header((u32)spv::composite_construct, (u32)width + 2);
+    @target.body.word(composite);
+    @target.body.word(value);
+    for (i32 index = 0; index < width; ++index) @target.body.word(scalar);
+    return value;
+}
+
+export fn lower_arithmetic(mut spirv_module& target, ir_module& ir, ir_instruction& inst) -> u32 ! std::allocation_failure | std::overflow {
+    u32 result_type = @target.type(ir, inst.type);
+    u32 value = @target.id();
+    u32 left = target.values[inst.a];
+    if (inst.operation == opcode::negate) {
+        @target.body.op((u32)spv::fnegate, {result_type, value, left});
+        return value;
+    }
+    u32 right = target.values[inst.b];
+    i32 lhs = ir.instructions[inst.a].type;
+    i32 rhs = ir.instructions[inst.b].type;
+    spv operation = spv::fadd;
+    switch (inst.operation) {
+        case opcode::add: operation = spv::fadd; break;
+        case opcode::subtract: operation = spv::fsub; break;
+        case opcode::multiply:
+            operation = spv::fmul;
+            if (ir.types[lhs].kind == type_kind::matrix) operation = spv::matrix_times_vector;
+            else if (lhs != rhs) {
+                operation = spv::vector_times_scalar;
+                if (ir.types[lhs].kind != type_kind::vector) {
+                    u32 scalar = left;
+                    left = right;
+                    right = scalar;
+                }
+            }
+            break;
+        case opcode::divide:
+            operation = spv::fdiv;
+            if (lhs != rhs) right = splat(@target, ir, lhs, right);
+            break;
+        case opcode::dot: operation = spv::dot; break;
+        case opcode::equal: operation = spv::f_ord_equal; break;
+        case opcode::not_equal: operation = spv::f_unord_not_equal; break;
+        case opcode::less: operation = spv::f_ord_less; break;
+        case opcode::greater: operation = spv::f_ord_greater; break;
+        case opcode::less_equal: operation = spv::f_ord_less_equal; break;
+        case opcode::greater_equal: operation = spv::f_ord_greater_equal; break;
+        default: break;
+    }
+    @target.body.op((u32)operation, {result_type, value, left, right});
+    return value;
+}

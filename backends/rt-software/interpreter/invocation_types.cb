@@ -1,0 +1,35 @@
+import <std::string_view>;
+
+// The debugger reads these values according to the corresponding IR type.
+// The reference engine favors transparent typed values over bit-punning.
+export class ir_component {
+    bool boolean;
+    i32 signed_integer;
+    u32 unsigned_integer;
+    f32 floating;
+}
+
+export class ir_slot {
+    i32 type;
+    usize offset;
+    usize count;
+    bool address;
+    bool ready;
+}
+
+export class execution_failure {
+    i32 function;
+    i32 instruction;
+    std::string_view reason;
+
+    fn execution_failure(i32 function, i32 instruction, std::string_view reason)
+        : this.function = function, this.instruction = instruction, this.reason = reason {}
+}
+
+// A stopped debugger can borrow typed views of the active frame. Stepping
+// can reallocate the backing storage; reacquire views after every step.
+export class ir_value_view {
+    i32 type;
+    ir_component* data;
+    usize count;
+}

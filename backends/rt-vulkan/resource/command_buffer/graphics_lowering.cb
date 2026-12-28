@@ -1,0 +1,205 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "platform/main.cb";
+
+import "resource/buffer.cb";
+import "resource/image.cb";
+import "resource/program_state.cb";
+import "resource/swapchain.cb";
+import "resource/swapchain_rendering.cb";
+import "resource/framebuffer_target.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_view_state.cb";
+import "resource/texture_transfer.cb";
+import "resource/uniform_submission.cb";
+
+import <std::limits>;
+import <std::vector>;
+
+import "vk/vulkan.cb";
+
+import "records.cb";
+import "graphics_collect.cb";
+import <std::error>;
+
+namespace rtvk {
+
+    export fn lower_graphics(mut context& ctx, mut command_buffer& data, mut lowered_command_buffer& lowered) {
+        graphics_target target;
+        if (!@target.resolve(&ctx, data.target, data.target_serial)) { return; }
+        @target.transfers->release();
+        @target.uniforms->release(ctx);
+        graphics_pass pass;
+        pass.depth_clear = 1.0;
+        if (!collect_graphics_pass(@ctx, data, @target, @pass)) {
+            @target.transfers->release();
+            return;
+        }
+        mut texture_view* depth_view = target.depth_view;
+        if (depth_view != nullptr && !pass.depth_cleared) {
+            set_error(rt_error::feature_not_supported, "a bound depth attachment must be cleared in this rendering path");
+            @target.transfers->release();
+            return;
+        }
+        vk::Format depth_format = vk::Format::eUndefined;
+        if (depth_view != nullptr) {
+            depth_format = depth_view->format();
+        }
+        @lowered.draws.resize(pass.draws.size()) ?? {
+            case void: yield;
+            default:
+                set_error(rt_error::out_of_host_memory, "graphics resource uses");
+                return;
+        };
+        for (usize index = 0; index < pass.draws.size(); ++index) {
+            mut graphics_draw& draw = @pass.draws.data()[index];
+            mut program& shader = *draw.shader;
+            draw.native_vertices = draw.vertices->vertex_buffer(draw.vertex_range, shader.vertex_stride(), draw.first, draw.count);
+            if (draw.native_vertices == nullptr) { @target.uniforms->release(ctx); return; }
+            draw.pipeline = @shader.pipeline_for(target.color_format, depth_format);
+            if (draw.pipeline == nullptr) { @target.uniforms->release(ctx); return; }
+            if (shader.uniform_byte_size() != 0) {
+                draw.descriptor = @target.uniforms->prepare(@ctx, shader.descriptor_layout(),
+                    shader.descriptor_binding(), draw.uniform_bytes, draw.uniform_buffer, draw.uniform_range);
+                if (draw.descriptor == nullptr) { @target.uniforms->release(ctx); return; }
+            }
+            mut graphics_resource_use& use = @lowered.draws.data()[index];
+            use.shader = draw.shader;
+            use.vertices = draw.vertices;
+            use.uniform_buffer = draw.uniform_buffer;
+        }
+
+        if (!vk_check(vk::vkResetCommandPool(ctx.device, target.pool, 0), "reset graphics command pool")) {
+            @target.uniforms->release(ctx);
+            return;
+        }
+        vk::CommandBufferBeginInfo begin;
+        begin.flags = (u32)vk::CommandBufferUsageFlagBits::eOneTimeSubmit;
+        if (!vk_check(vk::vkBeginCommandBuffer(target.command, &begin), "begin graphics command buffer")) {
+            @target.uniforms->release(ctx);
+            return;
+        }
+
+        // Transfer records were validated and staged in command-list order.
+        // Emit them in this same native submission before dynamic rendering.
+        target.transfers->encode(target.command);
+
+        vk::ImageMemoryBarrier barrier;
+        barrier.oldLayout = vk::ImageLayout::eUndefined;
+        barrier.newLayout = vk::ImageLayout::eColorAttachmentOptimal;
+        barrier.srcQueueFamilyIndex = u32::max;
+        barrier.dstQueueFamilyIndex = u32::max;
+        barrier.image = target.image;
+        barrier.dstAccessMask = (u32)vk::AccessFlagBits::eColorAttachmentRead | (u32)vk::AccessFlagBits::eColorAttachmentWrite;
+        vk::PipelineStageFlags color_source_stage = (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput;
+        if (target.color_storage != nullptr) {
+            texture_access_state previous = target.transfers->current_state(*target.color_storage);
+            barrier.oldLayout = previous.layout;
+            barrier.srcAccessMask = previous.access;
+            color_source_stage = previous.stage;
+            if (color_source_stage == 0) color_source_stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe;
+        }
+        mut vk::ImageSubresourceRange& range = barrier.subresourceRange;
+        range.aspectMask = (u32)vk::ImageAspectFlagBits::eColor;
+        range.levelCount = 1;
+        range.layerCount = 1;
+        vk::vkCmdPipelineBarrier(target.command, color_source_stage,
+            (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput,
+            0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+        rendering_attachment_info attachment;
+        attachment.imageView = target.color_native;
+        attachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
+        attachment.loadOp = vk::AttachmentLoadOp::eClear;
+        attachment.storeOp = vk::AttachmentStoreOp::eStore;
+        mut clear_color& clear = attachment.clearValue;
+        clear.r = pass.clear.r;
+        clear.g = pass.clear.g;
+        clear.b = pass.clear.b;
+        clear.a = pass.clear.a;
+
+        rendering_attachment_info depth_attachment;
+        if (depth_view != nullptr) {
+            // Synchronize the owned depth image's actual previous access,
+            // including any transfer records in this submission.
+            vk::ImageMemoryBarrier depth_barrier;
+            mut texture* storage = depth_view->owned_texture();
+            texture_access_state previous = target.transfers->current_state(*storage);
+            depth_barrier.oldLayout = previous.layout;
+            depth_barrier.newLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+            depth_barrier.srcQueueFamilyIndex = u32::max;
+            depth_barrier.dstQueueFamilyIndex = u32::max;
+            depth_barrier.image = depth_view->image_handle();
+            depth_barrier.srcAccessMask = previous.access;
+            depth_barrier.dstAccessMask = (u32)vk::AccessFlagBits::eDepthStencilAttachmentRead
+                | (u32)vk::AccessFlagBits::eDepthStencilAttachmentWrite;
+            mut vk::ImageSubresourceRange& depth_range = depth_barrier.subresourceRange;
+            depth_range.aspectMask = (u32)vk::ImageAspectFlagBits::eDepth;
+            depth_range.levelCount = 1;
+            depth_range.layerCount = 1;
+            u32 depth_stages = (u32)vk::PipelineStageFlagBits::eEarlyFragmentTests | (u32)vk::PipelineStageFlagBits::eLateFragmentTests;
+            u32 source_stage = previous.stage;
+            if (source_stage == 0) source_stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe;
+            vk::vkCmdPipelineBarrier(target.command, source_stage, depth_stages,
+                0, 0, nullptr, 0, nullptr, 1, &depth_barrier);
+
+            depth_attachment.imageView = depth_view->native_handle();
+            depth_attachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+            depth_attachment.loadOp = vk::AttachmentLoadOp::eClear;
+            depth_attachment.storeOp = vk::AttachmentStoreOp::eStore;
+            // VkClearValue begins with an f32 depth and a u32 stencil.
+            // Our ABI view stores the depth at offset zero; stencil is zero.
+            mut clear_color& depth_clear = depth_attachment.clearValue;
+            depth_clear.r = pass.depth_clear;
+            depth_clear.g = 0.0;
+        }
+
+        rendering_info rendering;
+        mut vk::Rect2D& area = rendering.renderArea;
+        mut vk::Extent2D& extent = area.extent;
+        extent.width = target.width;
+        extent.height = target.height;
+        rendering.layerCount = 1;
+        rendering.colorAttachmentCount = 1;
+        rendering.pColorAttachments = &attachment;
+        if (depth_view != nullptr) {
+            rendering.pDepthAttachment = &depth_attachment;
+        }
+        vkCmdBeginRendering(target.command, &rendering);
+
+        for (usize index = 0; index < pass.draws.size(); ++index) {
+            graphics_draw& draw = pass.draws.data()[index];
+            program& shader = *draw.shader;
+            vk::vkCmdBindPipeline(target.command, vk::PipelineBindPoint::eGraphics, draw.pipeline);
+            if (draw.descriptor != nullptr)
+                vk::vkCmdBindDescriptorSets(target.command, vk::PipelineBindPoint::eGraphics,
+                    shader.pipeline_layout(), 0, 1, &draw.descriptor, 0, nullptr);
+            vk::vkCmdSetViewport(target.command, 0, 1, &draw.viewport);
+            vk::vkCmdSetScissor(target.command, 0, 1, &draw.scissor);
+            vk::DeviceSize offset = (vk::DeviceSize)draw.vertex_range.offset;
+            vk::vkCmdBindVertexBuffers(target.command, 0, 1, &draw.native_vertices, &offset);
+            vk::vkCmdDraw(target.command, (u32)draw.count, 1, (u32)draw.first, 0);
+        }
+        vk::vkCmdEndRendering(target.command);
+        if (target.presentation != nullptr) {
+            barrier.oldLayout = vk::ImageLayout::eColorAttachmentOptimal;
+            barrier.newLayout = vk::ImageLayout::ePresentSrcKHR;
+            barrier.srcAccessMask = (u32)vk::AccessFlagBits::eColorAttachmentWrite;
+            barrier.dstAccessMask = 0;
+            vk::vkCmdPipelineBarrier(target.command,
+                (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput,
+                (u32)vk::PipelineStageFlagBits::eBottomOfPipe,
+                0, 0, nullptr, 0, nullptr, 1, &barrier);
+        }
+        if (!vk_check(vk::vkEndCommandBuffer(target.command), "end graphics command buffer")) {
+            @target.uniforms->release(ctx);
+            return;
+        }
+        lowered.command = target.command;
+        lowered.transfers = target.transfers;
+        lowered.color = target.color_view;
+        lowered.depth = depth_view;
+    }
+
+}

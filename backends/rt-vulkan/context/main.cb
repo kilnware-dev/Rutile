@@ -2,10 +2,12 @@ import "rutile.cb";
 import "error.cb";
 import "vk/vulkan.cb";
 import "platform/main.cb";
+import "resource/readback_state.cb";
 import <std::memory>;
 import <std::error>;
 import <std::string_view>;
 import <std::vector>;
+import <std::limits>;
 
 namespace rtvk {
 
@@ -31,6 +33,10 @@ namespace rtvk {
             if (this.device != nullptr && vk::vkDestroyDevice != nullptr) {
                 if (vk::vkDeviceWaitIdle != nullptr) {
                     discard vk::vkDeviceWaitIdle(this.device);
+                }
+                @this.readback.release(this.device);
+                if (this.timeline != nullptr) {
+                    vk::vkDestroySemaphore(this.device, this.timeline, nullptr);
                 }
                 vk::vkDestroyDevice(this.device, nullptr);
             }
@@ -64,9 +70,44 @@ namespace rtvk {
         vk::Queue queue;
         u32 family;
         bool presentation;
+        usize live_queues;
+        usize live_command_buffers;
         usize live_swapchains;
+        usize live_framebuffers;
         usize live_buffers;
-        u64 completed;
+        usize live_programs;
+        usize live_textures;
+        usize live_texture_views;
+        usize live_samplers;
+        readback_state readback;
+        vk::Semaphore timeline;
+        u64 submitted;
+
+        fn wait_value(this, u64 value) -> bool {
+            if (value == 0) { return true; }
+            if (value > this.submitted) {
+                set_error(rt_error::improper_usage, "unknown timepoint");
+                return false;
+            }
+            vk::SemaphoreWaitInfo info;
+            info.semaphoreCount = 1;
+            info.pSemaphores = &this.timeline;
+            info.pValues = &value;
+            return vk_check(vk::vkWaitSemaphores(this.device, &info, u64::max), "wait timeline");
+        }
+
+        fn reached(this, u64 value) -> bool {
+            if (value == 0) { return true; }
+            if (value > this.submitted) {
+                set_error(rt_error::improper_usage, "unknown timepoint");
+                return false;
+            }
+            mut u64 completed;
+            if (!vk_check(vk::vkGetSemaphoreCounterValue(this.device, this.timeline, &completed), "query timeline")) {
+                return false;
+            }
+            return completed >= value;
+        }
 
       private:
         std::unique<vk::Instance, instance_deleter> instance_owner;
@@ -131,7 +172,7 @@ namespace rtvk {
     // checked against the selected queue when its own swapchain is bound.
     fn initialize_device(mut context& ctx)
         ! device_lost | out_of_host_memory | out_of_device_memory | surface_lost | vulkan_failure
-        | no_physical_device | no_present_queue | device_functions_unavailable | std::allocation_failure | std::overflow {
+        | no_physical_device | required_graphics_features_unavailable | no_present_queue | device_functions_unavailable | std::allocation_failure | std::overflow {
         mut u32 device_count;
         check_result(vk::vkEnumeratePhysicalDevices(ctx.instance(), &device_count, nullptr), "vkEnumeratePhysicalDevices") ?? {
             default failure: raise failure;
@@ -150,8 +191,11 @@ namespace rtvk {
             default failure: raise failure;
         };
 
+        bool has_required_features = false;
         for (usize device_index = 0; device_index < (usize)device_count; ++device_index) {
             vk::PhysicalDevice physical = devices.data()[device_index];
+            if (!supports_graphics_features(physical)) { continue; }
+            has_required_features = true;
             if (ctx.presentation) {
                 bool supported = supports_device_extensions(physical) ?? {
                     default failure: raise failure;
@@ -184,6 +228,9 @@ namespace rtvk {
             }
             if (ctx.physical != nullptr) { break; }
         }
+        if (!has_required_features) {
+            raise required_graphics_features_unavailable();
+        }
         if (ctx.physical == nullptr) {
             raise no_present_queue();
         }
@@ -195,7 +242,14 @@ namespace rtvk {
         queue_info.pQueuePriorities = &priority;
 
         char* presentation_extension = "VK_KHR_swapchain";
+        vk::PhysicalDeviceTimelineSemaphoreFeatures timeline;
+        timeline.timelineSemaphore = 1;
+        vk::PhysicalDeviceDynamicRenderingFeatures rendering;
+        rendering.dynamicRendering = 1;
+        rendering.pNext = &timeline;
+
         vk::DeviceCreateInfo device_info;
+        device_info.pNext = &rendering;
         device_info.queueCreateInfoCount = 1;
         device_info.pQueueCreateInfos = &queue_info;
         if (ctx.presentation) {
@@ -212,12 +266,22 @@ namespace rtvk {
             raise device_functions_unavailable();
         }
         vk::vkGetDeviceQueue(ctx.device, ctx.family, 0, &ctx.queue);
+
+        vk::SemaphoreTypeCreateInfo type;
+        type.semaphoreType = vk::SemaphoreType::eTimeline;
+        vk::SemaphoreCreateInfo semaphore;
+        semaphore.pNext = &type;
+        mut vk::Semaphore native_timeline;
+        check_result(vk::vkCreateSemaphore(ctx.device, &semaphore, nullptr, &native_timeline), "create queue timeline") ?? {
+            default failure: raise failure;
+        };
+        ctx.timeline = native_timeline;
     }
 
     fn initialize_context(mut context& ctx, context_flags& flags)
         ! loader_unavailable | instance_functions_unavailable | device_functions_unavailable
         | device_lost | out_of_host_memory | out_of_device_memory | surface_lost | vulkan_failure
-        | no_physical_device | no_present_queue | std::allocation_failure | std::overflow {
+        | no_physical_device | required_graphics_features_unavailable | no_present_queue | std::allocation_failure | std::overflow {
         if (!load_vulkan()) {
             raise loader_unavailable();
         }
@@ -229,7 +293,7 @@ namespace rtvk {
 
         vk::ApplicationInfo application;
         application.pApplicationName = "Rutile";
-        application.apiVersion = (u32)vk::Version::eApiVersion10;
+        application.apiVersion = (u32)vk::Version::eApiVersion13;
 
         vk::InstanceCreateInfo instance_info;
         instance_info.pApplicationInfo = &application;
@@ -279,14 +343,39 @@ namespace rtvk {
     export fn exit() -> void {
         mut context* ctx = get_current_context();
         if (ctx == nullptr) { return; }
+        if (ctx->live_queues != 0) {
+            set_error(rt_error::improper_usage, "destroy all queues before rtExit");
+            return;
+        }
+        if (ctx->live_command_buffers != 0) {
+            set_error(rt_error::improper_usage, "destroy all command buffers before rtExit");
+            return;
+        }
         if (ctx->live_swapchains != 0) {
             set_error(rt_error::improper_usage, "destroy all swapchains before rtExit");
+            return;
+        }
+        if (ctx->live_framebuffers != 0) {
+            set_error(rt_error::improper_usage, "destroy all standalone framebuffers before rtExit");
             return;
         }
         if (ctx->live_buffers != 0) {
             set_error(rt_error::improper_usage, "destroy all buffers before rtExit");
             return;
         }
+        if (ctx->live_programs != 0) {
+            set_error(rt_error::improper_usage, "destroy all shader programs before rtExit");
+            return;
+        }
+        if (ctx->live_textures != 0 || ctx->live_texture_views != 0) {
+            set_error(rt_error::improper_usage, "destroy all textures and texture views before rtExit");
+            return;
+        }
+        if (ctx->live_samplers != 0) {
+            set_error(rt_error::improper_usage, "destroy all samplers before rtExit");
+            return;
+        }
+        if (ctx->readback.value != 0 && !ctx->wait_value(ctx->readback.value) && error() != rt_error::device_lost) return;
         @current_context.reset();
         clear_error();
     }

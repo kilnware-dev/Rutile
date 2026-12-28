@@ -1,0 +1,97 @@
+// The generated mesh supplies face-constant color, normal and integral masks.
+// Interpolating those equal values preserves this fixture's old flat intent;
+// general flat/smooth qualification is deliberately not assumed here.
+
+struct Point {
+    vec3 position;
+    vec3 color;
+    vec3 normal;
+    f32 ao;
+    vec2 pixel_uv;
+    f32 edge_mask;
+    f32 corner_mask;
+};
+
+uniform mat4 mvp;
+
+struct Vertex : Position {
+    vec3 color;
+    vec3 normal;
+    f32 ao;
+    vec2 pixel_uv;
+    f32 edge_mask;
+    f32 corner_mask;
+};
+
+fn mask_bit(f32 mask, f32 bit) -> bool {
+    // All mesh masks are integral f32 from 0 to 15. Remove even multiples
+    // of bit instead of using floating remainder. The half-step protects
+    // the integer threshold against small interpolation rounding errors.
+    f32 remaining = mask + 0.5;
+    if (remaining >= bit * 8.0) {
+        remaining = remaining - bit * 8.0;
+    }
+    if (remaining >= bit * 4.0) {
+        remaining = remaining - bit * 4.0;
+    }
+    if (remaining >= bit * 2.0) {
+        remaining = remaining - bit * 2.0;
+    }
+    return remaining >= bit;
+}
+
+fn masked_edge_pixel(vec2 uv, f32 mask) -> bool {
+    return
+        (uv.x < 0.125 && mask_bit(mask, 1.0)) ||
+        (uv.x >= 0.875 && mask_bit(mask, 2.0)) ||
+        (uv.y < 0.125 && mask_bit(mask, 4.0)) ||
+        (uv.y >= 0.875 && mask_bit(mask, 8.0));
+}
+
+fn masked_corner_pixel(vec2 uv, f32 mask) -> bool {
+    return
+        (uv.x < 0.125 && uv.y < 0.125 && mask_bit(mask, 1.0)) ||
+        (uv.x >= 0.875 && uv.y < 0.125 && mask_bit(mask, 2.0)) ||
+        (uv.x >= 0.875 && uv.y >= 0.875 && mask_bit(mask, 4.0)) ||
+        (uv.x < 0.125 && uv.y >= 0.875 && mask_bit(mask, 8.0));
+}
+
+fn make_vertex(Point point) -> Vertex {
+    Vertex result;
+    result.position = mvp * vec4(point.position, 1.0);
+    result.color = point.color;
+    result.normal = point.normal;
+    result.ao = point.ao;
+    result.pixel_uv = point.pixel_uv;
+    result.edge_mask = point.edge_mask;
+    result.corner_mask = point.corner_mask;
+    return result;
+}
+
+#[stage : vertex]
+fn terrain(Point point) -> Vertex {
+    return make_vertex(point);
+}
+
+#[stage : fragment]
+fn terrain(Vertex vertex) -> vec4 {
+    f32 sky_light = 0.82 + vertex.normal.y * 0.16;
+    f32 side_light = vertex.normal.x * -0.05 + vertex.normal.z * -0.03;
+    vec3 color = vertex.color * (sky_light + side_light) * vertex.ao;
+    f32 shade = 1.0;
+    if (masked_edge_pixel(vertex.pixel_uv, vertex.edge_mask) || masked_corner_pixel(vertex.pixel_uv, vertex.corner_mask)) {
+        shade = 0.82;
+    }
+    return vec4(color * shade, 1.0);
+}
+
+#[stage : vertex]
+fn water(Point point) -> Vertex {
+    return make_vertex(point);
+}
+
+#[stage : fragment]
+fn water(Vertex vertex) -> vec4 {
+    f32 light = 0.68 + vertex.normal.y * 0.22;
+    return vec4(vertex.color * light + vec3(0.04, 0.08, 0.12), 0.72);
+}

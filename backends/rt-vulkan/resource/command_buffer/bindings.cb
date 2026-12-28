@@ -1,0 +1,332 @@
+import "rutile.cb";
+import "error.cb";
+import "platform/main.cb";
+
+import "resource/image.cb";
+import "resource/buffer.cb";
+import "resource/program.cb";
+import "resource/program_state.cb";
+import "resource/sampler.cb";
+import "resource/texture.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_view_state.cb";
+
+import <std::string_view>;
+
+import "vk/vulkan.cb";
+import "records.cb";
+import "record_allocation.cb";
+
+namespace rtvk {
+
+    export fn command_buffer_use_program(mut rtvk::command_buffer& data, mut rtvk::program* program) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (program == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null program"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::use_program, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_program* payload = (mut rtvk::ir_program*)command_payload(record);
+        discard new rtvk::ir_program() @ (payload);
+        payload->program = program;
+        @program->retain_recording();
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_use_program(mut rtvk::command_buffer* cb, mut rtvk::program* program) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_use_program(@data, program);
+    }
+
+    export fn command_buffer_program_data(
+        mut rtvk::command_buffer& data,
+        rt_location location,
+        u08* bytes,
+        usize size,
+        rtvk::program_data_kind expected_kind,
+        rtvk::command_opcode opcode
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if ((expected_kind == rtvk::program_data_kind::uniform && opcode != rtvk::command_opcode::uniform_data) ||
+        (expected_kind == rtvk::program_data_kind::storage && opcode != rtvk::command_opcode::storage_data)) {
+            set_error(rt_error::improper_usage, std::string_view("invalid program data opcode"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, opcode, bytes, size);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_program_data* payload = (mut rtvk::ir_program_data*)command_payload(record);
+        discard new rtvk::ir_program_data() @ (payload);
+        payload->location = location;
+        payload->bytes = record->owned_data;
+        payload->size = size;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_program_data(
+        mut rtvk::command_buffer* cb,
+        rt_location location,
+        u08* bytes,
+        usize size,
+        rtvk::program_data_kind expected_kind,
+        rtvk::command_opcode opcode
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_program_data(@data, location, bytes, size, expected_kind, opcode);
+    }
+
+    export fn command_buffer_bind_buffer(
+        mut rtvk::command_buffer& data,
+        rt_location location,
+        mut rtvk::buffer* buffer,
+        rt_buffer_range& range
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (buffer == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null buffer"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::bind_buffer, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_buffer* payload = (mut rtvk::ir_buffer*)command_payload(record);
+        discard new rtvk::ir_buffer() @ (payload);
+        payload->location = location;
+        payload->buffer = buffer;
+        @buffer->retain_recording();
+        mut rt_buffer_range& dest_range = payload->range;
+        dest_range.size = range.size;
+        dest_range.offset = range.offset;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_bind_buffer(
+        mut rtvk::command_buffer* cb,
+        rt_location location,
+        mut rtvk::buffer* buffer,
+        rt_buffer_range& range
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_bind_buffer(@data, location, buffer, range);
+    }
+
+    export fn command_buffer_bind_texture(
+        mut rtvk::command_buffer& data,
+        rt_location location,
+        mut rtvk::texture_view* view
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (view == nullptr || !view->owned_by(data.context_owner()) || view->is_borrowed() || view->native_handle() == nullptr) {
+            set_error(rt_error::improper_usage, "invalid sampled texture view");
+            return;
+        }
+        if (view->format() != vk::Format::eR8G8B8A8Unorm) {
+            set_error(rt_error::feature_not_supported, "texture view storage is not sampleable");
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::bind_texture, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_texture* payload = (mut rtvk::ir_texture*)command_payload(record);
+        discard new rtvk::ir_texture() @ (payload);
+        payload->location = location;
+        payload->view = view;
+        @view->retain_recording();
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_bind_texture(
+        mut rtvk::command_buffer* cb,
+        rt_location location,
+        mut rtvk::texture_view* view
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_bind_texture(@data, location, view);
+    }
+
+    export fn command_buffer_bind_sampler(
+        mut rtvk::command_buffer& data,
+        rt_location location,
+        mut rtvk::sampler* sampler
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (sampler == nullptr || !sampler->owned_by(data.context_owner()) || sampler->native_handle() == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("invalid sampler context"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::bind_sampler, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_sampler* payload = (mut rtvk::ir_sampler*)command_payload(record);
+        discard new rtvk::ir_sampler() @ (payload);
+        payload->location = location;
+        payload->sampler = sampler;
+        @sampler->retain_recording();
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_bind_sampler(
+        mut rtvk::command_buffer* cb,
+        rt_location location,
+        mut rtvk::sampler* sampler
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_bind_sampler(@data, location, sampler);
+    }
+
+    export fn command_buffer_vertex_buffer(
+        mut rtvk::command_buffer& data,
+        rt_location location,
+        mut rtvk::buffer* buffer,
+        rt_buffer_range& range
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (buffer == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null buffer"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::vertex_buffer, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_vertex_buffer* payload = (mut rtvk::ir_vertex_buffer*)command_payload(record);
+        discard new rtvk::ir_vertex_buffer() @ (payload);
+        payload->location = location;
+        payload->buffer = buffer;
+        @buffer->retain_recording();
+        mut rt_buffer_range& dest_range = payload->range;
+        dest_range.size = range.size;
+        dest_range.offset = range.offset;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_vertex_buffer(
+        mut rtvk::command_buffer* cb,
+        rt_location location,
+        mut rtvk::buffer* buffer,
+        rt_buffer_range& range
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_vertex_buffer(@data, location, buffer, range);
+    }
+
+    export fn command_buffer_index_buffer(
+        mut rtvk::command_buffer& data,
+        mut rtvk::buffer* buffer,
+        rt_buffer_range& range,
+        rt_index_format format
+    ) -> void {
+        if (!data.recording) {
+            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            return;
+        }
+
+        if (buffer == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null buffer"));
+            return;
+        }
+
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::index_buffer, nullptr, 0);
+        if (record == nullptr) {
+            return;
+        }
+
+        mut rtvk::ir_index_buffer* payload = (mut rtvk::ir_index_buffer*)command_payload(record);
+        discard new rtvk::ir_index_buffer() @ (payload);
+        payload->buffer = buffer;
+        mut rt_buffer_range& dest_range = payload->range;
+        dest_range.size = range.size;
+        dest_range.offset = range.offset;
+        payload->format = format;
+        data.requires_full_lowering = true;
+    }
+
+    export fn command_buffer_index_buffer(
+        mut rtvk::command_buffer* cb,
+        mut rtvk::buffer* buffer,
+        rt_buffer_range& range,
+        rt_index_format format
+    ) -> void {
+        if (cb == nullptr) {
+            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            return;
+        }
+
+        mut rtvk::command_buffer& data = *cb;
+        command_buffer_index_buffer(@data, buffer, range, format);
+    }
+
+}

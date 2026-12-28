@@ -1,11 +1,16 @@
+import "api/swapchain.cb";
 import "resource/resource.cb";
 import "resource/handles.cb";
+import "resource/framebuffer_state.cb";
 import "resource/image.cb";
+import "resource/swapchain_rendering.cb";
+import "resource/texture_view_state.cb";
+import "resource/uniform_submission.cb";
+import "resource/texture_transfer.cb";
 import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
-import "extensions/glfw/main.cb";
 import "vk/vulkan.cb";
 import "platform/main.cb";
 import <std::memory>;
@@ -13,46 +18,13 @@ import <std::error>;
 import <std::vector>;
 import <std::limits>;
 
-export extern "C" fn rtSwapchainCreate() -> rt_swapchain {
-    return rtvk::to_handle<rt_swapchain, rtvk::swapchain>(rtvk::swapchain_create(rtvk::get_current_context()));
-}
-
-export extern "C" fn rtSwapchainDestroy(rt_swapchain swapchain) -> void {
-    rtvk::swapchain_destroy(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain));
-}
-
-export extern "C" fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) -> void {
-    discard rtvk::swapchain_resize(
-        rtvk::get_current_context(),
-        rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain),
-        width,
-        height
-    );
-}
-
-export extern "C" fn rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result {
-    return rtvk::swapchain_acquire(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain));
-}
-
-export extern "C" fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) -> void {
-    rtvk::swapchain_present(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), rendered);
-}
-
-export extern "C" fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) -> void {
-    rtvk::swapchain_bind_glfw(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), window);
-}
-
 namespace rtvk {
-
-    // The native swapchain owns the image inherited from image_base.
-    export class swapchain_image : public image_base {
-        vk::Semaphore finished;
-    }
 
     export class swapchain {
         fn swapchain(mut context& ctx)
             : this.owner = &ctx {
             ctx.live_swapchains += 1;
+            @this.frame.bind_presentation(&ctx, &this);
         }
 
         delete fn swapchain(swapchain& other);
@@ -62,31 +34,61 @@ namespace rtvk {
             return this.owner == ctx;
         }
 
-        fn release_images(mut this) {
-            mut context& ctx = *this.owner;
-            // An acquired image may not have been submitted, for example when
-            // an application aborts a frame after recording fails. Consume the
-            // acquire semaphore before destroying it.
+        fn retain_recording(mut this) {
+            this.recordings += 1;
+        }
+
+        fn release_recording(mut this) {
+            this.recordings -= 1;
+        }
+
+        fn recorded(this) -> bool {
+            return this.recordings != 0;
+        }
+
+        fn retire_images(mut this) -> bool {
+            context& ctx = *this.owner;
+            // Presentation completion is not implied by the graphics timeline.
+            // Retire the native queue only when disposing the generation.
             if (this.acquired && !this.submitted) {
-                vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eTransfer;
+                vk::PipelineStageFlags stage = (u32)vk::PipelineStageFlagBits::eAllCommands;
                 vk::SubmitInfo wait_info;
                 wait_info.waitSemaphoreCount = 1;
                 wait_info.pWaitSemaphores = &this.available;
                 wait_info.pWaitDstStageMask = &stage;
-                discard vk::vkQueueSubmit(ctx.queue, 1, &wait_info, nullptr);
+                vk::Result drained = vk::vkQueueSubmit(ctx.queue, 1, &wait_info, nullptr);
+                if (drained != vk::Result::eSuccess && drained != vk::Result::eErrorDeviceLost) {
+                    discard vk_check(drained, "retire acquired image");
+                    return false;
+                }
+                // Do not submit a second wait on the same binary semaphore if
+                // retirement itself must be retried.
+                this.acquired = false;
+                this.unusable = true;
             }
-            // The bootstrap submission path uses only this one native queue.
-            // Wait before destroying the objects referenced by its work.
             if (this.native_swapchain != nullptr) {
-                discard vk::vkQueueWaitIdle(ctx.queue);
+                vk::Result retired = vk::vkQueueWaitIdle(ctx.queue);
+                if (retired != vk::Result::eSuccess && retired != vk::Result::eErrorDeviceLost) {
+                    discard vk_check(retired, "retire swapchain generation");
+                    this.unusable = true;
+                    return false;
+                }
             }
+            return true;
+        }
+
+        fn release_images(mut this) {
+            context& ctx = *this.owner;
+            @this.uniforms.release(ctx);
+            @this.transfers.release();
             vk::vkDestroyCommandPool(ctx.device, this.pool, nullptr);
             vk::vkDestroySemaphore(ctx.device, this.available, nullptr);
             for (usize index = 0; index < this.images.size(); ++index) {
                 swapchain_image& image = this.images.data()[index];
-                vk::vkDestroySemaphore(ctx.device, image.finished, nullptr);
+                destroy_swapchain_image(ctx, image);
             }
             @this.images.clear();
+            @this.depth.detach();
             vk::vkDestroySwapchainKHR(ctx.device, this.native_swapchain, nullptr);
 
             this.pool = nullptr;
@@ -99,6 +101,8 @@ namespace rtvk {
             this.acquired = false;
             this.submitted = false;
             this.rendered = (rt_timepoint)0;
+            this.last_submission = 0;
+            this.unusable = false;
         }
 
         fn ~swapchain() {
@@ -107,6 +111,7 @@ namespace rtvk {
             this.owner->live_swapchains -= 1;
         }
 
+        framebuffer frame;
         vk::SurfaceKHR surface;
         vk::SwapchainKHR native_swapchain;
         std::vector<swapchain_image> images;
@@ -114,20 +119,36 @@ namespace rtvk {
         vk::Semaphore available;
         vk::CommandPool pool;
         vk::CommandBuffer command;
+        uniform_submission_batch uniforms;
+        texture_transfer_batch transfers;
         u32 width;
         u32 height;
         bool acquired;
         bool submitted;
         rt_timepoint rendered;
+        u64 last_submission;
+        usize recordings;
+        swapchain_depth_attachment depth;
+        u64 serial;
+        bool unusable;
+
+        fn depth_view(this) -> mut texture_view* {
+            return this.depth.get();
+        }
+
+        fn set_depth_view(mut this, mut texture_view* view) -> bool {
+            return @this.depth.set(*this.owner, this.width, this.height, view);
+        }
 
         fn resize(mut this, u32 width, u32 height) -> bool {
-            if (this.surface == nullptr || this.acquired) {
+            if (this.surface == nullptr || (this.acquired && !this.unusable)) {
                 set_error(rt_error::improper_usage, "bind surface and finish frame before resize");
                 return false;
             }
             if (width == 0 || height == 0) {
                 return true;
             }
+            if (!@this.retire_images()) { return false; }
             @this.release_images();
             bool built = @this.build_images(width, height);
             if (!built) {
@@ -139,7 +160,7 @@ namespace rtvk {
 
       private:
         fn build_images(mut this, u32 width, u32 height) -> bool {
-            context& ctx = *this.owner;
+            mut context& ctx = *this.owner;
             if (width == 0 || height == 0) {
                 return false;
             }
@@ -149,8 +170,9 @@ namespace rtvk {
                 return false;
             }
 
-            if ((caps.supportedUsageFlags & (u32)vk::ImageUsageFlagBits::eTransferDst) == 0) {
-                set_error(rt_error::feature_not_supported, "swapchain transfer destination unsupported");
+            u32 required_usage = (u32)vk::ImageUsageFlagBits::eTransferDst | (u32)vk::ImageUsageFlagBits::eColorAttachment;
+            if ((caps.supportedUsageFlags & required_usage) != required_usage) {
+                set_error(rt_error::feature_not_supported, "swapchain color attachment or transfer destination unsupported");
                 return false;
             }
 
@@ -222,7 +244,7 @@ namespace rtvk {
             }
 
             info.imageArrayLayers = 1;
-            info.imageUsage = (u32)vk::ImageUsageFlagBits::eTransferDst;
+            info.imageUsage = required_usage;
             info.imageSharingMode = vk::SharingMode::eExclusive;
             info.preTransform = caps.currentTransform;
             mut u32 alpha = 1;
@@ -295,6 +317,9 @@ namespace rtvk {
                     return false;
                 }
                 image.finished = finished;
+                if (!create_swapchain_image_view(@ctx, @image)) {
+                    return false;
+                }
             }
 
             mut vk::CommandPoolCreateInfo pool;
@@ -354,6 +379,11 @@ namespace rtvk {
             set_error(rt_error::improper_usage, "swapchain belongs to another context");
             return;
         }
+        if (resource->recorded()) {
+            set_error(rt_error::improper_usage, "swapchain is retained by a recorded command buffer");
+            return;
+        }
+        if (!@resource->retire_images()) { return; }
         discard $*resource;
         std::free(resource);
     }
@@ -391,7 +421,17 @@ namespace rtvk {
             return result;
         }
 
-        if (target.native_swapchain == nullptr) {
+        if (target.native_swapchain == nullptr || target.unusable) {
+            return result;
+        }
+
+        // The generation owns one acquire semaphore and one native command
+        // buffer. Both may be reused only after that generation's submission.
+        if (!owner_context.wait_value(target.last_submission)) { return result; }
+        @target.uniforms.release(owner_context);
+        @target.transfers.release();
+        if (target.serial == u64::max) {
+            set_error(rt_error::improper_usage, "swapchain acquisition identity exhausted");
             return result;
         }
 
@@ -405,10 +445,12 @@ namespace rtvk {
             return result;
         }
 
+        target.serial += 1;
         target.acquired = true;
         target.submitted = false;
-        result.framebuffer = (rt_framebuffer)resource;
-        result.timepoint = (rt_timepoint)owner_context.completed;
+        target.rendered = (rt_timepoint)0;
+        result.framebuffer = to_handle<rt_framebuffer, framebuffer>(&target.frame);
+        result.timepoint = (rt_timepoint)target.last_submission;
         return result;
     }
 
@@ -438,51 +480,13 @@ namespace rtvk {
         vk::Result code = vk::vkQueuePresentKHR(owner_context.queue, &info);
         target.acquired = false;
         target.submitted = false;
-        if (code != vk::Result::eSuboptimalKHR && code != vk::Result::eErrorOutOfDateKHR) {
+        if (code == vk::Result::eErrorOutOfDateKHR) {
+            target.unusable = true;
+        } else if (code != vk::Result::eSuboptimalKHR && code != vk::Result::eSuccess) {
+            target.unusable = true;
             discard vk_check(code, "present");
         }
     }
 
-    export fn swapchain_bind_glfw(
-        mut context* ctx,
-        mut swapchain* resource,
-        mut GLFWwindow* window
-    ) -> void {
-        clear_error();
-        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
-            set_error(rt_error::improper_usage, "null swapchain");
-            return;
-        }
-
-        mut swapchain& target = *resource;
-        if (target.surface != nullptr) {
-            set_error(rt_error::improper_usage, "swapchain already bound");
-            return;
-        }
-
-        target.surface = create_glfw_surface(*ctx, window);
-        if (target.surface == nullptr) {
-            return;
-        }
-
-        mut context& owner_context = *ctx;
-
-        mut vk::Bool32 supported;
-        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceSupportKHR(owner_context.physical, owner_context.family, target.surface, &supported), "surface support") || supported == 0) {
-            if (error() == rt_error::success) {
-                set_error(rt_error::unsupported_platform, "selected queue cannot present to this surface");
-            }
-            vk::vkDestroySurfaceKHR(owner_context.instance(), target.surface, nullptr);
-            target.surface = nullptr;
-            return;
-        }
-
-        mut i32 width = 0;
-        mut i32 height = 0;
-        glfw_get_framebuffer_size(window, &width, &height);
-        if (width > 0 && height > 0) {
-            discard swapchain_resize(ctx, resource, (u32)width, (u32)height);
-        }
-    }
 
 }

@@ -143,6 +143,26 @@ namespace rtvk {
             return this.owner == ctx;
         }
 
+        fn retain_recording(mut this) {
+            this.recordings += 1;
+        }
+
+        fn release_recording(mut this) {
+            this.recordings -= 1;
+        }
+
+        fn recorded(this) -> bool {
+            return this.recordings != 0;
+        }
+
+        fn mark_used(mut this, u64 value) {
+            this.last_use = value;
+        }
+
+        fn wait_for_use(this) -> bool {
+            return this.owner->wait_value(this.last_use);
+        }
+
         fn set_storage(mut this, rt_memory_type memory_type, usize size) {
             if (size == 0 || (memory_type != rt_memory_type::host_memory && memory_type != rt_memory_type::device_memory)) {
                 set_error(rt_error::improper_usage, "invalid buffer storage");
@@ -164,9 +184,52 @@ namespace rtvk {
             if (!create_storage(@*this.owner, @*address, memory_type, size)) {
                 return;
             }
-            // Keep the old allocation on failure. Work submitted by this
-            // bootstrap backend is completed before queue submission returns.
+            // The previous native allocation must outlive its submitted use.
+            if (!this.wait_for_use()) { return; }
             @this.storage.reset(@pending.release());
+        }
+
+        fn uniform_buffer(this, rt_buffer_range& range) -> vk::Buffer {
+            buffer_storage* address = this.storage.get();
+            if (address == nullptr || address->mapped != nullptr || range.size == 0
+                || range.offset > address->size || range.size > address->size - range.offset) {
+                set_error(rt_error::improper_usage, "invalid or mapped uniform buffer storage");
+                return nullptr;
+            }
+            vk::PhysicalDeviceProperties properties;
+            vk::vkGetPhysicalDeviceProperties(this.owner->physical, &properties);
+            if (properties.limits.minUniformBufferOffsetAlignment == 0
+                || (vk::DeviceSize)range.offset % properties.limits.minUniformBufferOffsetAlignment != 0
+                || range.size > (usize)properties.limits.maxUniformBufferRange) {
+                set_error(rt_error::improper_usage, "invalid uniform buffer alignment or range");
+                return nullptr;
+            }
+            return address->native_buffer;
+        }
+
+        fn transfer_buffer(this, rt_buffer_range& range) -> vk::Buffer {
+            buffer_storage* address = this.storage.get();
+            if (address == nullptr || address->mapped != nullptr || range.size == 0
+                || range.offset > address->size || range.size > address->size - range.offset) {
+                set_error(rt_error::improper_usage, "invalid or mapped transfer buffer storage");
+                return nullptr;
+            }
+            return address->native_buffer;
+        }
+
+        fn vertex_buffer(this, rt_buffer_range& range, usize stride, usize first, usize count) -> vk::Buffer {
+            buffer_storage* address = this.storage.get();
+            if (address == nullptr || address->mapped != nullptr || stride == 0 || range.size == 0
+                || range.offset > address->size || range.size > address->size - range.offset) {
+                set_error(rt_error::improper_usage, "invalid or mapped vertex buffer storage");
+                return nullptr;
+            }
+            usize capacity = range.size / stride;
+            if (first > capacity || count > capacity - first) {
+                set_error(rt_error::improper_usage, "draw exceeds vertex buffer range");
+                return nullptr;
+            }
+            return address->native_buffer;
         }
 
         fn map(mut this, rt_buffer_range& range) -> mut u08* {
@@ -184,6 +247,7 @@ namespace rtvk {
                 set_error(rt_error::improper_usage, "invalid buffer mapping range or state");
                 return nullptr;
             }
+            if (!this.wait_for_use()) { return nullptr; }
             // Map from offset zero, avoiding native mapping-offset alignment restrictions.
             mut void* mapped;
             if (!vk_check(vk::vkMapMemory(this.owner->device, storage.memory, 0, (vk::DeviceSize)storage.size, 0, &mapped), "map buffer memory")) {
@@ -218,6 +282,8 @@ namespace rtvk {
       private:
         mut context* owner;
         std::unique<buffer_storage> storage;
+        u64 last_use;
+        usize recordings;
     }
 
     export fn checked_buffer(rt_buffer handle) -> mut buffer* {
@@ -252,6 +318,11 @@ namespace rtvk {
             set_error(rt_error::improper_usage, "invalid buffer context");
             return;
         }
+        if (resource->recorded()) {
+            set_error(rt_error::improper_usage, "buffer is retained by a recorded command buffer");
+            return;
+        }
+        if (!resource->wait_for_use() && error() != rt_error::device_lost) { return; }
         discard $*resource;
         std::free(resource);
     }

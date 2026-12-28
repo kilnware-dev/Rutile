@@ -1,0 +1,21 @@
+import "slots.cb";
+import <std::limits>;
+
+namespace rt::detail {
+    usize swapchain_dependents;
+
+    export fn swapchain_has_dependents() -> bool {
+        return swapchain_dependents != 0;
+    }
+
+    export fn retain_swapchain_dependency() -> bool {
+        // GLFW cannot become callable until the required extension is loaded.
+        if (rtSwapchainCreate == nullptr || swapchain_dependents == usize::max) return false;
+        ++swapchain_dependents;
+        return true;
+    }
+
+    export fn release_swapchain_dependency() {
+        if (swapchain_dependents != 0) --swapchain_dependents;
+    }
+}

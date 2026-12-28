@@ -1,0 +1,50 @@
+include "examples/08-voxel-renderer/world.cb";
+import "examples/08-voxel-renderer/world.cb";
+import <std::vector>;
+fn mesh_digest(voxel_vertex* vertices, usize count) -> u64 {
+    u08* bytes = (u08*)vertices;
+    u64 digest = (u64)14695981039346656037;
+    for (usize i = 0; i < count * #sizeof(voxel_vertex); ++i) {
+        digest = (digest ^ (u64)bytes[i]) * (u64)1099511628211;
+    }
+    return digest;
+}
+
+// Every six vertices are one face. The current example uses default
+// interpolation for fields the old shader qualified as flat; this is safe
+// for this generated mesh only because all their values are face-constant.
+fn face_constant(voxel_vertex* vertices) -> bool {
+    f32 edge = vertices[0].edge_mask;
+    f32 corner = vertices[0].corner_mask;
+    if (edge < 0.0 || edge > 15.0 || corner < 0.0 || corner > 15.0) return false;
+    if ((f32)(i32)edge != edge || (f32)(i32)corner != corner) return false;
+    for (usize index = 1; index < 6; ++index) {
+        if (vertices[index].edge_mask != edge || vertices[index].corner_mask != corner) return false;
+        for (usize lane = 0; lane < 3; ++lane)
+            if (vertices[index].color[lane] != vertices[0].color[lane] ||
+                vertices[index].normal[lane] != vertices[0].normal[lane]) return false;
+    }
+    return true;
+}
+
+fn main(i32 argc, char** argv) -> i32 {
+    var terrain_mesh = build_world_mesh() ?? {
+        default failure: return 1;
+    };
+    var water_mesh = build_water_mesh() ?? {
+        default failure: return 2;
+    };
+    if (terrain_mesh.size() != 302928 || water_mesh.size() != 9270) return 3;
+    if (#sizeof(voxel_vertex) != 14 * #sizeof(f32)) return 4;
+    voxel_vertex* first = terrain_mesh.data();
+    if (first[0].position[0] != -64.0 || first[0].normal[0] != -1.0 || first[0].edge_mask != 5.0 || first[0].corner_mask != 11.0) return 5;
+    if (first[151464].position[0] != 42.0 || first[151464].ao != 0.55) return 6;
+    voxel_vertex* water = water_mesh.data();
+    if (water[0].position[1] != 7.35 || water[0].normal[1] != 1.0 || water[0].pixel_uv[1] != 0.0) return 7;
+    if (mesh_digest(first, terrain_mesh.size()) != (u64)0x5b38cecf94e060cd) return 8;
+    if (mesh_digest(water, water_mesh.size()) != (u64)0x083296ca9d2b0655) return 9;
+    if (terrain_mesh.size() % 6 != 0) return 10;
+    for (usize offset = 0; offset < terrain_mesh.size(); offset += 6)
+        if (!face_constant(first + offset)) return 11;
+    return 0;
+}

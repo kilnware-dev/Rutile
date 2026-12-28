@@ -1,0 +1,10 @@
+import <rutile_abi>;
+
+export class rt_swapchain_t;
+
+export using rt_swapchain = mut rt_swapchain_t*;
+
+export class rt_swapchain_acquire_result {
+    rt_framebuffer framebuffer;
+    rt_timepoint timepoint;
+}

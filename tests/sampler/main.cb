@@ -1,0 +1,135 @@
+include <std>;
+include <clib>;
+include <rtsl_ir>;
+include "backends/rt-vulkan/main.cb";
+
+import "api/constants.cb";
+import "context/main.cb";
+import "error.cb";
+import "resource/sampler.cb";
+import "resource/image.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_view_state.cb";
+import "resource/command_buffer/records.cb";
+import "resource/command_buffer/bindings.cb";
+import "resource/command_buffer/lifecycle.cb";
+import "vk/vulkan.cb";
+
+usize creates = 0;
+usize destroys = 0;
+usize poison_destroyed = 0;
+bool fail_create = false;
+bool fail_wait = false;
+vk::SamplerCreateInfo last;
+
+extern "system" fn create(vk::Device device, vk::SamplerCreateInfo* info, vk::AllocationCallbacks* allocator, mut vk::Sampler* output) -> vk::Result {
+    creates += 1;
+    last = *info;
+    if (fail_create) {
+        *output = (vk::Sampler)(usize)0xdead;
+        return vk::Result::eErrorOutOfHostMemory;
+    }
+    *output = (vk::Sampler)creates;
+    return vk::Result::eSuccess;
+}
+
+extern "system" fn destroy(vk::Device device, vk::Sampler resource, vk::AllocationCallbacks* allocator) -> void {
+    if (resource == (vk::Sampler)(usize)0xdead) poison_destroyed += 1;
+    if (resource != nullptr) destroys += 1;
+}
+
+extern "system" fn wait(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
+    if (fail_wait) return vk::Result::eErrorOutOfHostMemory;
+    return vk::Result::eSuccess;
+}
+
+extern "system" fn properties(vk::PhysicalDevice device, mut vk::PhysicalDeviceProperties* out) -> void {
+    out->limits.maxSamplerLodBias = 2.0;
+}
+
+extern "system" fn create_view(vk::Device device, vk::ImageViewCreateInfo* info,
+    vk::AllocationCallbacks* allocator, mut vk::ImageView* output) -> vk::Result {
+    *output = (vk::ImageView)(usize)101;
+    return vk::Result::eSuccess;
+}
+
+extern "system" fn destroy_view(vk::Device device, vk::ImageView view, vk::AllocationCallbacks* allocator) {}
+extern "system" fn destroy_image(vk::Device device, vk::Image image, vk::AllocationCallbacks* allocator) {}
+extern "system" fn free_memory(vk::Device device, vk::DeviceMemory memory, vk::AllocationCallbacks* allocator) {}
+
+fn recorded_resources(mut rtvk::context& ctx, mut rtvk::context& other, mut rtvk::sampler& resource) -> i32 {
+    vk::vkCreateImageView = &create_view;
+    vk::vkDestroyImageView = &destroy_view;
+    vk::vkDestroyImage = &destroy_image;
+    vk::vkFreeMemory = &free_memory;
+    rtvk::sampler foreign(@other);
+    rtvk::texture storage(@ctx);
+    storage.image = (vk::Image)(usize)100;
+    storage.format = vk::Format::eR8G8B8A8Unorm;
+    storage.width = 32;
+    storage.height = 32;
+    storage.depth = 1;
+    rtvk::texture_view view(@ctx);
+    rt_texture_subresource_range range;
+    range.aspects = rt_texture_aspect_flag::texture_aspect_color;
+    range.mip_count = 1;
+    range.layer_count = 1;
+    if (!@view.set_texture(&storage, range)) return 9;
+    rtvk::command_buffer commands(@ctx);
+    rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary);
+    // These are record-lifetime tests only; neither shader locations nor
+    // rendering submission are fabricated by this fixture.
+    rtvk::command_buffer_bind_sampler(@commands, nullptr, &foreign);
+    if (rtvk::error() != rt_error::improper_usage || commands.first != nullptr || foreign.recorded()) return 10;
+    rtvk::clear_error();
+    rtvk::command_buffer_bind_sampler(@commands, nullptr, &resource);
+    rtvk::command_buffer_bind_texture(@commands, nullptr, &view);
+    rtvk::command_buffer_bind_texture(@commands, nullptr, &view);
+    if (rtvk::error() != rt_error::success || !resource.recorded() || !view.recorded() || !storage.viewed()) return 11;
+    usize before = creates;
+    if (@resource.set_address(rt_address_mode::repeat, rt_address_mode::repeat, rt_address_mode::repeat) || creates != before) return 12;
+    rtvk::clear_error();
+    if (@view.set_texture(nullptr, range) || view.native_handle() == nullptr) return 13;
+    rtvk::command_buffer_reset(@commands);
+    if (resource.recorded() || view.recorded() || !storage.viewed()) return 14;
+    if (!@view.set_texture(nullptr, range) || storage.viewed()) return 15;
+    return 0;
+}
+
+fn main(i32 argc, char** argv) -> i32 {
+    rtvk::context_flags flags;
+    rtvk::context other(flags);
+    rtvk::context ctx(flags);
+    vk::vkCreateSampler = &create;
+    vk::vkDestroySampler = &destroy;
+    vk::vkWaitSemaphores = &wait;
+    vk::vkGetPhysicalDeviceProperties = &properties;
+    rtvk::sampler s(@ctx);
+    if (!@s.initialize() || ctx.live_samplers != 1 || creates != 1 || destroys != 0) return 1;
+    if (last.magFilter != vk::Filter::eLinear || last.minFilter != vk::Filter::eLinear || last.maxLod != 0.0 ||
+        last.addressModeU != vk::SamplerAddressMode::eRepeat || last.anisotropyEnable != 0) return 2;
+    vk::Sampler original = s.native_handle();
+    fail_create = true;
+    if (@s.set_filter(rt_filter::nearest, rt_filter::linear, rt_mip_filter::linear) || s.native_handle() != original || destroys != 0 || poison_destroyed != 0) return 3;
+    rtvk::clear_error();
+    fail_create = false;
+    if (!@s.set_address(rt_address_mode::clamp, rt_address_mode::mirror, rt_address_mode::repeat) ||
+        last.magFilter != vk::Filter::eLinear || last.addressModeU != vk::SamplerAddressMode::eClampToEdge ||
+        last.addressModeV != vk::SamplerAddressMode::eMirroredRepeat || destroys != 1) return 4;
+    ctx.submitted = 1;
+    @s.mark_used(1);
+    original = s.native_handle();
+    fail_wait = true;
+    if (@s.set_lod(0.0, 1.0, 0.0) || s.native_handle() != original || destroys != 2) return 5;
+    fail_wait = false;
+    rtvk::clear_error();
+    @s.retain_recording();
+    usize before = creates;
+    if (@s.set_lod(0.0, 1.0, 0.0) || creates != before) return 6;
+    @s.release_recording();
+    rtvk::clear_error();
+    if (!@s.set_lod(0.0, 1.0, 0.25) || last.maxLod != 1.0 || last.mipLodBias != 0.25 || destroys != 3) return 7;
+    if (@s.set_anisotropy(2.0) || rtvk::error() != rt_error::feature_not_supported) return 8;
+    rtvk::clear_error();
+    return recorded_resources(@ctx, @other, @s);
+}

@@ -1,0 +1,215 @@
+include <rtsl_ir>;
+import <rtsl_ir>;
+include "words.cb";
+include <std>;
+
+import "words.cb";
+import <std::limits>;
+import <std::error>;
+
+// Core SPIR-V opcodes. Only the implemented subset is admitted.
+export enum class spv : u32 {
+    capability = 17, memory_model = 14, entry_point = 15, execution_mode = 16,
+    decorate = 71, member_decorate = 72, type_void = 19, type_bool = 20, type_int = 21,
+    type_float = 22, type_vector = 23, type_matrix = 24, type_struct = 30, type_pointer = 32,
+    type_function = 33, constant_true = 41, constant_false = 42, constant = 43, constant_null = 46,
+    function = 54, function_parameter = 55, function_end = 56, function_call = 57, variable = 59, load = 61, store = 62,
+    access_chain = 65, composite_construct = 80, composite_extract = 81,
+    fnegate = 127, fadd = 129, fsub = 131, fmul = 133, fdiv = 136,
+    vector_times_scalar = 142, matrix_times_vector = 145, dot = 148,
+    f_ord_equal = 180, f_unord_not_equal = 183, f_ord_less = 184,
+    f_ord_greater = 186, f_ord_less_equal = 188, f_ord_greater_equal = 190,
+    logical_not = 168, label = 248, branch = 249, branch_conditional = 250, selection_merge = 247, ret = 253, return_value = 254
+}
+
+class type_ids {
+    u32 value;
+    u32 function_pointer;
+    u32 input_pointer;
+    u32 output_pointer;
+    u32 uniform_pointer;
+}
+
+export class spirv_module {
+    words prefix;
+    words debug;
+    words decorations;
+    words declarations;
+    words body;
+    typed_pool<type_ids> types;
+    typed_pool<u32> values;
+    typed_pool<u32> locals;
+    typed_pool<u32> interfaces;
+    typed_pool<u32> uniforms;
+    typed_pool<u32> labels;
+    typed_pool<u32> functions;
+    typed_pool<u32> function_types;
+    u32 next_id;
+
+    fn id(mut this) -> u32 ! std::overflow {
+        if (this.next_id >= u32::max - 1) raise std::overflow();
+        ++this.next_id;
+        return this.next_id;
+    }
+
+    fn type(mut this, ir_module& ir, i32 index) -> u32 ! std::allocation_failure | std::overflow {
+        if (this.types[index].value != 0) return this.types[index].value;
+        ir_type& entry = ir.types[index];
+        u32 value = @this.id();
+        this.types[index].value = value;
+        switch (entry.kind) {
+            case type_kind::void_type: @this.declarations.op((u32)spv::type_void, {value}); break;
+            case type_kind::boolean: @this.declarations.op((u32)spv::type_bool, {value}); break;
+            case type_kind::signed_integer: @this.declarations.op((u32)spv::type_int, {value, 32, 1}); break;
+            case type_kind::unsigned_integer: @this.declarations.op((u32)spv::type_int, {value, 32, 0}); break;
+            case type_kind::floating: @this.declarations.op((u32)spv::type_float, {value, 32}); break;
+            case type_kind::vector: {
+                u32 element = @this.type(ir, entry.element);
+                @this.declarations.op((u32)spv::type_vector, {value, element, (u32)entry.width});
+                break;
+            }
+            case type_kind::matrix: {
+                i32 vector = -1;
+                for (i32 candidate = 0; candidate < ir.types.size(); ++candidate) {
+                    ir_type& column = ir.types[candidate];
+                    if (column.kind == type_kind::vector && column.element == entry.element && column.width == entry.width)
+                        vector = candidate;
+                }
+                u32 column = @this.type(ir, vector);
+                @this.declarations.op((u32)spv::type_matrix, {value, column, (u32)entry.width});
+                break;
+            }
+            case type_kind::record:
+                for (i32 field = 0; field < entry.field_count; ++field)
+                    discard @this.type(ir, ir.fields[entry.first_field + field].type);
+                @this.declarations.header((u32)spv::type_struct, (u32)entry.field_count + 1);
+                @this.declarations.word(value);
+                for (i32 field = 0; field < entry.field_count; ++field)
+                    @this.declarations.word(this.types[ir.fields[entry.first_field + field].type].value);
+                break;
+            default: return 0;
+        }
+        return value;
+    }
+
+    fn pointer(mut this, ir_module& ir, i32 type, u32 storage) -> u32 ! std::allocation_failure | std::overflow {
+        u32 value = this.types[type].function_pointer;
+        if (storage == 1) value = this.types[type].input_pointer;
+        if (storage == 3) value = this.types[type].output_pointer;
+        if (storage == 2) value = this.types[type].uniform_pointer;
+        if (value != 0) return value;
+        u32 pointee = @this.type(ir, type);
+        value = @this.id();
+        @this.declarations.op((u32)spv::type_pointer, {value, storage, pointee});
+        if (storage == 1) this.types[type].input_pointer = value;
+        else if (storage == 3) this.types[type].output_pointer = value;
+        else if (storage == 2) this.types[type].uniform_pointer = value;
+        else this.types[type].function_pointer = value;
+        return value;
+    }
+
+    // Each logical uniform has its own Block, with the member at offset 0.
+    // Mat4 consists of four column vectors, stride 16 in the uniform ABI.
+    fn declare_uniform(mut this, ir_module& ir, ir_uniform& uniform) -> u32 ! std::allocation_failure | std::overflow {
+        u32 member = @this.type(ir, uniform.type);
+        u32 structure = @this.id();
+        u32 pointer = @this.id();
+        u32 value = @this.id();
+        @this.declarations.op((u32)spv::type_struct, {structure, member});
+        @this.declarations.op((u32)spv::type_pointer, {pointer, 2, structure});
+        @this.declarations.op((u32)spv::variable, {pointer, value, 2});
+        @this.decorations.op((u32)spv::decorate, {structure, 2}); // Block
+        @this.decorations.op((u32)spv::member_decorate, {structure, 0, 35, 0}); // Offset
+        if (ir.types[uniform.type].kind == type_kind::matrix) {
+            @this.decorations.op((u32)spv::member_decorate, {structure, 0, 5}); // ColMajor
+            @this.decorations.op((u32)spv::member_decorate, {structure, 0, 7, 16}); // MatrixStride
+        }
+        @this.decorations.op((u32)spv::decorate, {value, 34, (u32)uniform.set});
+        @this.decorations.op((u32)spv::decorate, {value, 33, (u32)uniform.binding});
+        return value;
+    }
+
+    fn load_uniform(mut this, ir_module& ir, i32 index) -> u32 ! std::allocation_failure | std::overflow {
+        i32 type = ir.uniforms[index].type;
+        u32 pointer = @this.pointer(ir, type, 2);
+        u32 address = @this.id();
+        u32 member = @this.index(ir, 0);
+        @this.body.op((u32)spv::access_chain, {pointer, address, this.uniforms[index], member});
+        return @this.load(ir, type, address);
+    }
+
+    fn index(mut this, ir_module& ir, i32 index) -> u32 ! std::allocation_failure | std::overflow {
+        i32 integer = 0;
+        for (i32 candidate = 0; candidate < ir.types.size(); ++candidate)
+            if (ir.types[candidate].kind == type_kind::unsigned_integer) integer = candidate;
+        u32 type = @this.type(ir, integer);
+        u32 value = @this.id();
+        @this.declarations.op((u32)spv::constant, {type, value, (u32)index});
+        return value;
+    }
+
+    fn access(mut this, ir_module& ir, i32 type, u32 parent, i32 member) -> u32 ! std::allocation_failure | std::overflow {
+        u32 pointer = @this.pointer(ir, type, 7);
+        u32 value = @this.id();
+        u32 index = @this.index(ir, member);
+        @this.body.op((u32)spv::access_chain, {pointer, value, parent, index});
+        return value;
+    }
+
+    fn variable(mut this, ir_module& ir, i32 type, u32 storage) -> u32 ! std::allocation_failure | std::overflow {
+        u32 pointer = @this.pointer(ir, type, storage);
+        u32 value = @this.id();
+        if (storage == 7) @this.body.op((u32)spv::variable, {pointer, value, storage});
+        else @this.declarations.op((u32)spv::variable, {pointer, value, storage});
+        return value;
+    }
+
+    fn load(mut this, ir_module& ir, i32 type, u32 address) -> u32 ! std::allocation_failure | std::overflow {
+        u32 value = @this.id();
+        u32 id = @this.type(ir, type);
+        @this.body.op((u32)spv::load, {id, value, address});
+        return value;
+    }
+
+    fn store(mut this, u32 address, u32 value) ! std::allocation_failure | std::overflow {
+        @this.body.op((u32)spv::store, {address, value});
+    }
+
+    fn extract(mut this, ir_module& ir, i32 type, u32 object, i32 member) -> u32 ! std::allocation_failure | std::overflow {
+        u32 value = @this.id();
+        u32 id = @this.type(ir, type);
+        @this.body.op((u32)spv::composite_extract, {id, value, object, (u32)member});
+        return value;
+    }
+
+    fn word_count(this) -> usize {
+        usize total = 5;
+        if ((usize)this.prefix.data.size() > usize::max - total) return 0;
+        total += (usize)this.prefix.data.size();
+        if ((usize)this.debug.data.size() > usize::max - total) return 0;
+        total += (usize)this.debug.data.size();
+        if ((usize)this.decorations.data.size() > usize::max - total) return 0;
+        total += (usize)this.decorations.data.size();
+        if ((usize)this.declarations.data.size() > usize::max - total) return 0;
+        total += (usize)this.declarations.data.size();
+        if ((usize)this.body.data.size() > usize::max - total) return 0;
+        return total + (usize)this.body.data.size();
+    }
+
+    fn copy(this, mut u32* destination, usize count) -> bool {
+        if (count == 0 || count != this.word_count() || destination == nullptr) return false;
+        destination[0] = 0x07230203;
+        destination[1] = 0x00010000;
+        destination[2] = 0;
+        destination[3] = this.next_id + 1;
+        destination[4] = 0;
+        usize cursor = 5;
+        cursor = this.prefix.copy(destination, cursor);
+        cursor = this.debug.copy(destination, cursor);
+        cursor = this.decorations.copy(destination, cursor);
+        cursor = this.declarations.copy(destination, cursor);
+        discard this.body.copy(destination, cursor);
+        return true;
+    }
+
+}

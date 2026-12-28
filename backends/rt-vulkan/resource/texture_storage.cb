@@ -1,0 +1,238 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+
+import "resource/image.cb";
+import "resource/resource.cb";
+import "resource/handles.cb";
+
+import <std::limits>;
+import <std::memory>;
+
+import "vk/vulkan.cb";
+
+namespace rtvk {
+
+    // Native formats presently supported by the 2D image owner. Further
+    // formats and dimensionality must be added together with their view rules.
+    export fn texture_native_format(rt_format format) -> vk::Format {
+        if (format == rt_format::d32_sfloat) { return vk::Format::eD32Sfloat; }
+        if (format == rt_format::rgba8_unorm) { return vk::Format::eR8G8B8A8Unorm; }
+        return vk::Format::eUndefined;
+    }
+
+    export fn texture_native_aspect(vk::Format format) -> vk::ImageAspectFlags {
+        if (format == vk::Format::eD32Sfloat) { return (u32)vk::ImageAspectFlagBits::eDepth; }
+        if (format == vk::Format::eR8G8B8A8Unorm) { return (u32)vk::ImageAspectFlagBits::eColor; }
+        return 0;
+    }
+
+    fn image_usage(rt_format format) -> vk::ImageUsageFlags {
+        if (format == rt_format::d32_sfloat) {
+            return (u32)vk::ImageUsageFlagBits::eDepthStencilAttachment;
+        }
+        if (format == rt_format::rgba8_unorm) {
+            return (u32)vk::ImageUsageFlagBits::eSampled | (u32)vk::ImageUsageFlagBits::eColorAttachment
+                | (u32)vk::ImageUsageFlagBits::eTransferDst | (u32)vk::ImageUsageFlagBits::eTransferSrc;
+        }
+        return 0;
+    }
+
+    // Local pending native storage. Commit both handles only after native
+    // creation/allocation/binding have succeeded and the old owner is safe.
+    class pending_image {
+        fn pending_image(context& ctx) : this.owner = &ctx {}
+
+        delete fn pending_image(pending_image& other);
+        delete fn pending_image(pending_image$ other);
+
+        fn ~pending_image() {
+            vk::vkDestroyImage(this.owner->device, this.image, nullptr);
+            vk::vkFreeMemory(this.owner->device, this.memory, nullptr);
+        }
+
+        context* owner;
+        vk::Image image;
+        vk::DeviceMemory memory;
+    }
+
+    fn create_image(context& ctx, mut pending_image& pending, vk::Format format, vk::ImageUsageFlags usage, rt_extent_3d& extent) -> bool {
+        vk::ImageFormatProperties supported;
+        if (!vk_check(vk::vkGetPhysicalDeviceImageFormatProperties(ctx.physical, format,
+            vk::ImageType::e2D, vk::ImageTiling::eOptimal, usage, 0, &supported), "query texture format")) {
+            return false;
+        }
+        vk::Extent3D& limit = supported.maxExtent;
+        if (extent.width > (usize)limit.width || extent.height > (usize)limit.height
+            || extent.depth > (usize)limit.depth || supported.maxMipLevels == 0
+            || supported.maxArrayLayers == 0 || (supported.sampleCounts & (u32)vk::SampleCountFlagBits::e1) == 0) {
+            set_error(rt_error::feature_not_supported, "texture extent exceeds native format limits");
+            return false;
+        }
+
+        vk::ImageCreateInfo info;
+        info.imageType = vk::ImageType::e2D;
+        info.format = format;
+        mut vk::Extent3D& size = info.extent;
+        size.width = (u32)extent.width;
+        size.height = (u32)extent.height;
+        size.depth = 1;
+        info.mipLevels = 1;
+        info.arrayLayers = 1;
+        info.samples = vk::SampleCountFlagBits::e1;
+        info.tiling = vk::ImageTiling::eOptimal;
+        info.usage = usage;
+        info.sharingMode = vk::SharingMode::eExclusive;
+        info.initialLayout = vk::ImageLayout::eUndefined;
+
+        vk::Image image;
+        if (!vk_check(vk::vkCreateImage(ctx.device, &info, nullptr, &image), "create texture image")) {
+            return false;
+        }
+        pending.image = image;
+
+        vk::MemoryRequirements requirements;
+        vk::vkGetImageMemoryRequirements(ctx.device, image, &requirements);
+        vk::PhysicalDeviceMemoryProperties properties;
+        vk::vkGetPhysicalDeviceMemoryProperties(ctx.physical, &properties);
+
+        u32 memory_index = properties.memoryTypeCount;
+        u32 required = (u32)vk::MemoryPropertyFlagBits::eDeviceLocal;
+        for (u32 index = 0; index < properties.memoryTypeCount; ++index) {
+            if ((requirements.memoryTypeBits & ((u32)1 << index)) != 0
+                && (properties.memoryTypes[index].propertyFlags & required) == required) {
+                memory_index = index;
+                break;
+            }
+        }
+        if (memory_index == properties.memoryTypeCount) {
+            set_error(rt_error::feature_not_supported, "no suitable texture device memory");
+            return false;
+        }
+
+        vk::MemoryAllocateInfo allocation;
+        allocation.allocationSize = requirements.size;
+        allocation.memoryTypeIndex = memory_index;
+        vk::DeviceMemory memory;
+        if (!vk_check(vk::vkAllocateMemory(ctx.device, &allocation, nullptr, &memory), "allocate texture device memory")) {
+            return false;
+        }
+        pending.memory = memory;
+        return vk_check(vk::vkBindImageMemory(ctx.device, image, memory, 0), "bind texture image memory");
+    }
+
+    export class texture : public image_base {
+        fn texture(mut context& ctx) : this.owner = &ctx {
+            ctx.live_textures += 1;
+        }
+
+        delete fn texture(texture& other);
+        delete fn texture(texture$ other);
+
+        fn ~texture() {
+            @this.release_storage();
+            this.owner->live_textures -= 1;
+        }
+
+        fn owned_by(this, context* ctx) -> bool { return this.owner == ctx; }
+
+        fn wait_for_use(this) -> bool { return this.owner->wait_value(this.last_use); }
+
+        fn mark_used(mut this, u64 value) { this.last_use = value; }
+
+        fn commit_access(mut this, vk::ImageLayout layout, vk::PipelineStageFlags stage,
+            vk::AccessFlags access, bool defined) {
+            this.layout = layout;
+            this.stage = stage;
+            this.access = access;
+            this.defined = defined;
+        }
+
+        fn committed_layout(this) -> vk::ImageLayout { return this.layout; }
+        fn committed_stage(this) -> vk::PipelineStageFlags { return this.stage; }
+        fn committed_access(this) -> vk::AccessFlags { return this.access; }
+        fn contents_defined(this) -> bool { return this.defined; }
+
+        fn retain_view(mut this) { this.views += 1; }
+
+        fn release_view(mut this) { this.views -= 1; }
+
+        fn viewed(this) -> bool { return this.views != 0; }
+
+        fn retain_recording(mut this) { this.recordings += 1; }
+
+        fn release_recording(mut this) { this.recordings -= 1; }
+
+        fn recorded(this) -> bool { return this.recordings != 0; }
+
+        fn set_storage(mut this, rt_texture_type type, rt_format format, rt_extent_3d& extent, usize mip_count) -> bool {
+            if (this.viewed() || this.recorded()) {
+                set_error(rt_error::improper_usage, "texture storage is retained by a view or recording");
+                return false;
+            }
+            if (type != rt_texture_type::texture_2d || mip_count != 1 || extent.depth != 1
+                || extent.width == 0 || extent.height == 0
+                || extent.width > (usize)u32::max || extent.height > (usize)u32::max) {
+                set_error(rt_error::feature_not_supported, "only nonempty 2D single-mip texture storage is supported");
+                return false;
+            }
+
+            vk::Format native = texture_native_format(format);
+            if (native == vk::Format::eUndefined) {
+                set_error(rt_error::feature_not_supported, "texture format not supported");
+                return false;
+            }
+
+            pending_image pending(*this.owner);
+            if (!create_image(*this.owner, @pending, native, image_usage(format), extent)) {
+                return false;
+            }
+            if (!this.wait_for_use()) { return false; }
+            @this.release_storage();
+            this.image = pending.image;
+            this.memory = pending.memory;
+            pending.image = nullptr;
+            pending.memory = nullptr;
+
+            this.type = type;
+            this.format = native;
+            this.width = (u32)extent.width;
+            this.height = (u32)extent.height;
+            this.depth = 1;
+            this.mip_levels = 1;
+            this.presentable = false;
+            this.last_use = 0;
+            @this.commit_access(vk::ImageLayout::eUndefined, (u32)vk::PipelineStageFlagBits::eTopOfPipe, 0, false);
+            return true;
+        }
+
+      private:
+        fn release_storage(mut this) {
+            vk::vkDestroyImage(this.owner->device, this.image, nullptr);
+            vk::vkFreeMemory(this.owner->device, this.memory, nullptr);
+            this.image = nullptr;
+            this.memory = nullptr;
+        }
+
+        mut context* owner;
+        vk::DeviceMemory memory;
+        usize views;
+        usize recordings;
+        u64 last_use;
+        vk::ImageLayout layout;
+        vk::PipelineStageFlags stage;
+        vk::AccessFlags access;
+        bool defined;
+    }
+
+    export fn checked_texture(rt_texture handle) -> mut texture* {
+        mut texture* result = from_handle<texture, rt_texture>(handle);
+        mut context* ctx = get_current_context();
+        if (result == nullptr || ctx == nullptr || !result->owned_by(ctx)) {
+            set_error(rt_error::improper_usage, "invalid texture context");
+            return nullptr;
+        }
+        return result;
+    }
+
+}

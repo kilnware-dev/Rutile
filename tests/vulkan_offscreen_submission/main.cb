@@ -1,0 +1,189 @@
+include <std>;
+include <clib>;
+include <rtsl_ir>;
+include "backends/rt-vulkan/main.cb";
+
+import "api/constants.cb";
+import "context/main.cb";
+import "error.cb";
+import "platform/main.cb";
+
+import "resource/framebuffer_state.cb";
+import "resource/image.cb";
+import "resource/texture_storage.cb";
+import "resource/texture_view_state.cb";
+import "resource/queue.cb";
+import "resource/command_buffer/records.cb";
+import "resource/command_buffer/lifecycle.cb";
+import "resource/command_buffer/rendering.cb";
+
+import "vk/vulkan.cb";
+
+bool valid = true;
+u32 attempts;
+u32 barriers;
+u32 rendering_begins;
+u32 rendering_ends;
+u32 waits;
+u64 last_success;
+
+extern "system" fn create_pool(vk::Device device, vk::CommandPoolCreateInfo* info,
+    vk::AllocationCallbacks* allocator, mut vk::CommandPool* output) -> vk::Result {
+    *output = (vk::CommandPool)(usize)1;
+    return vk::Result::eSuccess;
+}
+extern "system" fn allocate_commands(vk::Device device, vk::CommandBufferAllocateInfo* info,
+    mut vk::CommandBuffer* output) -> vk::Result {
+    *output = (vk::CommandBuffer)(usize)2;
+    return vk::Result::eSuccess;
+}
+extern "system" fn destroy_pool(vk::Device device, vk::CommandPool pool, vk::AllocationCallbacks* allocator) {}
+extern "system" fn reset_pool(vk::Device device, vk::CommandPool pool, vk::CommandPoolResetFlags flags) -> vk::Result {
+    return vk::Result::eSuccess;
+}
+extern "system" fn begin_commands(vk::CommandBuffer command, vk::CommandBufferBeginInfo* info) -> vk::Result {
+    return vk::Result::eSuccess;
+}
+extern "system" fn end_commands(vk::CommandBuffer command) -> vk::Result { return vk::Result::eSuccess; }
+extern "system" fn create_view(vk::Device device, vk::ImageViewCreateInfo* info,
+    vk::AllocationCallbacks* allocator, mut vk::ImageView* output) -> vk::Result {
+    *output = (vk::ImageView)info->image;
+    return vk::Result::eSuccess;
+}
+extern "system" fn destroy_view(vk::Device device, vk::ImageView view, vk::AllocationCallbacks* allocator) {}
+extern "system" fn destroy_image(vk::Device device, vk::Image image, vk::AllocationCallbacks* allocator) {}
+extern "system" fn free_memory(vk::Device device, vk::DeviceMemory memory, vk::AllocationCallbacks* allocator) {}
+
+extern "system" fn barrier(vk::CommandBuffer command, vk::PipelineStageFlags src, vk::PipelineStageFlags dst,
+    vk::DependencyFlags flags, u32 memory_count, vk::MemoryBarrier* memory, u32 buffer_count,
+    vk::BufferMemoryBarrier* buffers, u32 image_count, vk::ImageMemoryBarrier* images) {
+    if (image_count != 1) { valid = false; return; }
+    vk::ImageMemoryBarrier& image = images[0];
+    ++barriers;
+    vk::ImageLayout expected;
+    u32 access;
+    u32 stage;
+    if (image.image == (vk::Image)(usize)3) {
+        expected = vk::ImageLayout::eColorAttachmentOptimal;
+        access = (u32)vk::AccessFlagBits::eColorAttachmentWrite;
+        stage = (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput;
+        if (image.subresourceRange.aspectMask != (u32)vk::ImageAspectFlagBits::eColor) valid = false;
+    } else if (image.image == (vk::Image)(usize)4) {
+        expected = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+        access = (u32)vk::AccessFlagBits::eDepthStencilAttachmentRead | (u32)vk::AccessFlagBits::eDepthStencilAttachmentWrite;
+        stage = (u32)vk::PipelineStageFlagBits::eEarlyFragmentTests | (u32)vk::PipelineStageFlagBits::eLateFragmentTests;
+        if (image.subresourceRange.aspectMask != (u32)vk::ImageAspectFlagBits::eDepth) valid = false;
+    } else { valid = false; return; }
+    if (image.newLayout != expected || dst != stage) valid = false;
+    if (last_success == 0) {
+        if (image.oldLayout != vk::ImageLayout::eUndefined || image.srcAccessMask != 0
+            || src != (u32)vk::PipelineStageFlagBits::eTopOfPipe) valid = false;
+    } else if (image.oldLayout != expected || image.srcAccessMask != access || src != stage) valid = false;
+}
+extern "system" fn begin_render(vk::CommandBuffer command, rtvk::rendering_info* info) {
+    ++rendering_begins;
+    if (info->renderArea.extent.width != 64 || info->renderArea.extent.height != 32 || info->colorAttachmentCount != 1
+        || info->pColorAttachments[0].loadOp != vk::AttachmentLoadOp::eClear
+        || info->pColorAttachments[0].storeOp != vk::AttachmentStoreOp::eStore
+        || info->pDepthAttachment == nullptr || info->pDepthAttachment->loadOp != vk::AttachmentLoadOp::eClear) valid = false;
+}
+extern "system" fn end_render(vk::CommandBuffer command) { ++rendering_ends; }
+
+extern "system" fn submit(vk::Queue queue, u32 count, vk::SubmitInfo* infos, vk::Fence fence) -> vk::Result {
+    ++attempts;
+    if (count != 1 || infos->waitSemaphoreCount != 0 || infos->pWaitSemaphores != nullptr
+        || infos->pWaitDstStageMask != nullptr || infos->signalSemaphoreCount != 1
+        || infos->pSignalSemaphores[0] != (vk::Semaphore)(usize)7 || infos->commandBufferCount != 1
+        || infos->pNext == nullptr) valid = false;
+    vk::TimelineSemaphoreSubmitInfo* timeline = (vk::TimelineSemaphoreSubmitInfo*)infos->pNext;
+    if (timeline->waitSemaphoreValueCount != 0 || timeline->signalSemaphoreValueCount != 1
+        || timeline->pSignalSemaphoreValues[0] != last_success + 1) valid = false;
+    if (attempts == 1) return vk::Result::eErrorOutOfHostMemory;
+    last_success += 1;
+    return vk::Result::eSuccess;
+}
+extern "system" fn wait_semaphore(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
+    if (info->semaphoreCount != 1 || info->pValues[0] != last_success) valid = false;
+    ++waits;
+    return vk::Result::eSuccess;
+}
+
+fn mock_texture(mut rtvk::texture& texture, vk::Format format, usize identity) {
+    texture.image = (vk::Image)identity;
+    texture.format = format;
+    texture.width = 64;
+    texture.height = 32;
+    texture.depth = 1;
+    @texture.commit_access(vk::ImageLayout::eUndefined, (u32)vk::PipelineStageFlagBits::eTopOfPipe, 0, false);
+}
+
+fn record_clear(mut rtvk::command_buffer& commands, mut rtvk::framebuffer* target) {
+    rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary);
+    rtvk::command_buffer_begin_rendering(@commands, target);
+    rtvk::command_buffer_clear_color(@commands, nullptr, 0.1, 0.2, 0.3, 1.0);
+    rtvk::command_buffer_clear_depth(@commands, 1.0);
+    rtvk::command_buffer_clear(@commands, (rt_clear_flag)((i32)rt_clear_flag::color | (i32)rt_clear_flag::depth));
+    rtvk::command_buffer_end_rendering(@commands);
+    rtvk::command_buffer_end(@commands);
+}
+
+fn exercise(mut rtvk::context& ctx) -> i32 {
+    rtvk::texture color(@ctx);
+    rtvk::texture depth(@ctx);
+    mock_texture(@color, vk::Format::eR8G8B8A8Unorm, 3);
+    mock_texture(@depth, vk::Format::eD32Sfloat, 4);
+    rtvk::texture_view color_view(@ctx);
+    rtvk::texture_view depth_view(@ctx);
+    rt_texture_subresource_range color_range;
+    color_range.aspects = rt_texture_aspect_flag::texture_aspect_color;
+    color_range.mip_count = 1;
+    color_range.layer_count = 1;
+    rt_texture_subresource_range depth_range = color_range;
+    depth_range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
+    if (!@color_view.set_texture(&color, color_range) || !@depth_view.set_texture(&depth, depth_range)) return 1;
+    mut rtvk::framebuffer* target = rtvk::framebuffer_create(&ctx);
+    if (target == nullptr || !@target->set_color_view(&color_view) || !@target->set_depth_view(&depth_view)) return 2;
+    rtvk::virtual_queue queue(@ctx);
+    rtvk::command_buffer commands(@ctx);
+    record_clear(@commands, target);
+    if (!commands.ready || !target->recorded()) return 3;
+    if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 0 || ctx.submitted != 0
+        || target->last_submission != 0 || color.contents_defined() || depth.contents_defined()
+        || !commands.ready || !valid || rtvk::error() != rt_error::out_of_host_memory) return 4;
+    rtvk::clear_error();
+    if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 1 || ctx.submitted != 1
+        || target->last_submission != 1 || !color.contents_defined() || !depth.contents_defined()
+        || color.committed_layout() != vk::ImageLayout::eColorAttachmentOptimal
+        || depth.committed_layout() != vk::ImageLayout::eDepthStencilAttachmentOptimal || commands.ready) return 5;
+    rtvk::command_buffer_reset(@commands);
+    if (target->recorded()) return 6;
+    record_clear(@commands, target);
+    if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 2 || ctx.submitted != 2
+        || waits != 1 || !valid || barriers != 6 || rendering_begins != 3 || rendering_ends != 3) return 7;
+    rtvk::command_buffer_reset(@commands);
+    rtvk::framebuffer_destroy(target);
+    if (ctx.live_framebuffers != 0 || color_view.attached() || depth_view.attached() || waits != 2 || !valid) return 8;
+    return 0;
+}
+
+fn main(i32 argc, char** argv) -> i32 {
+    rtvk::context_flags flags;
+    rtvk::context ctx(flags);
+    ctx.timeline = (vk::Semaphore)(usize)7;
+    vk::vkCreateCommandPool = &create_pool;
+    vk::vkAllocateCommandBuffers = &allocate_commands;
+    vk::vkDestroyCommandPool = &destroy_pool;
+    vk::vkResetCommandPool = &reset_pool;
+    vk::vkBeginCommandBuffer = &begin_commands;
+    vk::vkEndCommandBuffer = &end_commands;
+    vk::vkCreateImageView = &create_view;
+    vk::vkDestroyImageView = &destroy_view;
+    vk::vkDestroyImage = &destroy_image;
+    vk::vkFreeMemory = &free_memory;
+    vk::vkCmdPipelineBarrier = &barrier;
+    rtvk::vkCmdBeginRendering = &begin_render;
+    vk::vkCmdEndRendering = &end_render;
+    vk::vkQueueSubmit = &submit;
+    vk::vkWaitSemaphores = &wait_semaphore;
+    return exercise(@ctx);
+}

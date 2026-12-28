@@ -1,0 +1,107 @@
+include <clib>;
+include <std>;
+include <rutile>;
+include "mesh.cb";
+include "examples/shared/camera.cb";
+
+import <clib>;
+import <std::bytes>;
+import <std::numbers>;
+import <std::vector>;
+import <rutile>;
+import "mesh.cb";
+import "examples/shared/camera.cb";
+
+export fn render_ok() -> bool {
+    if (rt::Error() == rt_error::success) return true;
+    clib::puts(rt::ErrorMessage());
+    return false;
+}
+
+export class cube_draw {
+    rt::program program;
+    rt::buffer vertices;
+    rt::location vertex_binding;
+    rt::location scene_binding;
+    rt_buffer_range range;
+
+    delete fn cube_draw(cube_draw& other);
+    delete fn cube_draw(cube_draw$ other);
+    fn cube_draw() {}
+
+    fn ~cube_draw() {
+        if (this.program != nullptr) rt::Program::Destroy(this.program);
+        if (this.vertices != nullptr) rt::Buffer::Destroy(this.vertices);
+    }
+
+    fn initialize(mut this, u08* shader, usize shader_size) -> bool {
+        f32[324] vertex_data;
+        fill_cube(&vertex_data[0]);
+        rt_vertex_attribute[3] attributes;
+        attributes[0].name = "position";
+        attributes[0].offset = 0;
+        attributes[0].format = rt_format::rgb32_sfloat;
+        attributes[1].name = "color";
+        attributes[1].offset = 3 * #sizeof(f32);
+        attributes[1].format = rt_format::rgb32_sfloat;
+        attributes[2].name = "normal";
+        attributes[2].offset = 6 * #sizeof(f32);
+        attributes[2].format = rt_format::rgb32_sfloat;
+        rt_vertex_input input;
+        input.attributes = &attributes[0];
+        input.attribute_count = 3;
+        input.stride = 9 * #sizeof(f32);
+        input.rate = rt_vertex_rate::vertex;
+        rt_vertex_layout layout;
+        layout.inputs = &input;
+        layout.input_count = 1;
+        this.range.offset = 0;
+        this.range.size = #sizeof(f32[324]);
+
+        this.program = rt::Program::Create();
+        if (!render_ok() || this.program == nullptr) return false;
+        rt::Program::SetSource(this.program, "main", shader, shader_size);
+        if (!render_ok()) return false;
+        rt::Program::SetLayout(this.program, &layout);
+        if (!render_ok()) return false;
+        rt::Program::SetRasterState(this.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid);
+        if (!render_ok()) return false;
+        rt::Program::Finalize(this.program);
+        if (!render_ok()) return false;
+        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], 3);
+        if (!render_ok() || this.vertex_binding == nullptr) return false;
+        this.scene_binding = rt::Program::UniformLocation(this.program, "scene");
+        if (!render_ok() || this.scene_binding == nullptr) return false;
+
+        this.vertices = rt::Buffer::Create();
+        if (!render_ok() || this.vertices == nullptr) return false;
+        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.range.size);
+        if (!render_ok()) return false;
+        mut u08* mapped = rt::Buffer::Map(this.vertices, this.range);
+        if (mapped == nullptr) {
+            discard render_ok();
+            return false;
+        }
+        if (!render_ok()) {
+            rt::Buffer::Unmap(this.vertices);
+            return false;
+        }
+        std::bytes::copy(mapped, &vertex_data[0], this.range.size);
+        rt::Buffer::Unmap(this.vertices);
+        if (!render_ok()) return false;
+
+        return true;
+    }
+
+    fn record(this, rt::command_buffer commands, example_matrix& scene) -> bool {
+        rt::CommandBuffer::UseProgram(commands, this.program);
+        if (!render_ok()) return false;
+        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.components[0], #sizeof(example_matrix));
+        if (!render_ok()) return false;
+        rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices, this.range);
+        if (!render_ok()) return false;
+        rt::CommandBuffer::Draw(commands, 36, 0);
+        if (!render_ok()) return false;
+        return true;
+    }
+}

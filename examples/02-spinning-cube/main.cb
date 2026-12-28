@@ -1,0 +1,316 @@
+include <clib>;
+include <std>;
+include <rutile>;
+include <rutile_ext_swapchain>;
+include <rutile_ext_glfw>;
+include "examples/shared/camera.cb";
+include "camera.cb";
+include "draw.cb";
+
+import <clib>;
+import <std::fs>;
+import <std::chrono>;
+import <std::limits>;
+import <std::numbers>;
+import <std::string_view>;
+import <std::vector>;
+import <std::bytes>;
+import <std::error>;
+import <rutile>;
+import <rutile_ext_swapchain>;
+import <rutile_ext_glfw>;
+import "examples/shared/camera.cb";
+import "camera.cb";
+import "draw.cb";
+
+fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! var {
+    std::fs::file<std::fs::mode::read> input(path);
+    std::byte[4096] chunk;
+    while (true) {
+        usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
+        if (count == 0) break;
+        usize offset = bytes.size();
+        if (count > 16 * 1024 * 1024 - offset) return false;
+        @bytes.resize(offset + count) ?? {
+            case void: yield;
+            default failure: raise $failure;
+        };
+        std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
+    }
+    return bytes.size() != 0;
+}
+
+class cube_resources {
+    rt::swapchain swapchain;
+    cube_draw mesh;
+    rt::queue queue;
+    rt::command_buffer commands;
+    rt::texture depth;
+    rt::texture_view depth_view;
+    usize depth_width;
+    usize depth_height;
+
+    delete fn cube_resources(cube_resources& other);
+    delete fn cube_resources(cube_resources$ other);
+
+    fn cube_resources() {}
+
+    fn ~cube_resources() {
+        // Recorded references are released first. The swapchain retires any
+        // acquired frame and detaches the borrowed framebuffer on failure.
+        if (this.commands != nullptr) rt::CommandBuffer::Destroy(this.commands);
+        if (this.queue != nullptr) rt::Queue::Destroy(this.queue);
+        if (this.swapchain != nullptr) rt::Swapchain::Destroy(this.swapchain);
+        if (this.depth_view != nullptr) rt::TextureView::Destroy(this.depth_view);
+        if (this.depth != nullptr) rt::Texture::Destroy(this.depth);
+    }
+
+    fn set_depth_extent(mut this, rt_extent_3d extent) -> bool {
+        if (this.depth_view != nullptr && this.depth_width == extent.width &&
+            this.depth_height == extent.height) return true;
+        if (this.depth_view != nullptr) {
+            rt::TextureView::Destroy(this.depth_view);
+            if (!render_ok()) return false;
+            this.depth_view = nullptr;
+        }
+        if (this.depth != nullptr) {
+            rt::Texture::Destroy(this.depth);
+            if (!render_ok()) return false;
+            this.depth = nullptr;
+        }
+        this.depth = rt::Texture::Create();
+        if (!render_ok() || this.depth == nullptr) return false;
+        rt::Texture::SetStorage(this.depth, rt_texture_type::texture_2d, rt_format::d32_sfloat, extent, 1);
+        if (!render_ok()) return false;
+        this.depth_view = rt::TextureView::Create();
+        if (!render_ok() || this.depth_view == nullptr) return false;
+        rt_texture_subresource_range range;
+        range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
+        range.mip_count = 1;
+        range.layer_count = 1;
+        rt::TextureView::SetTexture(this.depth_view, this.depth, range);
+        if (!render_ok()) return false;
+        this.depth_width = extent.width;
+        this.depth_height = extent.height;
+        return true;
+    }
+}
+
+meta const i32 glfw_client_api = 0x00022001;
+meta const i32 glfw_no_api = 0;
+meta const i32 glfw_cursor = 0x00033001;
+meta const i32 glfw_cursor_disabled = 0x00034003;
+meta const i32 glfw_press = 1;
+meta const i32 glfw_key_w = 87;
+meta const i32 glfw_key_a = 65;
+meta const i32 glfw_key_s = 83;
+meta const i32 glfw_key_d = 68;
+meta const i32 glfw_key_space = 32;
+meta const i32 glfw_key_left_control = 341;
+
+fn key(mut GLFWwindow* window, i32 code) -> f32 {
+    if (glfwGetKey(window, code) == glfw_press) return 1.0;
+    return 0.0;
+}
+
+fn render_cube(mut GLFWwindow* window, std::vector<std::byte>& shader, usize frame_limit) -> i32 {
+    cube_resources resources;
+    resources.swapchain = rt::Swapchain::Create();
+    if (!render_ok() || resources.swapchain == nullptr) return 1;
+    rtSwapchainBindGLFW(resources.swapchain, window);
+    if (!render_ok()) return 1;
+
+    if (!@resources.mesh.initialize((u08*)shader.data(), shader.size())) return 1;
+
+    resources.queue = rt::Queue::Create(rt_queue_capability::graphics);
+    if (!render_ok() || resources.queue == nullptr) return 1;
+    resources.commands = rt::CommandBuffer::Create();
+    if (!render_ok() || resources.commands == nullptr) return 1;
+
+    example_camera camera = initial_camera();
+    if (frame_limit == 0) glfwSetInputMode(window, glfw_cursor, glfw_cursor_disabled);
+    f64 previous_x;
+    f64 previous_y;
+    glfwGetCursorPos(window, &previous_x, &previous_y);
+    std::timepoint start = std::monotonic_now();
+    std::timepoint previous = start;
+    i32 last_width = 0;
+    i32 last_height = 0;
+    usize rendered_frames = 0;
+
+    while (glfwWindowShouldClose(window) == 0 && (frame_limit == 0 || rendered_frames < frame_limit)) {
+        glfwPollEvents();
+        std::timepoint now = std::monotonic_now();
+        i128 elapsed_ns = now.nanoseconds() - start.nanoseconds();
+        i128 delta_ns = now.nanoseconds() - previous.nanoseconds();
+        if (elapsed_ns < 0 || elapsed_ns > (i128)i64::max || delta_ns < 0 || delta_ns > (i128)i64::max) return 1;
+        f32 elapsed = (f32)(i64)elapsed_ns / 1000000000.0;
+        f32 delta = (f32)(i64)delta_ns / 1000000000.0;
+        previous = now;
+        f64 cursor_x;
+        f64 cursor_y;
+        glfwGetCursorPos(window, &cursor_x, &cursor_y);
+        if (frame_limit == 0) move_camera(@camera, (f32)(cursor_x - previous_x), (f32)(cursor_y - previous_y),
+                    key(window, glfw_key_w) - key(window, glfw_key_s),
+                    key(window, glfw_key_d) - key(window, glfw_key_a),
+                    key(window, glfw_key_space) - key(window, glfw_key_left_control), delta, 2.5, 0.0022, 1.4835298642, false);
+        previous_x = cursor_x;
+        previous_y = cursor_y;
+        if (frame_limit != 0) elapsed = (f32)rendered_frames / 60.0;
+
+        i32 width = 0;
+        i32 height = 0;
+        glfwGetFramebufferSize(window, &width, &height);
+        if (width <= 0 || height <= 0) continue;
+        if (width != last_width || height != last_height) {
+            rt::Swapchain::Resize(resources.swapchain, (u32)width, (u32)height);
+            if (!render_ok()) return 1;
+            last_width = width;
+            last_height = height;
+        }
+
+        rt_swapchain_acquire_result image = rt::Swapchain::Acquire(resources.swapchain);
+        if (!render_ok()) return 1;
+        if (image.framebuffer == nullptr) {
+            last_width = 0;
+            last_height = 0;
+            continue;
+        }
+        rt::texture_view color_view = rt::Framebuffer::ColorView(image.framebuffer, nullptr);
+        if (!render_ok() || color_view == nullptr) return 1;
+        rt_extent_3d extent = rt::TextureView::Extent(color_view);
+        if (!render_ok() || extent.width == 0 || extent.height == 0) return 1;
+        if (!@resources.set_depth_extent(extent)) return 1;
+        rt::Framebuffer::SetDepthView(image.framebuffer, resources.depth_view);
+        if (!render_ok()) return 1;
+        rt::Queue::Wait(resources.queue, image.timepoint);
+        if (!render_ok()) return 1;
+
+        example_matrix scene = scene_matrix(camera, (f32)extent.width / (f32)extent.height, elapsed);
+        rt::CommandBuffer::Begin(resources.commands, rt_command_buffer_mode::command_buffer_primary);
+        if (!render_ok()) return 1;
+        rt::CommandBuffer::BeginRendering(resources.commands, image.framebuffer);
+        if (!render_ok()) return 1;
+        rt::CommandBuffer::ClearColor(resources.commands, nullptr, 0.035, 0.045, 0.075, 1.0);
+        if (!render_ok()) return 1;
+        rt::CommandBuffer::ClearDepth(resources.commands, 1.0);
+        if (!render_ok()) return 1;
+        rt::CommandBuffer::Clear(resources.commands, (rt_clear_flag)((i32)rt_clear_flag::color | (i32)rt_clear_flag::depth));
+        if (!render_ok()) return 1;
+        rt::CommandBuffer::SetViewport(resources.commands, 0, 0, extent.width, extent.height, 0.0, 1.0);
+        if (!render_ok()) return 1;
+        rt::CommandBuffer::SetScissor(resources.commands, 0, 0, extent.width, extent.height);
+        if (!render_ok()) return 1;
+        if (!resources.mesh.record(resources.commands, scene)) return 1;
+        rt::CommandBuffer::EndRendering(resources.commands);
+        if (!render_ok()) return 1;
+        rt::CommandBuffer::End(resources.commands);
+        if (!render_ok()) return 1;
+
+        rt_timepoint rendered = rt::Queue::Submit(resources.queue, resources.commands);
+        if (!render_ok()) return 1;
+        rt::Queue::Wait(resources.queue, rendered);
+        if (!render_ok()) return 1;
+        rt::CommandBuffer::Reset(resources.commands);
+        if (!render_ok()) return 1;
+        rt::Framebuffer::SetDepthView(image.framebuffer, nullptr);
+        if (!render_ok()) return 1;
+        rt::Swapchain::Present(resources.swapchain, rendered);
+        if (!render_ok()) return 1;
+        ++rendered_frames;
+    }
+    if (frame_limit != 0 && rendered_frames != frame_limit) {
+        clib::puts("Window closed before all requested frames were presented");
+        return 1;
+    }
+    return 0;
+}
+
+fn parse_frames(char* text, mut usize& count) -> bool {
+    if (text == nullptr || text[0] == char()) return false;
+    count = 0;
+    for (usize i = 0; text[i] != char(); ++i) {
+        if (text[i] < '0' || text[i] > '9') return false;
+        usize digit = (usize)(text[i] - '0');
+        if (count > (usize::max - digit) / 10) return false;
+        count = count * 10 + digit;
+    }
+    return count != 0;
+}
+
+fn main(i32 argc, char** argv) -> i32 {
+    char* shader_path = "examples/02-spinning-cube/cube.rtslp";
+    usize frame_limit = 0;
+    bool shader_selected = false;
+    for (i32 index = 1; index < argc; ++index) {
+        if (std::string_view(argv[index]) == "--frames") {
+            if (frame_limit != 0 || index + 1 >= argc || !parse_frames(argv[index + 1], @frame_limit)) {
+                clib::puts("Usage: 02_spinning_cube [shader.rtslp] [--frames count]");
+                return 1;
+            }
+            ++index;
+        } else {
+            if (shader_selected) {
+                clib::puts("Usage: 02_spinning_cube [shader.rtslp] [--frames count]");
+                return 1;
+            }
+            shader_path = argv[index];
+            shader_selected = true;
+        }
+    }
+    std::vector<std::byte> shader;
+    bool loaded = load_shader(shader_path, @shader) ?? {
+        default failure:
+            clib::puts("Could not read the linked RTSL shader artifact");
+            return 1;
+    };
+    if (!loaded) {
+        clib::puts("Shader artifact is empty or exceeds 16 MiB");
+        return 1;
+    }
+
+    if (glfwInit() == 0) {
+        clib::puts("Failed to initialize GLFW");
+        return 1;
+    }
+    if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) {
+        clib::puts("Failed to load backend");
+        glfwTerminate();
+        return 1;
+    }
+    char*[1] features;
+    features[0] = "RT_FEATURE_PRESENTATION";
+    rt::Init(&features[0], 1);
+    if (!render_ok()) {
+        rt::Unload();
+        glfwTerminate();
+        return 1;
+    }
+    if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_GLFW() || !rtInit_EXT_GLFW(&getGlfwProc)) {
+        clib::puts("Presentation extension unavailable");
+        rt::Exit();
+        rt::rtUnload_EXT_GLFW();
+        discard rt::rtUnload_EXT_SWAPCHAIN();
+        rt::Unload();
+        glfwTerminate();
+        return 1;
+    }
+    glfwWindowHint(glfw_client_api, glfw_no_api);
+    mut GLFWwindow* window = glfwCreateWindow(1280, 720, "Rutile 02 Spinning Cube", nullptr, nullptr);
+    if (window == nullptr) {
+        rt::Exit();
+        rt::rtUnload_EXT_GLFW();
+        discard rt::rtUnload_EXT_SWAPCHAIN();
+        rt::Unload();
+        glfwTerminate();
+        return 1;
+    }
+    i32 status = render_cube(window, shader, frame_limit);
+    glfwDestroyWindow(window);
+    rt::Exit();
+    rt::rtUnload_EXT_GLFW();
+    discard rt::rtUnload_EXT_SWAPCHAIN();
+    rt::Unload();
+    glfwTerminate();
+    return status;
+}

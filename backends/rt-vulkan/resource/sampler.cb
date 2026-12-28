@@ -1,68 +1,219 @@
-import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
+
+import "resource/handles.cb";
+import "resource/resource.cb";
+
+import <std::memory>;
+
 import "vk/vulkan.cb";
-
-export extern "C" fn rtSamplerCreate() -> rt_sampler {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerCreate not implemented"));
-    return nullptr;
-}
-
-export extern "C" fn rtSamplerDestroy(rt_sampler sampler) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerDestroy not implemented"));
-}
-
-export extern "C" fn rtSamplerSetFilter(
-    rt_sampler sampler,
-    rt_filter mag_filter,
-    rt_filter min_filter,
-    rt_mip_filter mip_filter
-) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerSetFilter not implemented"));
-}
-
-export extern "C" fn rtSamplerSetAddress(
-    rt_sampler sampler,
-    rt_address_mode address_u,
-    rt_address_mode address_v,
-    rt_address_mode address_w
-) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerSetAddress not implemented"));
-}
-
-export extern "C" fn rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerSetAnisotropy not implemented"));
-}
-
-export extern "C" fn rtSamplerSetLod(rt_sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtSamplerSetLod not implemented"));
-}
 
 namespace rtvk {
 
-    export class sampler;
+    export class sampler {
+        fn sampler(mut context& ctx) : this.owner = &ctx {
+            ctx.live_samplers += 1;
+            this.settings.magFilter = vk::Filter::eLinear;
+            this.settings.minFilter = vk::Filter::eLinear;
+            this.settings.mipmapMode = vk::SamplerMipmapMode::eNearest;
+            this.settings.addressModeU = vk::SamplerAddressMode::eRepeat;
+            this.settings.addressModeV = vk::SamplerAddressMode::eRepeat;
+            this.settings.addressModeW = vk::SamplerAddressMode::eRepeat;
+            this.settings.maxAnisotropy = 1.0;
+            this.settings.borderColor = vk::BorderColor::eFloatTransparentBlack;
+        }
 
-    export fn sampler_active_node(mut rtvk::sampler* sampler) -> mut rtvk::sampler*;
+        delete fn sampler(sampler& other);
+        delete fn sampler(sampler$ other);
 
-    export fn sampler_node_create(mut rtvk::context* ctx, rtvk::sampler* settings) -> mut rtvk::sampler*;
+        fn ~sampler() {
+            if (this.native != nullptr) vk::vkDestroySampler(this.owner->device, this.native, nullptr);
+            this.owner->live_samplers -= 1;
+        }
 
-    export fn sampler_rebuild(mut rtvk::sampler* sampler) -> bool;
+        fn owned_by(this, context* ctx) -> bool { return this.owner == ctx; }
+        fn native_handle(this) -> vk::Sampler { return this.native; }
+        fn retain_recording(mut this) { this.recordings += 1; }
+        fn release_recording(mut this) { this.recordings -= 1; }
+        fn recorded(this) -> bool { return this.recordings != 0; }
+        fn mark_used(mut this, u64 value) { this.last_use = value; }
+        fn wait_for_use(this) -> bool { return this.owner->wait_value(this.last_use); }
 
-    export fn sampler_collect_nodes(mut rtvk::sampler* sampler) -> void;
+        fn initialize(mut this) -> bool {
+            return @this.replace(this.settings);
+        }
 
-    export fn sampler_address_mode(rt_address_mode mode) -> vk::SamplerAddressMode;
+        fn set_filter(mut this, rt_filter mag, rt_filter min, rt_mip_filter mip) -> bool {
+            if (!valid_filter(mag) || !valid_filter(min) ||
+                (mip != rt_mip_filter::none && mip != rt_mip_filter::nearest && mip != rt_mip_filter::linear)) {
+                set_error(rt_error::improper_usage, "invalid sampler filter");
+                return false;
+            }
+            vk::SamplerCreateInfo pending = this.settings;
+            pending.magFilter = native_filter(mag);
+            pending.minFilter = native_filter(min);
+            pending.mipmapMode = vk::SamplerMipmapMode::eNearest;
+            if (mip == rt_mip_filter::linear) pending.mipmapMode = vk::SamplerMipmapMode::eLinear;
+            return @this.replace(pending);
+        }
 
-    export fn sampler_from_handle(rt_sampler handle) -> mut rtvk::sampler*;
+        fn set_address(mut this, rt_address_mode u, rt_address_mode v, rt_address_mode w) -> bool {
+            if (!valid_address(u) || !valid_address(v) || !valid_address(w)) {
+                set_error(rt_error::improper_usage, "invalid sampler address");
+                return false;
+            }
+            vk::SamplerCreateInfo pending = this.settings;
+            pending.addressModeU = native_address(u);
+            pending.addressModeV = native_address(v);
+            pending.addressModeW = native_address(w);
+            return @this.replace(pending);
+        }
 
-    export fn sampler_to_handle(mut rtvk::sampler* handle) -> rt_sampler;
+        fn set_lod(mut this, f32 min_lod, f32 max_lod, f32 bias) -> bool {
+            if (!(min_lod <= max_lod)) {
+                set_error(rt_error::improper_usage, "invalid sampler LOD range");
+                return false;
+            }
+            vk::PhysicalDeviceProperties properties;
+            vk::vkGetPhysicalDeviceProperties(this.owner->physical, &properties);
+            f32 limit = properties.limits.maxSamplerLodBias;
+            if (!(bias >= -limit && bias <= limit)) {
+                set_error(rt_error::improper_usage, "sampler LOD bias exceeds device limit");
+                return false;
+            }
+            vk::SamplerCreateInfo pending = this.settings;
+            pending.minLod = min_lod;
+            pending.maxLod = max_lod;
+            pending.mipLodBias = bias;
+            return @this.replace(pending);
+        }
 
-    export fn sampler_create(mut rtvk::context* ctx) -> mut rtvk::sampler*;
+        fn set_anisotropy(mut this, f32 value) -> bool {
+            if (!(value >= 1.0)) {
+                set_error(rt_error::improper_usage, "invalid sampler anisotropy");
+                return false;
+            }
+            if (value > 1.0) {
+                set_error(rt_error::feature_not_supported, "sampler anisotropy is not enabled");
+                return false;
+            }
+            return true;
+        }
 
-    export fn sampler_destroy(mut rtvk::context* ctx, mut rtvk::sampler* resource) -> void;
+      private:
+        fn replace(mut this, vk::SamplerCreateInfo& pending) -> bool {
+            if (this.recorded()) {
+                set_error(rt_error::improper_usage, "sampler is retained by recorded commands");
+                return false;
+            }
+            vk::Sampler created;
+            if (!vk_check(vk::vkCreateSampler(this.owner->device, &pending, nullptr, &created), "create sampler")) return false;
+            if (!this.wait_for_use()) {
+                vk::vkDestroySampler(this.owner->device, created, nullptr);
+                return false;
+            }
+            if (this.native != nullptr) vk::vkDestroySampler(this.owner->device, this.native, nullptr);
+            this.native = created;
+            this.settings = pending;
+            return true;
+        }
 
-    export fn sampler_init(mut rtvk::context* ctx, mut rtvk::sampler* resource) -> void;
+        mut context* owner;
+        vk::Sampler native;
+        vk::SamplerCreateInfo settings;
+        usize recordings;
+        u64 last_use;
+    }
 
-    export fn sampler_finish(mut rtvk::sampler* resource) -> void;
+    fn valid_filter(rt_filter value) -> bool {
+        return value == rt_filter::nearest || value == rt_filter::linear;
+    }
 
+    fn native_filter(rt_filter value) -> vk::Filter {
+        if (value == rt_filter::nearest) return vk::Filter::eNearest;
+        return vk::Filter::eLinear;
+    }
+
+    fn valid_address(rt_address_mode value) -> bool {
+        return value == rt_address_mode::repeat || value == rt_address_mode::clamp || value == rt_address_mode::mirror;
+    }
+
+    fn native_address(rt_address_mode value) -> vk::SamplerAddressMode {
+        if (value == rt_address_mode::clamp) return vk::SamplerAddressMode::eClampToEdge;
+        if (value == rt_address_mode::mirror) return vk::SamplerAddressMode::eMirroredRepeat;
+        return vk::SamplerAddressMode::eRepeat;
+    }
+
+    export fn checked_sampler(rt_sampler handle) -> mut sampler* {
+        mut sampler* resource = from_handle<sampler, rt_sampler>(handle);
+        mut context* ctx = get_current_context();
+        if (resource == nullptr || ctx == nullptr || !resource->owned_by(ctx)) {
+            set_error(rt_error::improper_usage, "invalid sampler context");
+            return nullptr;
+        }
+        return resource;
+    }
+
+    export fn sampler_create(mut context* ctx) -> mut sampler* {
+        if (ctx == nullptr) {
+            set_error(rt_error::improper_usage, "initialize backend first");
+            return nullptr;
+        }
+        mut sampler* resource = (mut sampler*)allocate_storage(#sizeof(sampler), #alignof(sampler));
+        if (resource == nullptr) {
+            set_error(rt_error::out_of_host_memory, "sampler");
+            return nullptr;
+        }
+        discard new sampler(@*ctx) @ (resource);
+        if (!@resource->initialize()) {
+            discard $*resource;
+            std::free(resource);
+            return nullptr;
+        }
+        return resource;
+    }
+}
+
+export extern "C" fn rtSamplerCreate() -> rt_sampler {
+    rtvk::clear_error();
+    return rtvk::to_handle<rt_sampler, rtvk::sampler>(rtvk::sampler_create(rtvk::get_current_context()));
+}
+
+export extern "C" fn rtSamplerDestroy(rt_sampler handle) -> void {
+    rtvk::clear_error();
+    if (handle == nullptr) return;
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
+    if (resource == nullptr) return;
+    if (resource->recorded()) {
+        rtvk::set_error(rt_error::improper_usage, "sampler is retained by recorded commands");
+        return;
+    }
+    if (!resource->wait_for_use() && rtvk::error() != rt_error::device_lost) return;
+    discard $*resource;
+    std::free(resource);
+}
+
+export extern "C" fn rtSamplerSetFilter(rt_sampler handle, rt_filter mag, rt_filter min, rt_mip_filter mip) -> void {
+    rtvk::clear_error();
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
+    if (resource != nullptr) discard @resource->set_filter(mag, min, mip);
+}
+
+export extern "C" fn rtSamplerSetAddress(rt_sampler handle, rt_address_mode u, rt_address_mode v, rt_address_mode w) -> void {
+    rtvk::clear_error();
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
+    if (resource != nullptr) discard @resource->set_address(u, v, w);
+}
+
+export extern "C" fn rtSamplerSetLod(rt_sampler handle, f32 min_lod, f32 max_lod, f32 bias) -> void {
+    rtvk::clear_error();
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
+    if (resource != nullptr) discard @resource->set_lod(min_lod, max_lod, bias);
+}
+
+export extern "C" fn rtSamplerSetAnisotropy(rt_sampler handle, f32 value) -> void {
+    rtvk::clear_error();
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
+    if (resource != nullptr) discard @resource->set_anisotropy(value);
 }
