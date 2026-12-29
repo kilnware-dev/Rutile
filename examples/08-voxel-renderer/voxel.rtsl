@@ -68,12 +68,12 @@ fn make_vertex(Point point) -> Vertex {
     return result;
 }
 
-#[stage : vertex]
+#["stage": "vertex"]
 fn terrain(Point point) -> Vertex {
     return make_vertex(point);
 }
 
-#[stage : fragment]
+#["stage": "fragment"]
 fn terrain(Vertex vertex) -> vec4 {
     f32 sky_light = 0.82 + vertex.normal.y * 0.16;
     f32 side_light = vertex.normal.x * -0.05 + vertex.normal.z * -0.03;
@@ -85,12 +85,12 @@ fn terrain(Vertex vertex) -> vec4 {
     return vec4(color * shade, 1.0);
 }
 
-#[stage : vertex]
+#["stage": "vertex"]
 fn water(Point point) -> Vertex {
     return make_vertex(point);
 }
 
-#[stage : fragment]
+#["stage": "fragment"]
 fn water(Vertex vertex) -> vec4 {
     f32 light = 0.68 + vertex.normal.y * 0.22;
     return vec4(vertex.color * light + vec3(0.04, 0.08, 0.12), 0.72);

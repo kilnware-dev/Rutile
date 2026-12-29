@@ -12,7 +12,7 @@ struct Vertex : Position {
     vec2 uv;
 };
 
-#[stage : vertex]
+#["stage": "vertex"]
 fn main(Point point) -> Vertex {
     Vertex result;
     result.position = vec4(point.position, 1.0, 1.0);
@@ -20,7 +20,7 @@ fn main(Point point) -> Vertex {
     return result;
 }
 
-#[stage : fragment]
+#["stage": "fragment"]
 fn main(Vertex vertex) -> vec4 {
     return sample(plasma, vertex.uv);
 }

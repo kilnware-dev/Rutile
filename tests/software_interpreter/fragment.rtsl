@@ -1,7 +1,7 @@
 struct Input {
     vec4 color;
 };
-#[stage : fragment]
+#["stage": "fragment"]
 fn main(Input input) -> vec4 {
     return input.color;
 }

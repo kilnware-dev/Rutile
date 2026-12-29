@@ -11,7 +11,7 @@ struct Vertex : Position {
     vec3 normal;
 };
 
-#[stage : vertex]
+#["stage": "vertex"]
 fn main(Point point) -> Vertex {
     Vertex result;
     result.position = scene * vec4(point.position, 1.0);
@@ -20,7 +20,7 @@ fn main(Point point) -> Vertex {
     return result;
 }
 
-#[stage : fragment]
+#["stage": "fragment"]
 fn main(Vertex vertex) -> vec4 {
     f32 light = vertex.normal.x * -0.35 + vertex.normal.y * 0.65 + vertex.normal.z * 0.68;
     if (light < 0.0) {

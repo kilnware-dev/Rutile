@@ -5,14 +5,14 @@ struct Point {
 struct Vertex : Position {
     vec3 color;
 };
-#[stage : vertex]
+#["stage": "vertex"]
 fn main(Point point) -> Vertex {
     Vertex result;
     result.position = vec4(point.position, 1.0);
     result.color = point.color;
     return result;
 }
-#[stage : fragment]
+#["stage": "fragment"]
 fn main(Vertex vertex) -> vec4 {
     f32 light = vertex.color.x;
     if (light < 0.5) {
