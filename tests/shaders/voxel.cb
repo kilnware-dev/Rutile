@@ -1,10 +1,10 @@
 include <std>;
-include "examples/08-voxel-renderer/voxel.rtsl";
-include "examples/shared/shader.cb";
+include "08-voxel-renderer/voxel.rtsl";
+include "shared/shader.cb";
 
 import <std::string_view>;
-import "examples/08-voxel-renderer/voxel.rtsl";
-import "examples/shared/shader.cb";
+import "08-voxel-renderer/voxel.rtsl";
+import "shared/shader.cb";
 
 export fn voxel_shader_fixture() -> std::string_view {
     return std::string_view((char*)&bytes[0], shader_byte_count(bytes));

@@ -63,21 +63,22 @@ namespace rtsoft {
 
     fn ir_width(ir_module& linked, i32 type) -> usize {
         ir_type& definition = linked.types.data()[(usize)type];
-        if (definition.kind == ir_type_kind::floating) return 1;
+        if (definition.kind == ir_type_kind::floating) { return 1; }
         if (definition.kind == ir_type_kind::vector &&
-            linked.types.data()[(usize)definition.element].kind == ir_type_kind::floating)
+            linked.types.data()[(usize)definition.element].kind == ir_type_kind::floating) {
             return (usize)definition.width;
+        }
         return 0;
     }
 
     fn editable(program& resource) -> bool {
-        if (resource.recordings == 0) return true;
+        if (resource.recordings == 0) { return true; }
         set_error(rt_error::improper_usage, "reset commands retaining the software program");
         return false;
     }
 
     fn source(mut program& resource, char* entry, u08* bytes, usize byte_count) -> bool {
-        if (!editable(resource)) return false;
+        if (!editable(resource)) { return false; }
         if (entry == nullptr || entry[0] == char() || bytes == nullptr || byte_count == 0) {
             set_error(rt_error::improper_usage, "empty software linked source or entry");
             return false;
@@ -106,7 +107,7 @@ namespace rtsoft {
     }
 
     fn layout(mut program& resource, rt_vertex_layout* layout) -> bool {
-        if (!editable(resource)) return false;
+        if (!editable(resource)) { return false; }
         if (layout == nullptr || layout->inputs == nullptr || layout->input_count != 1) {
             unsupported("software reference supports one vertex input binding");
             return false;
@@ -160,8 +161,8 @@ namespace rtsoft {
         i32 found = -1;
         for (usize index = 0; index < linked.functions.size(); ++index) {
             ir_function& definition = linked.functions.data()[index];
-            if (definition.stage != stage || !(linked.spelling(definition.name) == entry)) continue;
-            if (found != -1) return -1;
+            if (definition.stage != stage || !(linked.spelling(definition.name) == entry)) { continue; }
+            if (found != -1) { return -1; }
             found = (i32)index;
         }
         return found;
@@ -170,37 +171,37 @@ namespace rtsoft {
     fn map_attributes(mut program& resource, i32 vertex, i32 input_type) -> bool {
         ir_type& record = resource.linked.types.data()[(usize)input_type];
         if (record.kind != ir_type_kind::record || record.base != -1 ||
-            (usize)record.field_count != resource.attributes.size() || record.components > 64) return false;
+            (usize)record.field_count != resource.attributes.size() || record.components > 64) { return false; }
         usize offset = 0;
         mut vertex_attribute* attributes = @resource.attributes.data();
         for (i32 member = 0; member < record.field_count; ++member) {
             i32 field_id = record.first_field + member;
             ir_field& field = resource.linked.fields.data()[(usize)field_id];
             usize components = ir_width(resource.linked, field.type);
-            if (components == 0) return false;
+            if (components == 0) { return false; }
             bool declared_input = false;
             for (usize index = 0; index < resource.linked.interfaces.size(); ++index) {
                 ir_interface& interface = resource.linked.interfaces.data()[index];
                 if (interface.function == vertex && interface.direction == 0 && interface.member == field_id &&
-                    interface.type == field.type && interface.location >= 0 && interface.span == 1) declared_input = true;
+                    interface.type == field.type && interface.location >= 0 && interface.span == 1) { declared_input = true; }
             }
-            if (!declared_input) return false;
+            if (!declared_input) { return false; }
             bool matched = false;
             for (usize index = 0; index < resource.attributes.size(); ++index) {
-                if (!(std::string_view(attributes[index].name) == resource.linked.spelling(field.name))) continue;
-                if (attributes[index].components != components) return false;
+                if (!(std::string_view(attributes[index].name) == resource.linked.spelling(field.name))) { continue; }
+                if (attributes[index].components != components) { return false; }
                 attributes[index].component_offset = offset;
                 matched = true;
                 break;
             }
-            if (!matched) return false;
+            if (!matched) { return false; }
             offset += components;
         }
         return true;
     }
 
     fn finalize(mut program& resource) -> bool {
-        if (!editable(resource)) return false;
+        if (!editable(resource)) { return false; }
         resource.finalized = false;
         if (!resource.source_set || resource.attributes.empty()) {
             set_error(rt_error::shader_link_failed, "software source or layout is missing");
@@ -251,67 +252,69 @@ namespace rtsoft {
     }
 
     fn input_matches(program& resource, rt_vertex_attribute* attributes, usize count) -> bool {
-        if (!resource.finalized || attributes == nullptr || count != resource.attributes.size()) return false;
+        if (!resource.finalized || attributes == nullptr || count != resource.attributes.size()) { return false; }
         for (usize index = 0; index < count; ++index) {
-            if (attributes[index].name == nullptr) return false;
+            if (attributes[index].name == nullptr) { return false; }
             std::string_view name(attributes[index].name);
             bool matched = false;
-            for (usize prior = 0; prior < index; ++prior)
-                if (std::string_view(attributes[prior].name) == name) return false;
+            for (usize prior = 0; prior < index; ++prior) {
+                if (std::string_view(attributes[prior].name) == name) { return false; }
+            }
             for (usize stored = 0; stored < count; ++stored) {
                 vertex_attribute& attr = resource.attributes.data()[stored];
                 if (std::string_view(attr.name) == name && attr.offset == attributes[index].offset &&
-                    attr.format == attributes[index].format) matched = true;
+                    attr.format == attributes[index].format) { matched = true; }
             }
-            if (!matched) return false;
+            if (!matched) { return false; }
         }
         return true;
     }
 }
 
 export extern "C" fn rtProgramCreate() -> rt_program {
-    if (!rtsoft::ready()) return nullptr;
+    if (!rtsoft::ready()) { return nullptr; }
     return (rt_program)@rtsoft::programs.create();
 }
 
 export extern "C" fn rtProgramDestroy(rt_program program) -> void {
-    if (!rtsoft::ready() || program == nullptr) return;
+    if (!rtsoft::ready() || program == nullptr) { return; }
     mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr || !rtsoft::editable(*resource)) return;
+    if (resource == nullptr || !rtsoft::editable(*resource)) { return; }
     @rtsoft::programs.destroy(resource);
 }
 
 export extern "C" fn rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {
-    if (!rtsoft::ready()) return;
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource != nullptr) discard rtsoft::source(@*resource, entry_point, program_bytes, program_byte_size);
+    if (resource != nullptr) { discard rtsoft::source(@*resource, entry_point, program_bytes, program_byte_size); }
 }
 
 export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {
-    if (!rtsoft::ready()) return;
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource != nullptr) discard rtsoft::layout(@*resource, layout);
+    if (resource != nullptr) { discard rtsoft::layout(@*resource, layout); }
 }
 
 export extern "C" fn rtProgramFinalize(rt_program program) -> void {
-    if (!rtsoft::ready()) return;
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource != nullptr) discard rtsoft::finalize(@*resource);
+    if (resource != nullptr) { discard rtsoft::finalize(@*resource); }
 }
 
 export extern "C" fn rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void {
-    if (!rtsoft::ready()) return;
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr || !rtsoft::editable(*resource)) return;
+    if (resource == nullptr || !rtsoft::editable(*resource)) { return; }
     if (cull_mode != rt_cull_mode::none || fill_mode != rt_fill_mode::solid ||
-        (front_face != rt_front_face::ccw && front_face != rt_front_face::cw))
+        (front_face != rt_front_face::ccw && front_face != rt_front_face::cw)) {
         rtsoft::unsupported("software reference supports unculled solid triangles");
+    }
 }
 
 export extern "C" fn rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt_location {
-    if (!rtsoft::ready()) return nullptr;
+    if (!rtsoft::ready()) { return nullptr; }
     mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr) return nullptr;
+    if (resource == nullptr) { return nullptr; }
     if (!rtsoft::input_matches(*resource, attributes, attribute_count)) {
         rtsoft::set_error(rt_error::improper_usage, "software input location does not match layout");
         return nullptr;
@@ -320,9 +323,9 @@ export extern "C" fn rtProgramInputLocation(rt_program program, rt_vertex_attrib
 }
 
 export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location {
-    if (!rtsoft::ready()) return nullptr;
+    if (!rtsoft::ready()) { return nullptr; }
     mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr) return nullptr;
+    if (resource == nullptr) { return nullptr; }
     if (!resource->finalized || !resource->uniform_present || name == nullptr ||
         !resource->linked.spelling(resource->linked.uniforms.data()[0].name).equals(name)) {
         rtsoft::set_error(rt_error::improper_usage, "software uniform location not found");

@@ -11,10 +11,10 @@ import <std::limits>;
 import "resource/presentation_completion.cb";
 import "resource/swapchain_rendering.cb";
 import "vk/vulkan.cb";
-import "tests/check_result.cb";
+import "check_result.cb";
 import <std::vector>;
 
-include "tests/check_result.cb";
+include "check_result.cb";
 
 namespace presentation_legacy_checks {
 
@@ -22,23 +22,23 @@ namespace presentation_legacy_checks {
     bool valid = true;
 
     extern "system" fn legacy_create_fence(vk::Device device, vk::FenceCreateInfo* info, vk::AllocationCallbacks* allocator, mut vk::Fence* fence) -> vk::Result {
-        if (info->flags != 0) valid = false;
+        if (info->flags != 0) { valid = false; }
         *fence = (vk::Fence)(usize)41;
         return vk::Result::eSuccess;
     }
 
     extern "system" fn legacy_destroy_fence(vk::Device device, vk::Fence fence, vk::AllocationCallbacks* allocator) -> void {
-        if (fence != (vk::Fence)(usize)41) valid = false;
+        if (fence != (vk::Fence)(usize)41) { valid = false; }
     }
 
     extern "system" fn legacy_wait_fences(vk::Device device, u32 count, vk::Fence* fences, vk::Bool32 all, u64 timeout) -> vk::Result {
-        if (count != 1 || fences[0] != (vk::Fence)(usize)41 || all != 1) valid = false;
+        if (count != 1 || fences[0] != (vk::Fence)(usize)41 || all != 1) { valid = false; }
         waits += 1;
         return vk::Result::eSuccess;
     }
 
     extern "system" fn legacy_reset_fences(vk::Device device, u32 count, vk::Fence* fences) -> vk::Result {
-        if (count != 1 || fences[0] != (vk::Fence)(usize)41) valid = false;
+        if (count != 1 || fences[0] != (vk::Fence)(usize)41) { valid = false; }
         return vk::Result::eSuccess;
     }
 
@@ -56,7 +56,7 @@ namespace presentation_legacy_checks {
 
     extern "system" fn legacy_surface_caps(vk::PhysicalDevice device, vk::SurfaceKHR surface,
         mut vk::SurfaceCapabilitiesKHR* caps) -> vk::Result {
-        if (fail_resize_query) return vk::Result::eErrorOutOfHostMemory;
+        if (fail_resize_query) { return vk::Result::eErrorOutOfHostMemory; }
         caps->minImageCount = 1;
         caps->maxImageCount = 3;
         caps->currentExtent.width = u32::max;
@@ -81,7 +81,7 @@ namespace presentation_legacy_checks {
 
     extern "system" fn legacy_create_swapchain(vk::Device device, vk::SwapchainCreateInfoKHR* info,
         vk::AllocationCallbacks* allocator, mut vk::SwapchainKHR* swapchain) -> vk::Result {
-        if (info->oldSwapchain != nullptr || real_destroyed != generations) valid = false;
+        if (info->oldSwapchain != nullptr || real_destroyed != generations) { valid = false; }
         generations += 1;
         *swapchain = (vk::SwapchainKHR)(usize)(300 + generations);
         return vk::Result::eSuccess;
@@ -107,15 +107,15 @@ namespace presentation_legacy_checks {
     extern "system" fn legacy_generation_destroy_semaphore(vk::Device device, vk::Semaphore semaphore,
         vk::AllocationCallbacks* allocator) {
         if (semaphore != nullptr && semaphore == first_present) {
-            if (idle_successes == 0) valid = false;
+            if (idle_successes == 0) { valid = false; }
             old_present_destroyed += 1;
         }
     }
 
     extern "system" fn legacy_generation_destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain,
         vk::AllocationCallbacks* allocator) {
-        if (swapchain == nullptr) return;
-        if ((usize)swapchain != 304 && idle_successes <= real_destroyed) valid = false;
+        if (swapchain == nullptr) { return; }
+        if ((usize)swapchain != 304 && idle_successes <= real_destroyed) { valid = false; }
         real_destroyed += 1;
     }
 
@@ -143,13 +143,13 @@ namespace presentation_legacy_checks {
 
     extern "system" fn legacy_generation_acquire(vk::Device device, vk::SwapchainKHR swapchain, u64 timeout,
         vk::Semaphore available, vk::Fence fence, mut u32* index) -> vk::Result {
-        if (fence != nullptr || available == nullptr) valid = false;
+        if (fence != nullptr || available == nullptr) { valid = false; }
         *index = 0;
         return vk::Result::eSuccess;
     }
 
     extern "system" fn legacy_generation_wait(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
-        if (info->pValues[0] > native_submission) valid = false;
+        if (info->pValues[0] > native_submission) { valid = false; }
         return vk::Result::eSuccess;
     }
 
@@ -164,22 +164,22 @@ namespace presentation_legacy_checks {
     }
 
     extern "system" fn legacy_generation_present(vk::Queue queue, vk::PresentInfoKHR* info) -> vk::Result {
-        if (info->pNext != nullptr || info->waitSemaphoreCount != 1) valid = false;
+        if (info->pNext != nullptr || info->waitSemaphoreCount != 1) { valid = false; }
         if (generations == 1) {
-            if (first_present == nullptr) first_present = info->pWaitSemaphores[0];
-            else if (first_present != info->pWaitSemaphores[0]) valid = false;
+            if (first_present == nullptr) { first_present = info->pWaitSemaphores[0]; }
+            else if (first_present != info->pWaitSemaphores[0]) { valid = false; }
         }
         return native_present_result;
     }
 
     extern "system" fn legacy_close_wait(vk::Device device) -> vk::Result {
         idle_calls += 1;
-        if (close_wait_result == vk::Result::eSuccess) idle_successes += 1;
+        if (close_wait_result == vk::Result::eSuccess) { idle_successes += 1; }
         return close_wait_result;
     }
 
     extern "system" fn maintenance_close_present(vk::Queue queue, vk::PresentInfoKHR* info) -> vk::Result {
-        if (info->pNext == nullptr) valid = false;
+        if (info->pNext == nullptr) { valid = false; }
         return vk::Result::eSuccess;
     }
 
@@ -221,25 +221,25 @@ namespace presentation_legacy_checks {
         target.surface = (vk::SurfaceKHR)(usize)801;
         ctx.timeline = (vk::Semaphore)(usize)802;
         ctx.queue = (vk::Queue)(usize)803;
-        if (!@target.resize(640, 480) || target.width != 640 || generations != 1 || idle_calls != 0) return 21;
-        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) return 22;
+        if (!@target.resize(640, 480) || target.width != 640 || generations != 1 || idle_calls != 0) { return 21; }
+        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) { return 22; }
         simulated_render(@ctx, @target);
         rtvk::swapchain_present(&ctx, &target, target.rendered);
-        if (target.acquired || idle_calls != 0 || waits != 0) return 23;
+        if (target.acquired || idle_calls != 0 || waits != 0) { return 23; }
 
         // Same-image reuse must not acquire a host fence or wait for idle.
-        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) return 24;
+        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) { return 24; }
         simulated_render(@ctx, @target);
         native_present_result = vk::Result::eErrorOutOfDateKHR;
         rtvk::swapchain_present(&ctx, &target, target.rendered);
-        if (!target.unusable || target.acquired || first_present == nullptr || idle_calls != 0 || waits != 0) return 25;
+        if (!target.unusable || target.acquired || first_present == nullptr || idle_calls != 0 || waits != 0) { return 25; }
 
         // Failed device wait keeps the generation usable for a retry and
         // releases the submission lock for other rendering workers.
         close_wait_result = vk::Result::eErrorOutOfHostMemory;
         if (@target.close_images() || rtvk::error() != rt_error::out_of_host_memory
             || idle_calls != 1 || real_destroyed != 0 || old_present_destroyed != 0
-            || target.native_swapchain != (vk::SwapchainKHR)(usize)301) return 26;
+            || target.native_swapchain != (vk::SwapchainKHR)(usize)301) { return 26; }
         {
             rtvk::submission_guard other_worker(@ctx.queue_lock);
         }
@@ -248,20 +248,20 @@ namespace presentation_legacy_checks {
 
         fail_resize_query = true;
         if (@target.resize(800, 600) || generations != 1 || real_destroyed != 0 || idle_calls != 1
-            || target.native_swapchain != (vk::SwapchainKHR)(usize)301 || target.width != 640) return 27;
+            || target.native_swapchain != (vk::SwapchainKHR)(usize)301 || target.width != 640) { return 27; }
         fail_resize_query = false;
         rtvk::clear_error();
         if (!@target.resize(800, 600) || target.width != 800 || generations != 2
-            || real_destroyed != 1 || idle_calls != 2 || old_present_destroyed != 1) return 28;
+            || real_destroyed != 1 || idle_calls != 2 || old_present_destroyed != 1) { return 28; }
         if (!@target.resize(1024, 768) || target.width != 1024 || generations != 3
-            || real_destroyed != 2 || idle_calls != 3) return 29;
-        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) return 30;
+            || real_destroyed != 2 || idle_calls != 3) { return 29; }
+        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) { return 30; }
         simulated_render(@ctx, @target);
         native_present_result = vk::Result::eSuccess;
         rtvk::swapchain_present(&ctx, &target, target.rendered);
-        if (target.acquired || idle_calls != 3) return 31;
+        if (target.acquired || idle_calls != 3) { return 31; }
         if (!@target.close_images() || !valid || idle_calls != 4 || real_destroyed != 3
-            || target.native_swapchain != nullptr) return 32;
+            || target.native_swapchain != nullptr) { return 32; }
         {
             rtvk::submission_guard other_worker(@ctx.queue_lock);
         }
@@ -274,12 +274,12 @@ namespace presentation_legacy_checks {
         @modern.images.resize(1) ?? { case void: yield; default: return 34; };
         mut rtvk::swapchain_image& image = @modern.images.data()[0];
         image.finished = (vk::Semaphore)(usize)999;
-        if (!@image.present.create(ctx.device)) return 35;
+        if (!@image.present.create(ctx.device)) { return 35; }
         vk::vkQueuePresentKHR = &maintenance_close_present;
         vk::PresentInfoKHR info;
-        if (@image.present.submit(ctx.queue, @info) != vk::Result::eSuccess) return 36;
+        if (@image.present.submit(ctx.queue, @info) != vk::Result::eSuccess) { return 36; }
         u32 prior_waits = waits;
-        if (!@modern.close_images() || !valid || waits != prior_waits + 1 || idle_calls != 4) return 37;
+        if (!@modern.close_images() || !valid || waits != prior_waits + 1 || idle_calls != 4) { return 37; }
         return 0;
     }
 

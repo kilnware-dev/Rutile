@@ -425,7 +425,7 @@ namespace rtvk {
             set_error(rt_error::improper_usage, "destroy all samplers before rtExit");
             return;
         }
-        if (ctx->submission_value() != 0 && !ctx->wait_value(ctx->submission_value()) && error() != rt_error::device_lost) return;
+        if (ctx->submission_value() != 0 && !ctx->wait_value(ctx->submission_value()) && error() != rt_error::device_lost) { return; }
         // No more submissions can occur after ownership has been drained.
         @ctx->publish_submission(0);
         @current_context.reset();

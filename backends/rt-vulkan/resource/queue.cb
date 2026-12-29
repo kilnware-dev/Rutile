@@ -94,7 +94,7 @@ namespace rtvk {
         }
 
         fn order_through(mut this, u64 value) {
-            if (value > this.ordered_through) this.ordered_through = value;
+            if (value > this.ordered_through) { this.ordered_through = value; }
         }
 
       private:
@@ -132,7 +132,7 @@ namespace rtvk {
 
     export fn virtual_queue_destroy(mut rtvk::context* ctx, mut rtvk::virtual_queue* queue) -> void {
         clear_error();
-        if (queue == nullptr) return;
+        if (queue == nullptr) { return; }
         if (ctx == nullptr || !queue->owned_by(ctx)) {
             set_error(rt_error::improper_usage, "queue belongs to another context");
             return;
@@ -181,7 +181,7 @@ namespace rtvk {
         mut rtvk::lowered_command_buffer lowered;
         if (presentation != nullptr && presentation->submitted) {
             lowered.transient = create_frame_submission(@c);
-            if (lowered.transient == nullptr) return (rt_timepoint)0;
+            if (lowered.transient == nullptr) { return (rt_timepoint)0; }
         }
         command_buffer_lower(@c, @data, @lowered);
         if (error() != rt_error::success || lowered.command == nullptr) {

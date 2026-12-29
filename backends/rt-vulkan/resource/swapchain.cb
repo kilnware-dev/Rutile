@@ -54,7 +54,7 @@ namespace rtvk {
         fn drain_unused_acquire(mut this) -> bool {
             mut context& ctx = *this.owner;
             if (this.acquired && !this.submitted) {
-                if (!@ctx.drain_acquire(this.available, &this.last_submission)) return false;
+                if (!@ctx.drain_acquire(this.available, &this.last_submission)) { return false; }
                 this.acquired = false;
                 this.unusable = true;
             }
@@ -65,12 +65,12 @@ namespace rtvk {
         // presentation fences cover different lifetime dependencies.
         fn retire_images(mut this) -> bool {
             context& ctx = *this.owner;
-            if (!@this.drain_unused_acquire()) return false;
-            if (!ctx.wait_value(this.last_submission) && error() != rt_error::device_lost) return false;
-            if (error() == rt_error::device_lost) return true;
+            if (!@this.drain_unused_acquire()) { return false; }
+            if (!ctx.wait_value(this.last_submission) && error() != rt_error::device_lost) { return false; }
+            if (error() == rt_error::device_lost) { return true; }
             for (usize index = 0; index < this.images.size(); ++index) {
                 mut swapchain_image& image = @this.images.data()[index];
-                if (!@image.present.wait(ctx.device) && error() != rt_error::device_lost) return false;
+                if (!@image.present.wait(ctx.device) && error() != rt_error::device_lost) { return false; }
             }
             return true;
         }
@@ -78,17 +78,17 @@ namespace rtvk {
         fn close_images(mut this) -> bool {
             mut context& ctx = *this.owner;
             if (this.native_swapchain != nullptr && !ctx.present_features.fences()) {
-                if (!@this.drain_unused_acquire()) return false;
+                if (!@this.drain_unused_acquire()) { return false; }
                 // All native queue operations share this device's submission
                 // lock. Legacy WSI recreation/closure uses the conventional
                 // device-idle workaround: no wait-idle in normal rendering.
                 // This is a practical fallback, not a presentation-engine fence.
                 submission_guard pause(@ctx.queue_lock);
-                if (!vk_check(vk::vkDeviceWaitIdle(ctx.device), "retire legacy swapchain")) return false;
+                if (!vk_check(vk::vkDeviceWaitIdle(ctx.device), "retire legacy swapchain")) { return false; }
                 @this.release_images();
                 return true;
             }
-            if (!@this.retire_images()) return false;
+            if (!@this.retire_images()) { return false; }
             @this.release_images();
             return true;
         }
@@ -171,8 +171,8 @@ namespace rtvk {
             }
             // Query first: failed surface queries leave the active generation untouched.
             vk::SwapchainCreateInfoKHR info;
-            if (!@this.configure_images(width, height, @info)) return false;
-            if (!@this.close_images()) return false;
+            if (!@this.configure_images(width, height, @info)) { return false; }
+            if (!@this.close_images()) { return false; }
             bool built = @this.build_images(info);
             if (!built) {
                 @this.release_images();
@@ -347,7 +347,7 @@ namespace rtvk {
                     return false;
                 }
                 image.finished = finished;
-                if (ctx.present_features.fences() && !@image.present.create(ctx.device)) return false;
+                if (ctx.present_features.fences() && !@image.present.create(ctx.device)) { return false; }
                 if (!create_swapchain_image_view(@ctx, @image)) {
                     return false;
                 }

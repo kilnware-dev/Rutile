@@ -58,7 +58,7 @@ namespace rtvk {
 
     export fn command_buffer_destroy(mut rtvk::context* ctx, mut rtvk::command_buffer* cb) -> void {
         clear_error();
-        if (cb == nullptr) return;
+        if (cb == nullptr) { return; }
         if (ctx == nullptr || !cb->owned_by(ctx)) {
             set_error(rt_error::improper_usage, "command buffer belongs to another context");
             return;

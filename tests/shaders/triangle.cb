@@ -1,10 +1,10 @@
 include <std>;
-include "examples/01-triangle/shader.rtsl";
-include "examples/shared/shader.cb";
+include "01-triangle/shader.rtsl";
+include "shared/shader.cb";
 
 import <std::string_view>;
-import "examples/01-triangle/shader.rtsl";
-import "examples/shared/shader.cb";
+import "01-triangle/shader.rtsl";
+import "shared/shader.cb";
 
 export fn triangle_shader_fixture() -> std::string_view {
     return std::string_view((char*)&bytes[0], shader_byte_count(bytes));

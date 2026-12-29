@@ -10,16 +10,16 @@ import <clib>;
 import "transpiler/main.cb";
 extern "C" fn fputc(i32 character, mut void* stream) -> discard i32;
 
-include "tests/shaders/cube.cb";
-import "tests/shaders/cube.cb";
-include "tests/shaders/selection.cb";
-import "tests/shaders/selection.cb";
-include "tests/shaders/multi.cb";
-import "tests/shaders/multi.cb";
-include "tests/shaders/voxel_operations.cb";
-import "tests/shaders/voxel_operations.cb";
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "shaders/cube.cb";
+import "shaders/cube.cb";
+include "shaders/selection.cb";
+import "shaders/selection.cb";
+include "shaders/multi.cb";
+import "shaders/multi.cb";
+include "shaders/voxel_operations.cb";
+import "shaders/voxel_operations.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace transpiler_checks {
 
@@ -30,7 +30,7 @@ namespace transpiler_checks {
     }
 
     fn alter(mut ir_module& ir, fixture_variant variant) -> bool {
-        if (variant == fixture_variant::original) return true;
+        if (variant == fixture_variant::original) { return true; }
         if (variant == fixture_variant::backward) {
             // Preserve the old malformed branch fixture: the first conditional
             // branch targets itself instead of its forward else block.
@@ -52,7 +52,7 @@ namespace transpiler_checks {
                 break;
             }
         }
-        if (arm_value < 0) return false;
+        if (arm_value < 0) { return false; }
         for (i32 index = ir.instructions.size() - 1; index > arm_value; --index) {
             if (ir.instructions[index].operation == opcode::multiply) {
                 ir.instructions[index].b = arm_value;
@@ -70,7 +70,7 @@ namespace transpiler_checks {
             case void: yield;
             default failure: return 1;
         };
-        if (!alter(@ir, variant)) return 1;
+        if (!alter(@ir, variant)) { return 1; }
         for (i32 stage = 1; stage <= 2; ++stage) {
             spirv_module target;
             bool lowered = false;
@@ -85,7 +85,7 @@ namespace transpiler_checks {
                     default: return 3;
                 };
             }
-            if (!lowered) return 3;
+            if (!lowered) { return 3; }
             usize count = target.word_count();
             mut u32* data = nullptr;
             std::malloc(count * #sizeof(u32), #alignof(u32)) ?? {
@@ -94,18 +94,20 @@ namespace transpiler_checks {
             };
             bool copied = target.copy(data, count) && !target.copy(data, count - 1);
             char* output = fragment;
-            if (stage == 1) output = vertex;
+            if (stage == 1) { output = vertex; }
             mut void* stream = clib::fopen(output, "wb");
             if (stream == nullptr) {
                 std::free(data);
                 return 4;
             }
             // Sample uses the exact caller-owned Vulkan word buffer.
-            for (usize index = 0; index < count; ++index)
-                for (u32 shift = 0; shift < 32; shift += 8)
-                    if (fputc((i32)((data[index] >> shift) & 255), stream) < 0) copied = false;
+            for (usize index = 0; index < count; ++index) {
+                for (u32 shift = 0; shift < 32; shift += 8) {
+                    if (fputc((i32)((data[index] >> shift) & 255), stream) < 0) { copied = false; }
+                }
+            }
             std::free(data);
-            if (clib::fclose(stream) != 0 || !copied) return 4;
+            if (clib::fclose(stream) != 0 || !copied) { return 4; }
         }
         return 0;
     }

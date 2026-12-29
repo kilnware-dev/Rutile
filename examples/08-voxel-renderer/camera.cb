@@ -1,8 +1,8 @@
 include <std>;
-include "examples/shared/camera.cb";
+include "shared/camera.cb";
 
 import <std::math>;
-import "examples/shared/camera.cb";
+import "shared/camera.cb";
 
 extern "C" fn sinf(f32 value) -> f32;
 

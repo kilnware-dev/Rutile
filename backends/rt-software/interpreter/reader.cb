@@ -206,19 +206,21 @@ fn verify_instruction(ir_module& program, ir_function& owner, i32 function_id, i
 }
 
 fn decode_binary32(std::string_view spelling) -> u32 ! invalid_ir {
-    if (spelling.size() != 8)
+    if (spelling.size() != 8) {
         raise invalid_ir(0, "binary32 literal requires eight hexadecimal digits");
+    }
     u32 bits = 0;
     for (usize index = 0; index < spelling.size(); ++index) {
         char digit = spelling.data()[index];
         u32 value;
-        if (digit >= '0' && digit <= '9') value = (u32)(digit - '0');
-        else if (digit >= 'a' && digit <= 'f') value = (u32)(digit - 'a') + 10;
-        else raise invalid_ir(0, "invalid binary32 hexadecimal digit");
+        if (digit >= '0' && digit <= '9') { value = (u32)(digit - '0'); }
+        else if (digit >= 'a' && digit <= 'f') { value = (u32)(digit - 'a') + 10; }
+        else { raise invalid_ir(0, "invalid binary32 hexadecimal digit"); }
         bits = (bits << 4) | value;
     }
-    if ((bits & 0x7f800000) == 0x7f800000)
+    if ((bits & 0x7f800000) == 0x7f800000) {
         raise invalid_ir(0, "binary32 literal must be finite");
+    }
     return bits;
 }
 

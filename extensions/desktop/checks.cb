@@ -3,8 +3,8 @@ import <rutile_ext_swapchain>;
 
 import "binding.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace desktop_extension_checks {
 

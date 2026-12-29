@@ -1,6 +1,6 @@
 include <std>;
 import <std::math>;
-import "examples/shared/camera.cb";
+import "shared/camera.cb";
 
 export fn initial_camera() -> example_camera {
     example_camera camera;

@@ -7,13 +7,13 @@ export meta const usize plasma_height = 270;
 export meta const usize plasma_bytes = plasma_width * plasma_height * 4;
 
 fn clamp_channel(f32 value, f32 low, f32 high) -> f32 {
-    if (value < low) return low;
-    if (value > high) return high;
+    if (value < low) { return low; }
+    if (value > high) { return high; }
     return value;
 }
 
 fn absolute(f32 value) -> f32 {
-    if (value < 0.0) return -value;
+    if (value < 0.0) { return -value; }
     return value;
 }
 
@@ -35,7 +35,7 @@ fn write_pixel(mut u08* pixel, f32 px, f32 py, f32 time, f32 mx, f32 my, f32 mou
     energy = energy + sinf((px + py) * 11.0 + time * 0.8) * 0.14;
     energy = energy + cosf(sqrtf(px * px + py * py) * 25.0 - time * 2.2) * 0.18;
     f32 mouse_energy = 0.22 - distance;
-    if (mouse_energy > 0.0) energy = energy + mouse_energy * mouse_strength;
+    if (mouse_energy > 0.0) { energy = energy + mouse_energy * mouse_strength; }
     energy = plasma_coordinate(energy);
     f32 red = clamp_channel((energy - 0.42) * 2.2, 0.02, 1.0);
     f32 green = clamp_channel(1.0 - absolute(energy - 0.58) * 2.4, 0.03, 1.0);
@@ -63,7 +63,8 @@ export fn update_plasma(mut u08* pixels, f32 time, f32 mouse_x, f32 mouse_y, boo
     f32 mx = (plasma_coordinate(mouse_x) - 0.5) * aspect;
     f32 my = plasma_coordinate(mouse_y) - 0.5;
     f32 mouse_strength = 0.7;
-    if (mouse_down) mouse_strength = 2.8;
-    for (usize y = 0; y < plasma_height; ++y)
+    if (mouse_down) { mouse_strength = 2.8; }
+    for (usize y = 0; y < plasma_height; ++y) {
         write_row(pixels + y * plasma_width * 4, y, aspect, time, mx, my, mouse_strength);
+    }
 }

@@ -1,10 +1,10 @@
 include <clib>;
 include <std>;
 include <rutile>;
-include "examples/08-voxel-renderer/world.cb";
-include "examples/08-voxel-renderer/draw.cb";
-include "examples/shared/camera.cb";
-include "examples/08-voxel-renderer/camera.cb";
+include "world.cb";
+include "draw.cb";
+include "shared/camera.cb";
+include "camera.cb";
 
 import <std::math>;
 import <clib>;
@@ -16,22 +16,22 @@ import <std::numbers>;
 import <std::string_view>;
 import <std::vector>;
 import <rutile>;
-import "examples/08-voxel-renderer/world.cb";
-import "examples/08-voxel-renderer/draw.cb";
-import "examples/shared/camera.cb";
-import "examples/08-voxel-renderer/camera.cb";
+import "world.cb";
+import "draw.cb";
+import "shared/camera.cb";
+import "camera.cb";
 
-include "tests/check_result.cb";
-include "tests/graphics.cb";
+include "check_result.cb";
+include "graphics.cb";
 include "voxel.rtsl";
-include "examples/shared/shader.cb";
-import "tests/check_result.cb";
-import "tests/graphics.cb";
+include "shared/shader.cb";
+import "check_result.cb";
+import "graphics.cb";
 import "voxel.rtsl";
-import "examples/shared/shader.cb";
+import "shared/shader.cb";
 
-include "tests/image.cb";
-import "tests/image.cb";
+include "image.cb";
+import "image.cb";
 
 meta const usize width = 320;
 meta const usize height = 180;
@@ -44,7 +44,7 @@ fn near_channel(u08 actual, f32 expected) -> bool {
 
 fn same_rgb(u08* left, u08* right) -> bool {
     for (usize channel = 0; channel < 3; ++channel) {
-        if (!near_channel(left[channel], (f32)right[channel])) return false;
+        if (!near_channel(left[channel], (f32)right[channel])) { return false; }
     }
     return true;
 }
@@ -59,7 +59,7 @@ fn water_blend(u08* destination, u08* output) -> bool {
     f32[3] color = {0.112, 0.458, 0.804};
     for (usize channel = 0; channel < 3; ++channel) {
         f32 expected = color[channel] * 255.0 * 0.72 + (f32)destination[channel] * 0.28;
-        if (!near_channel(output[channel], expected)) return false;
+        if (!near_channel(output[channel], expected)) { return false; }
     }
     return true;
 }
@@ -72,7 +72,7 @@ fn verify(u08* ground, u08* water, u08* scene) -> bool {
     usize blended_terrain = 0;
     usize green_faces = 0;
     for (usize offset = 0; offset < byte_count; offset += 4) {
-        if (ground[offset + 3] != 255 || water[offset + 3] != 255 || scene[offset + 3] != 255) return false;
+        if (ground[offset + 3] != 255 || water[offset + 3] != 255 || scene[offset + 3] != 255) { return false; }
         u08* terrain_pixel = ground + offset;
         u08* water_pixel = water + offset;
         u08* scene_pixel = scene + offset;
@@ -80,24 +80,24 @@ fn verify(u08* ground, u08* water, u08* scene) -> bool {
         bool water_present = !sky(water_pixel);
         if (terrain_present) {
             ++terrain_pixels;
-            if (terrain_pixel[1] > terrain_pixel[0] && terrain_pixel[1] > terrain_pixel[2]) ++green_faces;
+            if (terrain_pixel[1] > terrain_pixel[0] && terrain_pixel[1] > terrain_pixel[2]) { ++green_faces; }
         }
         if (!terrain_present && !water_present) {
             ++clear_pixels;
-            if (!sky(scene_pixel)) return false;
+            if (!sky(scene_pixel)) { return false; }
         } else if (!water_present) {
-            if (!same_rgb(terrain_pixel, scene_pixel)) return false;
+            if (!same_rgb(terrain_pixel, scene_pixel)) { return false; }
         } else {
             // Water-only pass must produce the independently computed blended color.
             u08[3] background = {138, 184, 240};
-            if (!water_blend(&background[0], water_pixel)) return false;
+            if (!water_blend(&background[0], water_pixel)) { return false; }
             if (same_rgb(scene_pixel, terrain_pixel)) {
-                if (!terrain_present) return false;
+                if (!terrain_present) { return false; }
                 ++hidden_water;
             } else {
-                if (!water_blend(terrain_pixel, scene_pixel)) return false;
+                if (!water_blend(terrain_pixel, scene_pixel)) { return false; }
                 ++visible_water;
-                if (terrain_present) ++blended_terrain;
+                if (terrain_present) { ++blended_terrain; }
             }
         }
     }

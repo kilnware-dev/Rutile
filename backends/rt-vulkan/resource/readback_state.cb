@@ -10,9 +10,9 @@ namespace rtvk {
         u64 value;
 
         fn release(mut this, vk::Device device) {
-            if (this.pool != nullptr) vk::vkDestroyCommandPool(device, this.pool, nullptr);
-            if (this.buffer != nullptr) vk::vkDestroyBuffer(device, this.buffer, nullptr);
-            if (this.memory != nullptr) vk::vkFreeMemory(device, this.memory, nullptr);
+            if (this.pool != nullptr) { vk::vkDestroyCommandPool(device, this.pool, nullptr); }
+            if (this.buffer != nullptr) { vk::vkDestroyBuffer(device, this.buffer, nullptr); }
+            if (this.memory != nullptr) { vk::vkFreeMemory(device, this.memory, nullptr); }
             this.pool = nullptr;
             this.buffer = nullptr;
             this.memory = nullptr;

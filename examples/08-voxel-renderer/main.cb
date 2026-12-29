@@ -3,21 +3,21 @@ include <std>;
 include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
-include "examples/shared/camera.cb";
-include "examples/08-voxel-renderer/camera.cb";
+include "shared/camera.cb";
+include "camera.cb";
 include "world.cb";
 include "render.cb";
 include "draw.cb";
 include "voxel.rtsl";
-include "examples/shared/shader.cb";
+include "shared/shader.cb";
 meta if (concept { typename std::build::Tests; }) {
     include "checks.cb";
     include "pixel_checks.cb";
 }
 
-include "examples/shared/backend.cb";
-include "examples/shared/options.cb";
-include "examples/shared/window.cb";
+include "shared/backend.cb";
+include "shared/options.cb";
+include "shared/window.cb";
 
 import <std::math>;
 import <clib>;
@@ -28,16 +28,16 @@ import <std::vector>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
-import "examples/shared/camera.cb";
-import "examples/08-voxel-renderer/camera.cb";
+import "shared/camera.cb";
+import "camera.cb";
 import "world.cb";
 import "render.cb";
 import "draw.cb";
 import "voxel.rtsl";
-import "examples/shared/shader.cb";
-import "examples/shared/backend.cb";
-import "examples/shared/options.cb";
-import "examples/shared/window.cb";
+import "shared/shader.cb";
+import "shared/backend.cb";
+import "shared/options.cb";
+import "shared/window.cb";
 
 meta const i32 glfw_cursor = 0x00033001;
 meta const i32 glfw_cursor_disabled = 0x00034003;
@@ -53,7 +53,7 @@ meta const i32 glfw_key_q = 81;
 meta const i32 glfw_key_left_shift = 340;
 
 fn key(mut GLFWwindow* window, i32 code) -> f32 {
-    if (glfwGetKey(window, code) == glfw_press) return 1.0;
+    if (glfwGetKey(window, code) == glfw_press) { return 1.0; }
     return 0.0;
 }
 
@@ -72,14 +72,14 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
     };
     voxel_scene scene;
     bool initialized = @scene.initialize(window, &bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), water_mesh.data(), water_mesh.size());
-    if (!initialized) return 1;
+    if (!initialized) { return 1; }
     discard $terrain_mesh;
     discard $water_mesh;
 
     example_camera camera = initial_voxel_camera();
     if (frame_limit == 0) {
         glfwSetInputMode(window, glfw_cursor, glfw_cursor_disabled);
-        if (glfwRawMouseMotionSupported() != 0) glfwSetInputMode(window, glfw_raw_mouse_motion, 1);
+        if (glfwRawMouseMotionSupported() != 0) { glfwSetInputMode(window, glfw_raw_mouse_motion, 1); }
     }
     f64 previous_x;
     f64 previous_y;
@@ -97,7 +97,7 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
         std::timepoint now = std::monotonic_now();
         i128 elapsed_ns = now.nanoseconds() - start.nanoseconds();
         i128 delta_ns = now.nanoseconds() - previous.nanoseconds();
-        if (elapsed_ns < 0 || elapsed_ns > (i128)i64::max || delta_ns < 0 || delta_ns > (i128)i64::max) return 1;
+        if (elapsed_ns < 0 || elapsed_ns > (i128)i64::max || delta_ns < 0 || delta_ns > (i128)i64::max) { return 1; }
         f32 elapsed = (f32)(i64)elapsed_ns / 1000000000.0;
         f32 delta = (f32)(i64)delta_ns / 1000000000.0;
         previous = now;
@@ -106,7 +106,7 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
         glfwGetCursorPos(window, &cursor_x, &cursor_y);
         if (frame_limit == 0) {
             f32 speed = 8.0;
-            if (key(window, glfw_key_left_shift) != 0.0) speed = 18.0;
+            if (key(window, glfw_key_left_shift) != 0.0) { speed = 18.0; }
             move_camera(@camera, (f32)(cursor_x - previous_x), (f32)(cursor_y - previous_y),
                 key(window, glfw_key_w) - key(window, glfw_key_s),
                 key(window, glfw_key_d) - key(window, glfw_key_a),
@@ -115,20 +115,20 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
         }
         previous_x = cursor_x;
         previous_y = cursor_y;
-        if (frame_limit != 0) elapsed = (f32)rendered_frames / 60.0;
+        if (frame_limit != 0) { elapsed = (f32)rendered_frames / 60.0; }
 
         i32 width = 0;
         i32 height = 0;
         glfwGetFramebufferSize(window, &width, &height);
-        if (width <= 0 || height <= 0) continue;
-        if (!@scene.resize((u32)width, (u32)height)) return 1;
+        if (width <= 0 || height <= 0) { continue; }
+        if (!@scene.resize((u32)width, (u32)height)) { return 1; }
         rt_swapchain_acquire_result image;
         rt_extent_3d extent;
-        if (!@scene.acquire(@image, @extent)) return 1;
-        if (image.framebuffer == nullptr) continue;
+        if (!@scene.acquire(@image, @extent)) { return 1; }
+        if (image.framebuffer == nullptr) { continue; }
         std::math::mat4 terrain_matrix = voxel_scene_matrix(camera, (f32)extent.width / (f32)extent.height);
         std::math::mat4 water_matrix = water_scene_matrix(terrain_matrix, elapsed);
-        if (!@scene.render(image, extent, terrain_matrix, water_matrix)) return 1;
+        if (!@scene.render(image, extent, terrain_matrix, water_matrix)) { return 1; }
         ++rendered_frames;
     }
     if (frame_limit != 0 && rendered_frames != frame_limit) {

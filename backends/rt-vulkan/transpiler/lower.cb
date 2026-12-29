@@ -16,20 +16,21 @@ import <std::error>;
 // Refuse features that this first Vulkan target cannot represent.
 fn supported(ir_module& ir, ir_function& function) -> bool {
     if ((function.stage != shader_stage::helper && function.parameter_count != 1) ||
-        !control_supported(ir, function)) return false;
+        !control_supported(ir, function)) { return false; }
     for (i32 index = 0; index < ir.uniforms.size(); ++index) {
         ir_type& type = ir.types[ir.uniforms[index].type];
-        if (ir.uniforms[index].set != 0 || (type.kind != type_kind::matrix && type.kind != type_kind::floating)) return false;
+        if (ir.uniforms[index].set != 0 || (type.kind != type_kind::matrix && type.kind != type_kind::floating)) { return false; }
     }
     for (i32 index = 0; index < ir.types.size(); ++index) {
         ir_type& entry = ir.types[index];
-        if (entry.kind == type_kind::record && entry.field_count > 65533) return false;
+        if (entry.kind == type_kind::record && entry.field_count > 65533) { return false; }
         if (entry.kind == type_kind::matrix) {
             bool column = false;
-            for (i32 candidate = 0; candidate < ir.types.size(); ++candidate)
+            for (i32 candidate = 0; candidate < ir.types.size(); ++candidate) {
                 if (ir.types[candidate].kind == type_kind::vector && ir.types[candidate].element == entry.element &&
-                    ir.types[candidate].width == entry.width) column = true;
-            if (!column) return false;
+                    ir.types[candidate].width == entry.width) { column = true; }
+            }
+            if (!column) { return false; }
         }
     }
     for (i32 index = function.first_instruction; index < function.first_instruction + function.instruction_count; ++index) {
@@ -37,7 +38,7 @@ fn supported(ir_module& ir, ir_function& function) -> bool {
         switch (inst.operation) {
             case opcode::literal:
                 if (ir.types[inst.type].kind != type_kind::floating &&
-                    ir.types[inst.type].kind != type_kind::boolean) return false;
+                    ir.types[inst.type].kind != type_kind::boolean) { return false; }
                 break;
             case opcode::negate: fallthrough;
             case opcode::add: fallthrough;
@@ -51,7 +52,7 @@ fn supported(ir_module& ir, ir_function& function) -> bool {
             case opcode::greater: fallthrough;
             case opcode::less_equal: fallthrough;
             case opcode::greater_equal:
-                if (!arithmetic_supported(ir, inst)) return false;
+                if (!arithmetic_supported(ir, inst)) { return false; }
                 break;
             case opcode::logical_not: fallthrough;
             case opcode::call: fallthrough;
@@ -76,7 +77,7 @@ fn lower_body(mut spirv_module& target, ir_module& ir, ir_function& function) ! 
     bool terminated = false;
     for (i32 index = function.first_instruction; index < function.first_instruction + function.instruction_count; ++index) {
         if (target.labels[index] != 0) {
-            if (!terminated) @target.body.op((u32)spv::branch, {target.labels[index]});
+            if (!terminated) { @target.body.op((u32)spv::branch, {target.labels[index]}); }
             @target.body.op((u32)spv::label, {target.labels[index]});
             terminated = false;
         }
@@ -87,9 +88,9 @@ fn lower_body(mut spirv_module& target, ir_module& ir, ir_function& function) ! 
                 value = @target.id();
                 u32 scalar = @target.type(ir, inst.type);
                 if (ir.types[inst.type].kind == type_kind::boolean) {
-                    if (inst.boolean_value) @target.declarations.op((u32)spv::constant_true, {scalar, value});
-                    else @target.declarations.op((u32)spv::constant_false, {scalar, value});
-                } else @target.declarations.op((u32)spv::constant, {scalar, value, inst.floating_bits});
+                    if (inst.boolean_value) { @target.declarations.op((u32)spv::constant_true, {scalar, value}); }
+                    else { @target.declarations.op((u32)spv::constant_false, {scalar, value}); }
+                } else { @target.declarations.op((u32)spv::constant, {scalar, value, inst.floating_bits}); }
                 break;
             }
             case opcode::zero: {
@@ -139,19 +140,19 @@ fn lower_body(mut spirv_module& target, ir_module& ir, ir_function& function) ! 
                 arguments[2] = inst.c;
                 arguments[3] = inst.d;
                 i32 count = 0;
-                while (count < 4 && arguments[count] >= 0) ++count;
+                while (count < 4 && arguments[count] >= 0) { ++count; }
                 if (count == 1 && ir.instructions[inst.a].type == inst.type) {
                     value = target.values[inst.a];
                     break;
                 }
                 bool splat = count == 1 && ir.types[ir.instructions[inst.a].type].kind != type_kind::vector;
-                if (splat) count = ir.types[inst.type].width;
+                if (splat) { count = ir.types[inst.type].width; }
                 @target.body.header((u32)spv::composite_construct, (u32)count + 2);
                 @target.body.word(composite);
                 @target.body.word(value);
                 for (i32 component = 0; component < count; ++component) {
                     i32 argument = arguments[component];
-                    if (splat) argument = arguments[0];
+                    if (splat) { argument = arguments[0]; }
                     @target.body.word(target.values[argument]);
                 }
                 break;
@@ -178,24 +179,25 @@ fn lower_body(mut spirv_module& target, ir_module& ir, ir_function& function) ! 
                 @target.body.word(result_type);
                 @target.body.word(value);
                 @target.body.word(target.functions[inst.a]);
-                if (called.parameter_count > 0) @target.body.word(target.values[inst.b]);
-                if (called.parameter_count > 1) @target.body.word(target.values[inst.c]);
-                if (called.parameter_count > 2) @target.body.word(target.values[inst.d]);
+                if (called.parameter_count > 0) { @target.body.word(target.values[inst.b]); }
+                if (called.parameter_count > 1) { @target.body.word(target.values[inst.c]); }
+                if (called.parameter_count > 2) { @target.body.word(target.values[inst.d]); }
                 break;
             }
             case opcode::ret: {
                 if (function.stage == shader_stage::helper) {
-                    if (inst.a < 0) @target.body.op((u32)spv::ret, {});
-                    else @target.body.op((u32)spv::return_value, {target.values[inst.a]});
+                    if (inst.a < 0) { @target.body.op((u32)spv::ret, {}); }
+                    else { @target.body.op((u32)spv::return_value, {target.values[inst.a]}); }
                     break;
                 }
                 for (i32 item = 0; item < ir.interfaces.size(); ++item) {
                     ir_interface& interface = ir.interfaces[item];
-                    if (target.interfaces[item] == 0 || interface.direction != interface_direction::output) continue;
+                    if (target.interfaces[item] == 0 || interface.direction != interface_direction::output) { continue; }
                     u32 output = target.values[inst.a];
-                    if (interface.member >= 0)
+                    if (interface.member >= 0) {
                         output = @target.extract(ir, interface.type, output,
                             interface.member - ir.types[function.result].first_field);
+                    }
                     @target.store(target.interfaces[item], output);
                 }
                 @target.body.op((u32)spv::ret, {});
@@ -208,26 +210,31 @@ fn lower_body(mut spirv_module& target, ir_module& ir, ir_function& function) ! 
 }
 
 fn same_signature(ir_module& ir, ir_function& first, ir_function& second) -> bool {
-    if (first.result != second.result || first.parameter_count != second.parameter_count) return false;
-    for (i32 index = 0; index < first.parameter_count; ++index)
-        if (ir.locals[first.first_local + index].type != ir.locals[second.first_local + index].type) return false;
+    if (first.result != second.result || first.parameter_count != second.parameter_count) { return false; }
+    for (i32 index = 0; index < first.parameter_count; ++index) {
+        if (ir.locals[first.first_local + index].type != ir.locals[second.first_local + index].type) { return false; }
+    }
     return true;
 }
 
 fn helper_type(mut spirv_module& target, ir_module& ir, i32 index) -> u32 ! std::allocation_failure | std::overflow {
     ir_function& function = ir.functions[index];
-    for (i32 prior = 0; prior < index; ++prior)
-        if (target.function_types[prior] != 0 && same_signature(ir, function, ir.functions[prior]))
+    for (i32 prior = 0; prior < index; ++prior) {
+        if (target.function_types[prior] != 0 && same_signature(ir, function, ir.functions[prior])) {
             return target.function_types[prior];
+        }
+    }
     u32 result = @target.type(ir, function.result);
-    for (i32 param = 0; param < function.parameter_count; ++param)
+    for (i32 param = 0; param < function.parameter_count; ++param) {
         discard @target.type(ir, ir.locals[function.first_local + param].type);
+    }
     u32 type = @target.id();
     @target.declarations.header((u32)spv::type_function, (u32)function.parameter_count + 2);
     @target.declarations.word(type);
     @target.declarations.word(result);
-    for (i32 param = 0; param < function.parameter_count; ++param)
+    for (i32 param = 0; param < function.parameter_count; ++param) {
         @target.declarations.word(@target.type(ir, ir.locals[function.first_local + param].type));
+    }
     target.function_types[index] = type;
     return type;
 }
@@ -245,10 +252,12 @@ fn lower_helper(mut spirv_module& target, ir_module& ir, i32 index) ! std::alloc
     }
     u32 label = @target.id();
     @target.body.op((u32)spv::label, {label});
-    for (i32 local = function.first_local; local < function.first_local + function.local_count; ++local)
+    for (i32 local = function.first_local; local < function.first_local + function.local_count; ++local) {
         target.locals[local] = @target.variable(ir, ir.locals[local].type, 7);
-    for (i32 param = 0; param < function.parameter_count; ++param)
+    }
+    for (i32 param = 0; param < function.parameter_count; ++param) {
         @target.store(target.locals[function.first_local + param], parameters[param]);
+    }
     prepare_labels(@target, ir, function);
     lower_body(@target, ir, function);
     @target.body.op((u32)spv::function_end, {});
@@ -258,47 +267,49 @@ fn lower_helper(mut spirv_module& target, ir_module& ir, i32 index) ! std::alloc
 // target. No source reconstruction or backend-dependent source parsing.
 export fn lower_spirv(ir_module& ir, identifier_table& names, shader_stage stage, std::string_view requested, mut spirv_module& target) -> bool ! std::allocation_failure | std::overflow {
     i32 entry = -1;
-    for (i32 index = 0; index < ir.functions.size(); ++index)
+    for (i32 index = 0; index < ir.functions.size(); ++index) {
         if (ir.functions[index].stage == stage && names.find(ir.functions[index].name).equals(requested)) {
-            if (entry >= 0) return false;
+            if (entry >= 0) { return false; }
             entry = index;
         }
-    if (target.next_id != 0 || !verify_ir(ir)) return false;
-    if (entry < 0 || (stage != shader_stage::vertex && stage != shader_stage::fragment)) return false;
+    }
+    if (target.next_id != 0 || !verify_ir(ir)) { return false; }
+    if (entry < 0 || (stage != shader_stage::vertex && stage != shader_stage::fragment)) { return false; }
     ir_function& function = ir.functions[entry];
-    if (!supported(ir, function)) return false;
+    if (!supported(ir, function)) { return false; }
     for (i32 index = 0; index < ir.functions.size(); ++index) {
         discard @target.functions.try_append();
         discard @target.function_types.try_append();
     }
     target.functions[entry] = @target.id();
     for (i32 index = entry; index >= 0; --index) {
-        if (target.functions[index] == 0) continue;
+        if (target.functions[index] == 0) { continue; }
         ir_function& reachable = ir.functions[index];
-        if (!supported(ir, reachable) || (reachable.stage == shader_stage::helper && reachable.parameter_count > 3)) return false;
+        if (!supported(ir, reachable) || (reachable.stage == shader_stage::helper && reachable.parameter_count > 3)) { return false; }
         for (i32 inst = reachable.first_instruction; inst < reachable.first_instruction + reachable.instruction_count; ++inst) {
             ir_instruction& call = ir.instructions[inst];
-            if (call.operation == opcode::call && target.functions[call.a] == 0)
+            if (call.operation == opcode::call && target.functions[call.a] == 0) {
                 target.functions[call.a] = @target.id();
+            }
         }
     }
     for (i32 item = 0; item < ir.interfaces.size(); ++item) {
         ir_interface& interface = ir.interfaces[item];
-        if (interface.function != entry) continue;
+        if (interface.function != entry) { continue; }
         ir_type& type = ir.types[interface.type];
         if (type.kind != type_kind::floating &&
-            (type.kind != type_kind::vector || ir.types[type.element].kind != type_kind::floating)) return false;
+            (type.kind != type_kind::vector || ir.types[type.element].kind != type_kind::floating)) { return false; }
     }
-    for (i32 index = 0; index < ir.types.size(); ++index) discard @target.types.try_append();
-    for (i32 index = 0; index < ir.locals.size(); ++index) discard @target.locals.try_append();
-    for (i32 index = 0; index < ir.instructions.size(); ++index) discard @target.values.try_append();
-    for (i32 index = 0; index < ir.interfaces.size(); ++index) discard @target.interfaces.try_append();
+    for (i32 index = 0; index < ir.types.size(); ++index) { discard @target.types.try_append(); }
+    for (i32 index = 0; index < ir.locals.size(); ++index) { discard @target.locals.try_append(); }
+    for (i32 index = 0; index < ir.instructions.size(); ++index) { discard @target.values.try_append(); }
+    for (i32 index = 0; index < ir.interfaces.size(); ++index) { discard @target.interfaces.try_append(); }
 
     for (i32 index = 0; index < ir.uniforms.size(); ++index) {
         i32 id = @target.uniforms.try_append();
         target.uniforms[id] = @target.declare_uniform(ir, ir.uniforms[index]);
         std::string_view name = names.find(ir.uniforms[index].name);
-        if (name.empty() || name.size() / 4 > 65532) return false;
+        if (name.empty() || name.size() / 4 > 65532) { return false; }
         @target.debug.header(5, 2 + (u32)(name.size() / 4));
         @target.debug.word(target.uniforms[id]);
         @target.debug.text(name);
@@ -309,60 +320,66 @@ export fn lower_spirv(ir_module& ir, identifier_table& names, shader_stage stage
     i32 interface_count = 0;
     for (i32 item = 0; item < ir.interfaces.size(); ++item) {
         ir_interface& interface = ir.interfaces[item];
-        if (interface.function != entry) continue;
+        if (interface.function != entry) { continue; }
         u32 storage = 1;
-        if (interface.direction == interface_direction::output) storage = 3;
+        if (interface.direction == interface_direction::output) { storage = 3; }
         u32 value = @target.variable(ir, interface.type, storage);
         target.interfaces[item] = value;
         ++interface_count;
         if (interface.member >= 0) {
             std::string_view name = names.find(ir.fields[interface.member].name);
-            if (name.empty() || name.size() / 4 > 65532) return false;
+            if (name.empty() || name.size() / 4 > 65532) { return false; }
             @target.debug.header(5, 2 + (u32)(name.size() / 4)); // OpName
             @target.debug.word(value);
             @target.debug.text(name);
         }
-        if (interface.location >= 0)
+        if (interface.location >= 0) {
             @target.decorations.op((u32)spv::decorate, {value, 30, (u32)interface.location});
+        }
         else {
             // Vulkan exposes clip position on the vertex output and window
             // position on a fragment input through distinct built-ins.
-            if (stage == shader_stage::vertex && storage == 3)
+            if (stage == shader_stage::vertex && storage == 3) {
                 @target.decorations.op((u32)spv::decorate, {value, 11, 0});
-            else if (stage == shader_stage::fragment && storage == 1)
+            }
+            else if (stage == shader_stage::fragment && storage == 1) {
                 @target.decorations.op((u32)spv::decorate, {value, 11, 15});
-            else return false;
+            }
+            else { return false; }
         }
     }
     std::string_view entry_name = names.find(function.name);
-    if (entry_name.empty()) return false;
+    if (entry_name.empty()) { return false; }
     usize entry_words = entry_name.size() / 4 + 1;
-    if (entry_words > 65532 || (usize)interface_count > 65532 - entry_words) return false;
+    if (entry_words > 65532 || (usize)interface_count > 65532 - entry_words) { return false; }
     @target.prefix.header((u32)spv::entry_point, (u32)interface_count + 2 + (u32)entry_words);
     u32 execution_model = 0;
-    if (stage == shader_stage::fragment) execution_model = 4;
+    if (stage == shader_stage::fragment) { execution_model = 4; }
     @target.prefix.word(execution_model);
     @target.prefix.word(function_id);
     @target.prefix.text(entry_name);
-    for (i32 item = 0; item < ir.interfaces.size(); ++item)
-        if (target.interfaces[item] != 0) @target.prefix.word(target.interfaces[item]);
-    if (stage == shader_stage::fragment) @target.prefix.op((u32)spv::execution_mode, {function_id, 7}); // OriginUpperLeft
+    for (i32 item = 0; item < ir.interfaces.size(); ++item) {
+        if (target.interfaces[item] != 0) { @target.prefix.word(target.interfaces[item]); }
+    }
+    if (stage == shader_stage::fragment) { @target.prefix.op((u32)spv::execution_mode, {function_id, 7}); } // OriginUpperLeft
 
-    for (i32 index = 0; index < entry; ++index)
-        if (target.functions[index] != 0) lower_helper(@target, ir, index);
+    for (i32 index = 0; index < entry; ++index) {
+        if (target.functions[index] != 0) { lower_helper(@target, ir, index); }
+    }
     u32 void_type = @target.type(ir, 0);
     u32 function_type = @target.id();
     @target.declarations.op((u32)spv::type_function, {function_type, void_type});
     @target.body.op((u32)spv::function, {void_type, function_id, 0, function_type});
     u32 label = @target.id();
     @target.body.op((u32)spv::label, {label});
-    for (i32 index = function.first_local; index < function.first_local + function.local_count; ++index)
+    for (i32 index = function.first_local; index < function.first_local + function.local_count; ++index) {
         target.locals[index] = @target.variable(ir, ir.locals[index].type, 7);
+    }
 
     i32 parameter = ir.locals[function.first_local].type;
     for (i32 item = 0; item < ir.interfaces.size(); ++item) {
         ir_interface& interface = ir.interfaces[item];
-        if (target.interfaces[item] == 0 || interface.direction != interface_direction::input) continue;
+        if (target.interfaces[item] == 0 || interface.direction != interface_direction::input) { continue; }
         u32 loaded = @target.load(ir, interface.type, target.interfaces[item]);
         u32 address = @target.access(ir, interface.type, target.locals[function.first_local],
             interface.member - ir.types[parameter].first_field);
@@ -378,10 +395,10 @@ export fn lower_spirv(ir_module& ir, identifier_table& names, shader_stage stage
 export fn lower_spirv(ir_module& ir, identifier_table& names, shader_stage stage, mut spirv_module& target) -> bool ! std::allocation_failure | std::overflow {
     i32 entry = -1;
     for (i32 index = 0; index < ir.functions.size(); ++index) {
-        if (ir.functions[index].stage != stage) continue;
-        if (entry >= 0) return false;
+        if (ir.functions[index].stage != stage) { continue; }
+        if (entry >= 0) { return false; }
         entry = index;
     }
-    if (entry < 0) return false;
+    if (entry < 0) { return false; }
     return lower_spirv(ir, names, stage, names.find(ir.functions[entry].name), @target);
 }

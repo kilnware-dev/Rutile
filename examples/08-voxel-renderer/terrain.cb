@@ -19,8 +19,8 @@ fn value_noise(f32 x, f32 z) -> f32 {
     // All cached positions are nonnegative; preserve floor for outside samples.
     i32 x0 = (i32)x;
     i32 z0 = (i32)z;
-    if ((f32)x0 > x) x0 = x0 - 1;
-    if ((f32)z0 > z) z0 = z0 - 1;
+    if ((f32)x0 > x) { x0 = x0 - 1; }
+    if ((f32)z0 > z) { z0 = z0 - 1; }
     f32 tx = smooth(x - (f32)x0);
     f32 tz = smooth(z - (f32)z0);
     f32 a = mix(hash_noise(x0, z0), hash_noise(x0 + 1, z0), tx);
@@ -44,7 +44,7 @@ export class terrain {
     }
 
     fn solid(this, i32 x, i32 y, i32 z) -> bool {
-        if (x < 0 || x >= world_x || y < 0 || y >= world_y || z < 0 || z >= world_z) return false;
+        if (x < 0 || x >= world_x || y < 0 || y >= world_y || z < 0 || z >= world_z) { return false; }
         return y <= this.height(x, z);
     }
 }

@@ -7,14 +7,14 @@ import <std::string_view>;
 import <std::bytes>;
 import <rutile>;
 
-include "tests/check_result.cb";
-include "tests/graphics.cb";
+include "check_result.cb";
+include "graphics.cb";
 include "shader.rtsl";
-include "examples/shared/shader.cb";
-import "tests/check_result.cb";
-import "tests/graphics.cb";
+include "shared/shader.cb";
+import "check_result.cb";
+import "graphics.cb";
 import "shader.rtsl";
-import "examples/shared/shader.cb";
+import "shared/shader.cb";
 
 meta const usize width = 64;
 meta const usize height = 64;
@@ -68,9 +68,9 @@ fn rgba(u08* pixels, usize x, usize y, u08 r, u08 g, u08 b) -> bool {
 fn verify_pixels(u08* pixels, bool second) -> bool {
     if (second) {
         if (!rgba(pixels, 1, 1, 0, 0, 255) || !rgba(pixels, width - 2, height - 2, 0, 0, 255)
-            || !rgba(pixels, width / 2, height / 2, 0, 255, 0)) return false;
+            || !rgba(pixels, width / 2, height / 2, 0, 255, 0)) { return false; }
     } else {
-        if (!rgba(pixels, 1, 1, 0, 0, 0) || !rgba(pixels, width - 2, height - 2, 0, 0, 0)) return false;
+        if (!rgba(pixels, 1, 1, 0, 0, 0) || !rgba(pixels, width - 2, height - 2, 0, 0, 0)) { return false; }
         usize center = ((height / 2) * width + width / 2) * 4;
         // RGB barycentric interpolation: two base colors ~1/4 each; apex
         // ~1/2. Broad intervals tolerate sample-center rounding. All
@@ -79,25 +79,25 @@ fn verify_pixels(u08* pixels, bool second) -> bool {
         u08 red = pixels[center];
         u08 green = pixels[center + 1];
         u08 blue = pixels[center + 2];
-        if (red < 45 || red > 85 || green < 45 || green > 85 || blue < 105 || blue > 150) return false;
+        if (red < 45 || red > 85 || green < 45 || green > 85 || blue < 105 || blue > 150) { return false; }
         i32 sum = (i32)red + (i32)green + (i32)blue;
-        if (sum < 253 || sum > 257) return false;
+        if (sum < 253 || sum > 257) { return false; }
         usize top = (12 * width + width / 2) * 4;
         usize bottom = (50 * width + width / 2) * 4;
         if (pixels[top + 2] < 210 || pixels[top] > 40 || pixels[top + 1] > 40
-            || pixels[bottom + 2] > 50 || pixels[bottom] < 85 || pixels[bottom + 1] < 85) return false;
+            || pixels[bottom + 2] > 50 || pixels[bottom] < 85 || pixels[bottom + 1] < 85) { return false; }
     }
 
     // Triangle spans 48 by 48 sample-space units, expected area 1152.
     // Avoid requiring exact edge ownership or a fixed implementation's hash.
     usize changed = 0;
     u08 clear_blue = 0;
-    if (second) clear_blue = 255;
+    if (second) { clear_blue = 255; }
     for (usize y = 0; y < height; ++y) {
         for (usize x = 0; x < width; ++x) {
             usize offset = (y * width + x) * 4;
-            if (pixels[offset + 3] != 255) return false;
-            if (!rgba(pixels, x, y, 0, 0, clear_blue)) changed += 1;
+            if (pixels[offset + 3] != 255) { return false; }
+            if (!rgba(pixels, x, y, 0, 0, clear_blue)) { changed += 1; }
         }
     }
     return changed >= 1050 && changed <= 1250;

@@ -9,19 +9,19 @@ namespace software_check_files {
 
     export fn ppm(char* path, u08* pixels, usize stride) -> bool {
         mut void* output = clib::fopen(path, "wb");
-        if (output == nullptr) return false;
+        if (output == nullptr) { return false; }
         bool ok = fputs("P3\n128 128\n255\n", output) >= 0;
         for (usize y = 0; y < 128; ++y) {
             for (usize x = 0; x < 128; ++x) {
                 for (usize lane = 0; lane < 3; ++lane) {
                     i32 value = (i32)pixels[(y * 128 + x) * stride + lane];
                     if (fputc(48 + value / 100, output) < 0 || fputc(48 + (value / 10) % 10, output) < 0 ||
-                        fputc(48 + value % 10, output) < 0 || fputc(32, output) < 0) ok = false;
+                        fputc(48 + value % 10, output) < 0 || fputc(32, output) < 0) { ok = false; }
                 }
             }
-            if (fputc(10, output) < 0) ok = false;
+            if (fputc(10, output) < 0) { ok = false; }
         }
-        if (clib::fclose(output) != 0) return false;
+        if (clib::fclose(output) != 0) { return false; }
         return ok;
     }
 

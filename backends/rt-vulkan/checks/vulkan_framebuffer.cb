@@ -14,8 +14,8 @@ import "resource/texture_view_state.cb";
 
 import "vk/vulkan.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace vulkan_framebuffer_checks {
 

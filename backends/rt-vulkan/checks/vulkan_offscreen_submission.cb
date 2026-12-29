@@ -18,8 +18,8 @@ import "resource/command_buffer/rendering.cb";
 
 import "vk/vulkan.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace vulkan_offscreen_submission_checks {
 
@@ -71,25 +71,25 @@ namespace vulkan_offscreen_submission_checks {
             expected = vk::ImageLayout::eColorAttachmentOptimal;
             access = (u32)vk::AccessFlagBits::eColorAttachmentWrite;
             stage = (u32)vk::PipelineStageFlagBits::eColorAttachmentOutput;
-            if (image.subresourceRange.aspectMask != (u32)vk::ImageAspectFlagBits::eColor) valid = false;
+            if (image.subresourceRange.aspectMask != (u32)vk::ImageAspectFlagBits::eColor) { valid = false; }
         } else if (image.image == (vk::Image)(usize)4) {
             expected = vk::ImageLayout::eDepthStencilAttachmentOptimal;
             access = (u32)vk::AccessFlagBits::eDepthStencilAttachmentRead | (u32)vk::AccessFlagBits::eDepthStencilAttachmentWrite;
             stage = (u32)vk::PipelineStageFlagBits::eEarlyFragmentTests | (u32)vk::PipelineStageFlagBits::eLateFragmentTests;
-            if (image.subresourceRange.aspectMask != (u32)vk::ImageAspectFlagBits::eDepth) valid = false;
+            if (image.subresourceRange.aspectMask != (u32)vk::ImageAspectFlagBits::eDepth) { valid = false; }
         } else { valid = false; return; }
-        if (image.newLayout != expected || dst != stage) valid = false;
+        if (image.newLayout != expected || dst != stage) { valid = false; }
         if (last_success == 0) {
             if (image.oldLayout != vk::ImageLayout::eUndefined || image.srcAccessMask != 0
-                || src != (u32)vk::PipelineStageFlagBits::eTopOfPipe) valid = false;
-        } else if (image.oldLayout != expected || image.srcAccessMask != access || src != stage) valid = false;
+                || src != (u32)vk::PipelineStageFlagBits::eTopOfPipe) { valid = false; }
+        } else if (image.oldLayout != expected || image.srcAccessMask != access || src != stage) { valid = false; }
     }
     extern "system" fn check_vulkan_offscreen_submission_begin_render(vk::CommandBuffer command, rtvk::rendering_info* info) {
         ++rendering_begins;
         if (info->renderArea.extent.width != 64 || info->renderArea.extent.height != 32 || info->colorAttachmentCount != 1
             || info->pColorAttachments[0].loadOp != vk::AttachmentLoadOp::eClear
             || info->pColorAttachments[0].storeOp != vk::AttachmentStoreOp::eStore
-            || info->pDepthAttachment == nullptr || info->pDepthAttachment->loadOp != vk::AttachmentLoadOp::eClear) valid = false;
+            || info->pDepthAttachment == nullptr || info->pDepthAttachment->loadOp != vk::AttachmentLoadOp::eClear) { valid = false; }
     }
     extern "system" fn check_vulkan_offscreen_submission_end_render(vk::CommandBuffer command) { ++rendering_ends; }
 
@@ -98,16 +98,16 @@ namespace vulkan_offscreen_submission_checks {
         if (count != 1 || infos->waitSemaphoreCount != 0 || infos->pWaitSemaphores != nullptr
             || infos->pWaitDstStageMask != nullptr || infos->signalSemaphoreCount != 1
             || infos->pSignalSemaphores[0] != (vk::Semaphore)(usize)7 || infos->commandBufferCount != 1
-            || infos->pNext == nullptr) valid = false;
+            || infos->pNext == nullptr) { valid = false; }
         vk::TimelineSemaphoreSubmitInfo* timeline = (vk::TimelineSemaphoreSubmitInfo*)infos->pNext;
         if (timeline->waitSemaphoreValueCount != 0 || timeline->signalSemaphoreValueCount != 1
-            || timeline->pSignalSemaphoreValues[0] != last_success + 1) valid = false;
-        if (attempts == 1) return vk::Result::eErrorOutOfHostMemory;
+            || timeline->pSignalSemaphoreValues[0] != last_success + 1) { valid = false; }
+        if (attempts == 1) { return vk::Result::eErrorOutOfHostMemory; }
         last_success += 1;
         return vk::Result::eSuccess;
     }
     extern "system" fn check_vulkan_offscreen_submission_wait_semaphore(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
-        if (info->semaphoreCount != 1 || info->pValues[0] != last_success) valid = false;
+        if (info->semaphoreCount != 1 || info->pValues[0] != last_success) { valid = false; }
         ++waits;
         return vk::Result::eSuccess;
     }
@@ -144,29 +144,29 @@ namespace vulkan_offscreen_submission_checks {
         color_range.layer_count = 1;
         rt_texture_subresource_range depth_range = color_range;
         depth_range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
-        if (!@color_view.set_texture(&color, color_range) || !@depth_view.set_texture(&depth, depth_range)) return 1;
+        if (!@color_view.set_texture(&color, color_range) || !@depth_view.set_texture(&depth, depth_range)) { return 1; }
         mut rtvk::framebuffer* target = rtvk::framebuffer_create(&ctx);
-        if (target == nullptr || !@target->set_color_view(&color_view) || !@target->set_depth_view(&depth_view)) return 2;
+        if (target == nullptr || !@target->set_color_view(&color_view) || !@target->set_depth_view(&depth_view)) { return 2; }
         rtvk::virtual_queue queue(@ctx);
         rtvk::command_buffer commands(@ctx);
         record_clear(@commands, target);
-        if (!commands.ready || !target->recorded()) return 3;
+        if (!commands.ready || !target->recorded()) { return 3; }
         if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 0 || ctx.submitted != 0
             || target->last_submission != 0 || color.contents_defined() || depth.contents_defined()
-            || !commands.ready || !valid || rtvk::error() != rt_error::out_of_host_memory) return 4;
+            || !commands.ready || !valid || rtvk::error() != rt_error::out_of_host_memory) { return 4; }
         rtvk::clear_error();
         if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 1 || ctx.submitted != 1
             || target->last_submission != 1 || !color.contents_defined() || !depth.contents_defined()
             || color.committed_layout() != vk::ImageLayout::eColorAttachmentOptimal
-            || depth.committed_layout() != vk::ImageLayout::eDepthStencilAttachmentOptimal || commands.ready) return 5;
+            || depth.committed_layout() != vk::ImageLayout::eDepthStencilAttachmentOptimal || commands.ready) { return 5; }
         rtvk::command_buffer_reset(@commands);
-        if (target->recorded()) return 6;
+        if (target->recorded()) { return 6; }
         record_clear(@commands, target);
         if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 2 || ctx.submitted != 2
-            || waits != 1 || !valid || barriers != 6 || rendering_begins != 3 || rendering_ends != 3) return 7;
+            || waits != 1 || !valid || barriers != 6 || rendering_begins != 3 || rendering_ends != 3) { return 7; }
         rtvk::command_buffer_reset(@commands);
         rtvk::framebuffer_destroy(target);
-        if (ctx.live_framebuffers != 0 || color_view.attached() || depth_view.attached() || waits != 2 || !valid) return 8;
+        if (ctx.live_framebuffers != 0 || color_view.attached() || depth_view.attached() || waits != 2 || !valid) { return 8; }
         return 0;
     }
 

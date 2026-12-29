@@ -1,12 +1,12 @@
 include <std>;
 include <rutile>;
-include "tests/graphics.cb";
-include "tests/check_result.cb";
+include "graphics.cb";
+include "check_result.cb";
 
 import <std::string_view>;
 import <rutile>;
-import "tests/graphics.cb";
-import "tests/check_result.cb";
+import "graphics.cb";
+import "check_result.cb";
 
 class sampler_fixture {
     rt::sampler handle;

@@ -301,13 +301,13 @@ export class rt_vertex_layout {
 export fn rt_vertex_attribute_from_shader(char* name, usize offset, u32 components,
                                   u32 scalar_kind, u32 span, u32 scalar_f32,
                                   mut rt_vertex_attribute& attribute) -> bool {
-    if (name == nullptr || scalar_kind != scalar_f32 || span != 1) return false;
+    if (name == nullptr || scalar_kind != scalar_f32 || span != 1) { return false; }
     rt_format format = rt_format::unknown;
-    if (components == 1) format = rt_format::r32_sfloat;
-    else if (components == 2) format = rt_format::rg32_sfloat;
-    else if (components == 3) format = rt_format::rgb32_sfloat;
-    else if (components == 4) format = rt_format::rgba32_sfloat;
-    if (format == rt_format::unknown) return false;
+    if (components == 1) { format = rt_format::r32_sfloat; }
+    else if (components == 2) { format = rt_format::rg32_sfloat; }
+    else if (components == 3) { format = rt_format::rgb32_sfloat; }
+    else if (components == 4) { format = rt_format::rgba32_sfloat; }
+    if (format == rt_format::unknown) { return false; }
     attribute.name = name;
     attribute.offset = offset;
     attribute.format = format;

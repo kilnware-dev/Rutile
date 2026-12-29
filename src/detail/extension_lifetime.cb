@@ -7,9 +7,10 @@ namespace rt::detail {
     std::vector<extension_cleanup> extension_cleanups;
 
     export fn register_extension_cleanup(extension_cleanup cleanup) -> bool {
-        if (cleanup == nullptr) return false;
-        for (usize i = 0; i < extension_cleanups.size(); ++i)
-            if (extension_cleanups.data()[i] == cleanup) return true;
+        if (cleanup == nullptr) { return false; }
+        for (usize i = 0; i < extension_cleanups.size(); ++i) {
+            if (extension_cleanups.data()[i] == cleanup) { return true; }
+        }
         @extension_cleanups.push_back(cleanup) ?? {
             case void: return true;
             default: return false;

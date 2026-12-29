@@ -192,9 +192,11 @@ export extern "C" fn rtCmdBeginRendering(
     rt_framebuffer framebuffer
 ) -> void {
     mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
-    if (target != nullptr) rtvk::command_buffer_begin_rendering(
+    if (target != nullptr) {
+        rtvk::command_buffer_begin_rendering(
         rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer), target
     );
+    }
 }
 
 export extern "C" fn rtCmdClearColor(

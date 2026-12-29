@@ -28,14 +28,14 @@ namespace rtsoft {
 }
 
 export extern "C" fn rtBufferCreate() -> rt_buffer {
-    if (!rtsoft::ready()) return nullptr;
+    if (!rtsoft::ready()) { return nullptr; }
     return (rt_buffer)@rtsoft::buffers.create();
 }
 
 export extern "C" fn rtBufferDestroy(rt_buffer buffer) -> void {
-    if (!rtsoft::ready() || buffer == nullptr) return;
+    if (!rtsoft::ready() || buffer == nullptr) { return; }
     mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) return;
+    if (resource == nullptr) { return; }
     if (resource->mapped || resource->recordings != 0) {
         rtsoft::set_error(rt_error::improper_usage, "software buffer is mapped or recorded");
         return;
@@ -44,9 +44,9 @@ export extern "C" fn rtBufferDestroy(rt_buffer buffer) -> void {
 }
 
 export extern "C" fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size) -> void {
-    if (!rtsoft::ready()) return;
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) return;
+    if (resource == nullptr) { return; }
     if (memory_type != rt_memory_type::host_memory) {
         rtsoft::unsupported("software backend supports host vertex storage");
         return;
@@ -66,9 +66,9 @@ export extern "C" fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_
 }
 
 export extern "C" fn rtBufferMap(rt_buffer buffer, rt_buffer_range range) -> mut u08* {
-    if (!rtsoft::ready()) return nullptr;
+    if (!rtsoft::ready()) { return nullptr; }
     mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) return nullptr;
+    if (resource == nullptr) { return nullptr; }
     if (resource->mapped || resource->recordings != 0 || !rtsoft::valid_range(*resource, range)) {
         rtsoft::set_error(rt_error::improper_usage, "invalid software buffer mapping");
         return nullptr;
@@ -78,9 +78,9 @@ export extern "C" fn rtBufferMap(rt_buffer buffer, rt_buffer_range range) -> mut
 }
 
 export extern "C" fn rtBufferUnmap(rt_buffer buffer) -> void {
-    if (!rtsoft::ready()) return;
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) return;
+    if (resource == nullptr) { return; }
     if (!resource->mapped) {
         rtsoft::set_error(rt_error::improper_usage, "software buffer is not mapped");
         return;
@@ -89,9 +89,9 @@ export extern "C" fn rtBufferUnmap(rt_buffer buffer) -> void {
 }
 
 export extern "C" fn rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size) -> void {
-    if (!rtsoft::ready()) return;
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) return;
+    if (resource == nullptr) { return; }
     if (resource->mapped || !rtsoft::valid_range(*resource, range) || data == nullptr || data_size < range.size) {
         rtsoft::set_error(rt_error::improper_usage, "invalid software buffer readback");
         return;

@@ -1,5 +1,5 @@
 include <std>;
-include "tests/check_result.cb";
+include "check_result.cb";
 
 import <std::bytes>;
 import <std::bitfield>;
@@ -8,7 +8,7 @@ import <std::fs>;
 import <std::numbers>;
 import <std::string_view>;
 import <std::vector>;
-import "tests/check_result.cb";
+import "check_result.cb";
 
 using ppm_file = std::fs::file<std::fs::mode::write | std::fs::mode::create | std::fs::mode::truncate>;
 

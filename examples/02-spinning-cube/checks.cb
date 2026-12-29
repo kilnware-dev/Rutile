@@ -1,17 +1,17 @@
 include <std>;
 include <clib>;
-include "examples/shared/camera.cb";
-include "examples/02-spinning-cube/camera.cb";
-include "examples/02-spinning-cube/mesh.cb";
+include "shared/camera.cb";
+include "camera.cb";
+include "mesh.cb";
 include "cube.rtsl";
 import <std::math>;
-import "examples/shared/camera.cb";
-import "examples/02-spinning-cube/camera.cb";
-import "examples/02-spinning-cube/mesh.cb";
+import "shared/camera.cb";
+import "camera.cb";
+import "mesh.cb";
 import "cube.rtsl";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 fn near(f32 a, f32 b) -> bool {
     return a >= b - 0.0001 && a <= b + 0.0001;

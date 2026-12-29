@@ -11,8 +11,8 @@ import "platform/windows/vulkan_loader.cb";
 import "resource/swapchain.cb";
 import "vk/vulkan.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace desktop_binding_checks {
 
@@ -30,7 +30,7 @@ namespace desktop_binding_checks {
     extern "system" fn resolve_instance(vk::Instance instance, char* name) -> vk::PFN_VoidFunction {
         if (std::string_view(name).equals("vkCreateWin32SurfaceKHR")) {
             surface_lookup = true;
-            if (missing_surface) return nullptr;
+            if (missing_surface) { return nullptr; }
         }
         return &unused_slot;
     }
@@ -75,15 +75,15 @@ namespace desktop_binding_checks {
         if (family != 3 || surface != (vk::SurfaceKHR)(usize)43) {
             valid = false;
         }
-        if (supported) *output = 1;
-        else *output = 0;
+        if (supported) { *output = 1; }
+        else { *output = 0; }
         return vk::Result::eSuccess;
     }
 
     extern "system" fn destroy_surface(vk::Instance instance, vk::SurfaceKHR surface,
         vk::AllocationCallbacks* allocator) {
         if (surface != nullptr) {
-            if (surface != (vk::SurfaceKHR)(usize)43) valid = false;
+            if (surface != (vk::SurfaceKHR)(usize)43) { valid = false; }
             destructions += 1;
         }
     }
@@ -111,7 +111,7 @@ namespace desktop_binding_checks {
             return 1;
         }
 
-        if (!loader_contract()) return 8;
+        if (!loader_contract()) { return 8; }
 
         rtvk::context_flags flags;
         flags.presentation = true;
@@ -131,34 +131,34 @@ namespace desktop_binding_checks {
         win32::HWND window = (win32::HWND)(usize)42;
 
         rtvk::swapchain_bind_desktop(&ctx, &target, instance, nullptr, 0, 0);
-        if (rtvk::error() != rt_error::improper_usage || creations != 0) return 2;
+        if (rtvk::error() != rt_error::improper_usage || creations != 0) { return 2; }
 
         creation_result = vk::Result::eErrorOutOfHostMemory;
         rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
         if (rtvk::error() != rt_error::out_of_host_memory || creations != 1
-            || queries != 0 || target.surface != nullptr || destructions != 0) return 3;
+            || queries != 0 || target.surface != nullptr || destructions != 0) { return 3; }
 
         creation_result = vk::Result::eSuccess;
         supported = false;
         rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
         if (rtvk::error() != rt_error::unsupported_platform || creations != 2
-            || queries != 1 || target.surface != nullptr || destructions != 1) return 4;
+            || queries != 1 || target.surface != nullptr || destructions != 1) { return 4; }
 
         supported = true;
         rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 64, 64);
         if (rtvk::error() != rt_error::out_of_host_memory || creations != 3
-            || queries != 2 || target.surface != nullptr || destructions != 2) return 5;
+            || queries != 2 || target.surface != nullptr || destructions != 2) { return 5; }
 
         // A minimized window needs no swapchain image generation yet.
         rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
         if (rtvk::error() != rt_error::success || creations != 4
             || queries != 3 || target.surface != (vk::SurfaceKHR)(usize)43
-            || target.native_swapchain != nullptr || destructions != 2) return 6;
+            || target.native_swapchain != nullptr || destructions != 2) { return 6; }
 
         // A second bind must not overwrite or leak the existing surface.
         rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
         if (rtvk::error() != rt_error::improper_usage || creations != 4
-            || target.surface != (vk::SurfaceKHR)(usize)43 || !valid) return 7;
+            || target.surface != (vk::SurfaceKHR)(usize)43 || !valid) { return 7; }
 
         return 0;
     }

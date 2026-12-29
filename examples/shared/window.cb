@@ -3,7 +3,7 @@ include <std>;
 include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
-include "examples/shared/backend.cb";
+include "backend.cb";
 
 import <clib>;
 import <std::string>;
@@ -11,7 +11,7 @@ import <std::string_view>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
-import "examples/shared/backend.cb";
+import "backend.cb";
 
 meta const i32 glfw_client_api = 0x00022001;
 meta const i32 glfw_no_api = 0;
@@ -83,7 +83,7 @@ export class presentation_window {
     fn finish(mut this) -> bool {
         if (this.backend_initialized) {
             rt::Exit();
-            if (!render_ok()) return false;
+            if (!render_ok()) { return false; }
             this.backend_initialized = false;
         }
         if (this.backend_loaded) {

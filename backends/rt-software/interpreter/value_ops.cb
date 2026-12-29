@@ -152,8 +152,9 @@ export fn compare(i32 function, i32 instruction, ir_opcode operation, ir_type_ki
 export fn multiply_mat4_vector(ir_component* matrix, ir_component* vector, mut ir_component* output) {
     for (usize row = 0; row < 4; ++row) {
         f32 result = 0.0;
-        for (usize column = 0; column < 4; ++column)
+        for (usize column = 0; column < 4; ++column) {
             result = result + matrix[column * 4 + row].floating * vector[column].floating;
+        }
         output[row].floating = result;
     }
 }

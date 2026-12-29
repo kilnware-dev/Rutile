@@ -2,8 +2,8 @@ import "error.cb";
 import "resource/presentation_completion.cb";
 import "vk/vulkan.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace presentation_completion_checks {
 
@@ -17,34 +17,34 @@ namespace presentation_completion_checks {
     vk::Result reset_result = vk::Result::eSuccess;
 
     extern "system" fn create_fence(vk::Device device, vk::FenceCreateInfo* info, vk::AllocationCallbacks* allocator, mut vk::Fence* fence) -> vk::Result {
-        if (info->flags != 0) valid = false;
+        if (info->flags != 0) { valid = false; }
         *fence = (vk::Fence)(usize)41;
         return vk::Result::eSuccess;
     }
 
     extern "system" fn destroy_fence(vk::Device device, vk::Fence fence, vk::AllocationCallbacks* allocator) -> void {
-        if (fence != (vk::Fence)(usize)41) valid = false;
+        if (fence != (vk::Fence)(usize)41) { valid = false; }
         destroys += 1;
     }
 
     extern "system" fn wait_fences(vk::Device device, u32 count, vk::Fence* fences, vk::Bool32 all, u64 timeout) -> vk::Result {
-        if (count != 1 || fences[0] != (vk::Fence)(usize)41 || all != 1) valid = false;
+        if (count != 1 || fences[0] != (vk::Fence)(usize)41 || all != 1) { valid = false; }
         waits += 1;
         return wait_result;
     }
 
     extern "system" fn reset_fences(vk::Device device, u32 count, vk::Fence* fences) -> vk::Result {
-        if (count != 1 || fences[0] != (vk::Fence)(usize)41) valid = false;
+        if (count != 1 || fences[0] != (vk::Fence)(usize)41) { valid = false; }
         resets += 1;
         return reset_result;
     }
 
     extern "system" fn queue_present(vk::Queue queue, vk::PresentInfoKHR* info) -> vk::Result {
         submissions += 1;
-        if (info->pNext == nullptr) return vk::Result::eErrorUnknown;
+        if (info->pNext == nullptr) { return vk::Result::eErrorUnknown; }
         vk::SwapchainPresentFenceInfoKHR* completion = (vk::SwapchainPresentFenceInfoKHR*)info->pNext;
         if (completion->sType != vk::StructureType::eSwapchainPresentFenceInfoKHR || completion->swapchainCount != 1 ||
-            completion->pFences[0] != (vk::Fence)(usize)41) valid = false;
+            completion->pFences[0] != (vk::Fence)(usize)41) { valid = false; }
         return present_result;
     }
 
@@ -57,32 +57,32 @@ namespace presentation_completion_checks {
 
         rtvk::presentation_completion completion;
         vk::PresentInfoKHR info;
-        if (#sizeof(vk::SwapchainPresentFenceInfoKHR) != 32 || #alignof(vk::SwapchainPresentFenceInfoKHR) != 8) return 1;
-        if (!@completion.create(nullptr) || !@completion.prepare(nullptr) || waits != 0 || resets != 0) return 2;
+        if (#sizeof(vk::SwapchainPresentFenceInfoKHR) != 32 || #alignof(vk::SwapchainPresentFenceInfoKHR) != 8) { return 1; }
+        if (!@completion.create(nullptr) || !@completion.prepare(nullptr) || waits != 0 || resets != 0) { return 2; }
 
-        if (@completion.submit(nullptr, @info) != vk::Result::eSuccess || submissions != 1) return 3;
+        if (@completion.submit(nullptr, @info) != vk::Result::eSuccess || submissions != 1) { return 3; }
         wait_result = vk::Result::eErrorOutOfHostMemory;
-        if (@completion.prepare(nullptr) || waits != 1 || resets != 0) return 4;
+        if (@completion.prepare(nullptr) || waits != 1 || resets != 0) { return 4; }
         wait_result = vk::Result::eSuccess;
         reset_result = vk::Result::eErrorOutOfHostMemory;
-        if (@completion.prepare(nullptr) || waits != 2 || resets != 1) return 5;
+        if (@completion.prepare(nullptr) || waits != 2 || resets != 1) { return 5; }
         reset_result = vk::Result::eSuccess;
-        if (!@completion.prepare(nullptr) || waits != 2 || resets != 2) return 6;
+        if (!@completion.prepare(nullptr) || waits != 2 || resets != 2) { return 6; }
 
         // A rejected, out-of-date presentation still enqueues its semaphore
         // wait and must retain the fence until that operation completes.
         present_result = vk::Result::eErrorOutOfDateKHR;
-        if (@completion.submit(nullptr, @info) != present_result || !@completion.wait(nullptr) || waits != 3) return 7;
-        if (!@completion.prepare(nullptr) || waits != 3 || resets != 3) return 8;
+        if (@completion.submit(nullptr, @info) != present_result || !@completion.wait(nullptr) || waits != 3) { return 7; }
+        if (!@completion.prepare(nullptr) || waits != 3 || resets != 3) { return 8; }
 
         // Failure to enqueue leaves the fence untouched, so it must not be
         // waited or reset; such an unsignaled fence can never complete.
         present_result = vk::Result::eErrorOutOfDeviceMemory;
-        if (@completion.submit(nullptr, @info) != present_result || !@completion.wait(nullptr) || waits != 3) return 9;
-        if (!@completion.prepare(nullptr) || resets != 3) return 10;
+        if (@completion.submit(nullptr, @info) != present_result || !@completion.wait(nullptr) || waits != 3) { return 9; }
+        if (!@completion.prepare(nullptr) || resets != 3) { return 10; }
 
         @completion.release(nullptr);
-        if (!valid || submissions != 3 || destroys != 1) return 11;
+        if (!valid || submissions != 3 || destroys != 1) { return 11; }
         return 0;
     }
 

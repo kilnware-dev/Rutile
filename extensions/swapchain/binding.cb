@@ -16,15 +16,16 @@ namespace rt {
     }
 
     export fn rtLoad_EXT_SWAPCHAIN() -> bool {
-        if (rtSwapchainCreate != nullptr) return true;
+        if (rtSwapchainCreate != nullptr) { return true; }
         var create = ((extern "C" fn() -> rt_swapchain)*)GetProcAddress("rtSwapchainCreate");
         var destroy = ((extern "C" fn(rt_swapchain) -> void)*)GetProcAddress("rtSwapchainDestroy");
         var resize = ((extern "C" fn(rt_swapchain, u32, u32) -> void)*)GetProcAddress("rtSwapchainResize");
         var acquire = ((extern "C" fn(rt_swapchain) -> rt_swapchain_acquire_result)*)GetProcAddress("rtSwapchainAcquire");
         var present = ((extern "C" fn(rt_swapchain, rt_timepoint) -> void)*)GetProcAddress("rtSwapchainPresent");
-        if (create == nullptr || destroy == nullptr || resize == nullptr || acquire == nullptr || present == nullptr)
+        if (create == nullptr || destroy == nullptr || resize == nullptr || acquire == nullptr || present == nullptr) {
             return false;
-        if (!detail::register_extension_cleanup(&clear_swapchain_slots)) return false;
+        }
+        if (!detail::register_extension_cleanup(&clear_swapchain_slots)) { return false; }
         rtSwapchainCreate = create;
         rtSwapchainDestroy = destroy;
         rtSwapchainResize = resize;
@@ -34,7 +35,7 @@ namespace rt {
     }
 
     export fn rtUnload_EXT_SWAPCHAIN() -> bool {
-        if (detail::swapchain_has_dependents()) return false;
+        if (detail::swapchain_has_dependents()) { return false; }
         clear_swapchain_slots();
         return true;
     }

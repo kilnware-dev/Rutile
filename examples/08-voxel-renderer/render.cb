@@ -5,8 +5,8 @@ include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 include "world.cb";
 include "draw.cb";
-include "examples/shared/camera.cb";
-include "examples/shared/backend.cb";
+include "shared/camera.cb";
+include "shared/backend.cb";
 
 import <std::math>;
 import <clib>;
@@ -16,8 +16,8 @@ import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
 import "world.cb";
 import "draw.cb";
-import "examples/shared/camera.cb";
-import "examples/shared/backend.cb";
+import "shared/camera.cb";
+import "shared/backend.cb";
 
 export class voxel_scene {
     rt::swapchain swapchain;
@@ -37,61 +37,61 @@ export class voxel_scene {
     fn voxel_scene() {}
 
     fn ~voxel_scene() {
-        if (this.commands != nullptr) rt::CommandBuffer::Destroy(this.commands);
-        if (this.queue != nullptr) rt::Queue::Destroy(this.queue);
-        if (this.swapchain != nullptr) rt::Swapchain::Destroy(this.swapchain);
-        if (this.depth_view != nullptr) rt::TextureView::Destroy(this.depth_view);
-        if (this.depth != nullptr) rt::Texture::Destroy(this.depth);
+        if (this.commands != nullptr) { rt::CommandBuffer::Destroy(this.commands); }
+        if (this.queue != nullptr) { rt::Queue::Destroy(this.queue); }
+        if (this.swapchain != nullptr) { rt::Swapchain::Destroy(this.swapchain); }
+        if (this.depth_view != nullptr) { rt::TextureView::Destroy(this.depth_view); }
+        if (this.depth != nullptr) { rt::Texture::Destroy(this.depth); }
     }
 
     fn initialize(mut this, mut GLFWwindow* window, u08* shader, usize shader_size,
         voxel_vertex* terrain_mesh, usize terrain_count, voxel_vertex* water_mesh, usize water_count) -> bool {
         this.swapchain = rt::Swapchain::Create();
-        if (!render_ok() || this.swapchain == nullptr) return false;
+        if (!render_ok() || this.swapchain == nullptr) { return false; }
         rtSwapchainBindGLFW(this.swapchain, window);
-        if (!render_ok()) return false;
-        if (!@this.terrain.initialize(shader, shader_size, terrain_mesh, terrain_count, false)) return false;
-        if (!@this.water.initialize(shader, shader_size, water_mesh, water_count, true)) return false;
+        if (!render_ok()) { return false; }
+        if (!@this.terrain.initialize(shader, shader_size, terrain_mesh, terrain_count, false)) { return false; }
+        if (!@this.water.initialize(shader, shader_size, water_mesh, water_count, true)) { return false; }
         this.queue = rt::Queue::Create(rt_queue_capability::graphics);
-        if (!render_ok() || this.queue == nullptr) return false;
+        if (!render_ok() || this.queue == nullptr) { return false; }
         this.commands = rt::CommandBuffer::Create();
-        if (!render_ok() || this.commands == nullptr) return false;
+        if (!render_ok() || this.commands == nullptr) { return false; }
         return true;
     }
 
     fn resize(mut this, u32 width, u32 height) -> bool {
-        if (width == this.width && height == this.height) return true;
+        if (width == this.width && height == this.height) { return true; }
         rt::Swapchain::Resize(this.swapchain, width, height);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         this.width = width;
         this.height = height;
         return true;
     }
 
     fn set_depth_extent(mut this, rt_extent_3d extent) -> bool {
-        if (this.depth_view != nullptr && this.depth_width == extent.width && this.depth_height == extent.height) return true;
+        if (this.depth_view != nullptr && this.depth_width == extent.width && this.depth_height == extent.height) { return true; }
         if (this.depth_view != nullptr) {
             rt::TextureView::Destroy(this.depth_view);
             this.depth_view = nullptr;
-            if (!render_ok()) return false;
+            if (!render_ok()) { return false; }
         }
         if (this.depth != nullptr) {
             rt::Texture::Destroy(this.depth);
             this.depth = nullptr;
-            if (!render_ok()) return false;
+            if (!render_ok()) { return false; }
         }
         this.depth = rt::Texture::Create();
-        if (!render_ok() || this.depth == nullptr) return false;
+        if (!render_ok() || this.depth == nullptr) { return false; }
         rt::Texture::SetStorage(this.depth, rt_texture_type::texture_2d, rt_format::d32_sfloat, extent, 1);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         this.depth_view = rt::TextureView::Create();
-        if (!render_ok() || this.depth_view == nullptr) return false;
+        if (!render_ok() || this.depth_view == nullptr) { return false; }
         rt_texture_subresource_range range;
         range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
         range.mip_count = 1;
         range.layer_count = 1;
         rt::TextureView::SetTexture(this.depth_view, this.depth, range);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         this.depth_width = extent.width;
         this.depth_height = extent.height;
         return true;
@@ -99,17 +99,17 @@ export class voxel_scene {
 
     fn acquire(mut this, mut rt_swapchain_acquire_result& image, mut rt_extent_3d& extent) -> bool {
         image = rt::Swapchain::Acquire(this.swapchain);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         if (image.framebuffer == nullptr) {
             this.width = 0;
             this.height = 0;
             return true;
         }
         rt::texture_view color = rt::Framebuffer::ColorView(image.framebuffer, nullptr);
-        if (!render_ok() || color == nullptr) return false;
+        if (!render_ok() || color == nullptr) { return false; }
         extent = rt::TextureView::Extent(color);
-        if (!render_ok() || extent.width == 0 || extent.height == 0) return false;
-        if (!@this.set_depth_extent(extent)) return false;
+        if (!render_ok() || extent.width == 0 || extent.height == 0) { return false; }
+        if (!@this.set_depth_extent(extent)) { return false; }
         rt::Queue::Wait(this.queue, image.timepoint);
         return render_ok();
     }
@@ -117,38 +117,38 @@ export class voxel_scene {
     fn render(mut this, rt_swapchain_acquire_result image, rt_extent_3d extent,
         std::math::mat4& terrain_matrix, std::math::mat4& water_matrix) -> bool {
         // Previous submission is complete before host writes the two uniform buffers.
-        if (!this.terrain.update_transform(terrain_matrix)) return false;
-        if (!this.water.update_transform(water_matrix)) return false;
+        if (!this.terrain.update_transform(terrain_matrix)) { return false; }
+        if (!this.water.update_transform(water_matrix)) { return false; }
         rt::Framebuffer::SetDepthView(image.framebuffer, this.depth_view);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::Begin(this.commands, rt_command_buffer_mode::command_buffer_primary);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::BeginRendering(this.commands, image.framebuffer);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::ClearColor(this.commands, nullptr, 0.54, 0.72, 0.94, 1.0);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::ClearDepth(this.commands, 1.0);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::Clear(this.commands, (rt_clear_flag)((i32)rt_clear_flag::color | (i32)rt_clear_flag::depth));
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::SetViewport(this.commands, 0, 0, extent.width, extent.height, 0.0, 1.0);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::SetScissor(this.commands, 0, 0, extent.width, extent.height);
-        if (!render_ok()) return false;
-        if (!this.terrain.record(this.commands)) return false;
-        if (!this.water.record(this.commands)) return false;
+        if (!render_ok()) { return false; }
+        if (!this.terrain.record(this.commands)) { return false; }
+        if (!this.water.record(this.commands)) { return false; }
         rt::CommandBuffer::EndRendering(this.commands);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::End(this.commands);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         var rendered = rt::Queue::Submit(this.queue, this.commands);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::Queue::Wait(this.queue, rendered);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::CommandBuffer::Reset(this.commands);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::Framebuffer::SetDepthView(image.framebuffer, nullptr);
-        if (!render_ok()) return false;
+        if (!render_ok()) { return false; }
         rt::Swapchain::Present(this.swapchain, rendered);
         return render_ok();
     }

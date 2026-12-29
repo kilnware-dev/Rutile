@@ -14,8 +14,8 @@ import "resource/uniform_submission.cb";
 
 import "vk/vulkan.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace uniform_descriptor_checks {
 
@@ -31,13 +31,13 @@ namespace uniform_descriptor_checks {
     extern "system" fn check_uniform_descriptor_create_buffer(vk::Device device, vk::BufferCreateInfo* info,
         vk::AllocationCallbacks* allocator, mut vk::Buffer* output) -> vk::Result {
         created_buffers += 1;
-        if (info->size != 64 || (info->usage & (u32)vk::BufferUsageFlagBits::eUniformBuffer) == 0) valid = false;
+        if (info->size != 64 || (info->usage & (u32)vk::BufferUsageFlagBits::eUniformBuffer) == 0) { valid = false; }
         *output = (vk::Buffer)1;
         return vk::Result::eSuccess;
     }
 
     extern "system" fn check_uniform_descriptor_destroy_buffer(vk::Device device, vk::Buffer handle, vk::AllocationCallbacks* allocator) {
-        if (handle != nullptr) freed_buffers += 1;
+        if (handle != nullptr) { freed_buffers += 1; }
     }
 
     extern "system" fn check_uniform_descriptor_requirements(vk::Device device, vk::Buffer handle, mut vk::MemoryRequirements* result) {
@@ -83,7 +83,7 @@ namespace uniform_descriptor_checks {
         if (info->bindingCount != 1 || info->pBindings[0].binding != 7
             || info->pBindings[0].descriptorType != vk::DescriptorType::eUniformBuffer
             || info->pBindings[0].descriptorCount != 1
-            || info->pBindings[0].stageFlags != ((u32)vk::ShaderStageFlagBits::eVertex | (u32)vk::ShaderStageFlagBits::eFragment)) valid = false;
+            || info->pBindings[0].stageFlags != ((u32)vk::ShaderStageFlagBits::eVertex | (u32)vk::ShaderStageFlagBits::eFragment)) { valid = false; }
         *output = (vk::DescriptorSetLayout)4;
         return vk::Result::eSuccess;
     }
@@ -92,21 +92,21 @@ namespace uniform_descriptor_checks {
 
     extern "system" fn check_uniform_descriptor_create_pool(vk::Device device, vk::DescriptorPoolCreateInfo* info,
         vk::AllocationCallbacks* allocator, mut vk::DescriptorPool* output) -> vk::Result {
-        if (fail_pool) return vk::Result::eErrorOutOfHostMemory;
+        if (fail_pool) { return vk::Result::eErrorOutOfHostMemory; }
         created_pools += 1;
         if (info->maxSets != 1 || info->poolSizeCount != 1 || info->pPoolSizes[0].descriptorCount != 1 ||
-            info->pPoolSizes[0].type != vk::DescriptorType::eUniformBuffer) valid = false;
+            info->pPoolSizes[0].type != vk::DescriptorType::eUniformBuffer) { valid = false; }
         *output = (vk::DescriptorPool)3;
         return vk::Result::eSuccess;
     }
 
     extern "system" fn check_uniform_descriptor_destroy_pool(vk::Device device, vk::DescriptorPool pool, vk::AllocationCallbacks* allocator) {
-        if (pool != nullptr) freed_pools += 1;
+        if (pool != nullptr) { freed_pools += 1; }
     }
 
     extern "system" fn check_uniform_descriptor_allocate_set(vk::Device device, vk::DescriptorSetAllocateInfo* info, mut vk::DescriptorSet* output) -> vk::Result {
         if (info->descriptorPool != (vk::DescriptorPool)3 || info->descriptorSetCount != 1
-            || info->pSetLayouts[0] != (vk::DescriptorSetLayout)4) valid = false;
+            || info->pSetLayouts[0] != (vk::DescriptorSetLayout)4) { valid = false; }
         *output = (vk::DescriptorSet)5;
         return vk::Result::eSuccess;
     }
@@ -117,7 +117,7 @@ namespace uniform_descriptor_checks {
         if (count != 1 || writes[0].dstSet != (vk::DescriptorSet)5 || writes[0].dstBinding != 7
             || writes[0].descriptorCount != 1 || writes[0].descriptorType != vk::DescriptorType::eUniformBuffer
             || writes[0].pBufferInfo->buffer != (vk::Buffer)1 || writes[0].pBufferInfo->offset != 0
-            || writes[0].pBufferInfo->range != 64 || copy_count != 0) valid = false;
+            || writes[0].pBufferInfo->range != 64 || copy_count != 0) { valid = false; }
     }
 
     fn exercise() -> i32 {
@@ -141,39 +141,39 @@ namespace uniform_descriptor_checks {
         vk::vkUpdateDescriptorSets = &check_uniform_descriptor_write_set;
 
         if (#sizeof(vk::DescriptorSetLayoutBinding) != 24 || #sizeof(vk::DescriptorPoolSize) != 8
-            || #sizeof(vk::DescriptorBufferInfo) != 24 || #sizeof(vk::WriteDescriptorSet) != 64) return 11;
+            || #sizeof(vk::DescriptorBufferInfo) != 24 || #sizeof(vk::WriteDescriptorSet) != 64) { return 11; }
         vk::DescriptorSetLayout layout = rtvk::create_uniform_layout(ctx, 7);
-        if (layout != (vk::DescriptorSetLayout)4 || !valid) return 12;
+        if (layout != (vk::DescriptorSetLayout)4 || !valid) { return 12; }
         rtvk::uniform_submission submission;
         u08[64] scene;
-        for (usize index = 0; index < 64; ++index) scene[index] = (u08)index;
+        for (usize index = 0; index < 64; ++index) { scene[index] = (u08)index; }
         rt_buffer_range range;
         range.size = 64;
-        if (!@submission.prepare(@ctx, layout, 7, &scene[0], nullptr, range)) return 1;
+        if (!@submission.prepare(@ctx, layout, 7, &scene[0], nullptr, range)) { return 1; }
         if (!valid || created_buffers != 1 || created_pools != 1 || written_sets != 1
-            || freed_buffers != 0 || freed_pools != 0 || ctx.live_buffers != 1) return 2;
-        for (usize index = 0; index < 64; ++index) if (upload_bytes[index] != scene[index]) return 3;
+            || freed_buffers != 0 || freed_pools != 0 || ctx.live_buffers != 1) { return 2; }
+        for (usize index = 0; index < 64; ++index) { if (upload_bytes[index] != scene[index]) { return 3; } }
         @submission.release(ctx);
-        if (freed_buffers != 1 || freed_pools != 1 || ctx.live_buffers != 0 || submission.descriptor != nullptr) return 4;
+        if (freed_buffers != 1 || freed_pools != 1 || ctx.live_buffers != 0 || submission.descriptor != nullptr) { return 4; }
         @submission.release(ctx);
-        if (freed_buffers != 1 || freed_pools != 1) return 5;
+        if (freed_buffers != 1 || freed_pools != 1) { return 5; }
 
         fail_pool = true;
         if (@submission.prepare(@ctx, layout, 7, &scene[0], nullptr, range)
-            || rtvk::error() != rt_error::out_of_host_memory || freed_buffers != 2 || ctx.live_buffers != 0) return 6;
+            || rtvk::error() != rt_error::out_of_host_memory || freed_buffers != 2 || ctx.live_buffers != 0) { return 6; }
         rtvk::clear_error();
         fail_pool = false;
 
         rtvk::buffer external(@ctx);
         @external.set_storage(rt_memory_type::host_memory, 64);
-        if (!@submission.prepare(@ctx, layout, 7, nullptr, &external, range)) return 7;
+        if (!@submission.prepare(@ctx, layout, 7, nullptr, &external, range)) { return 7; }
         @submission.release(ctx);
-        if (freed_buffers != 2 || ctx.live_buffers != 1 || freed_pools != 2) return 8;
+        if (freed_buffers != 2 || ctx.live_buffers != 1 || freed_pools != 2) { return 8; }
         range.size = 63;
         range.offset = 1;
-        if (external.uniform_buffer(range) != nullptr || rtvk::error() != rt_error::improper_usage) return 9;
+        if (external.uniform_buffer(range) != nullptr || rtvk::error() != rt_error::improper_usage) { return 9; }
         vk::vkDestroyDescriptorSetLayout(ctx.device, layout, nullptr);
-        if (!valid) return 10;
+        if (!valid) { return 10; }
         return 0;
     }
 

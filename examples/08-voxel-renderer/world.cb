@@ -62,7 +62,7 @@ fn voxel_ao(terrain& ground, voxel_point p, voxel_point normal, voxel_point corn
     bool sb = solid_at(ground, outside + b);
     bool sc = solid_at(ground, outside + a + b);
     i32 value = 3 - (i32)sa - (i32)sb - (i32)sc;
-    if (sa && sb) value = 0;
+    if (sa && sb) { value = 0; }
     return 0.55 + (f32)value * 0.15;
 }
 
@@ -74,7 +74,7 @@ fn push_face(mut std::vector<voxel_vertex>& vertices, terrain& ground, voxel_poi
     f32 corner = ((f32)!solid_at(ground, p - u - v) * 1.0) + ((f32)!solid_at(ground, p + u - v) * 2.0)
         + ((f32)!solid_at(ground, p + u + v) * 4.0) + ((f32)!solid_at(ground, p - u + v) * 8.0);
     f32[4] ao;
-    for (i32 i = 0; i < 4; ++i) ao[i] = voxel_ao(ground, p, normal, corners[i]);
+    for (i32 i = 0; i < 4; ++i) { ao[i] = voxel_ao(ground, p, normal, corners[i]); }
     i32[6] indices = {0, 1, 2, 0, 2, 3};
     if (ao[0] + ao[2] > ao[1] + ao[3]) {
         indices[2] = 3;
@@ -143,14 +143,14 @@ export fn build_world_mesh() -> std::vector<voxel_vertex> ! std::allocation_fail
     for (i32 z = 0; z < world_z; ++z) {
         for (i32 y = 0; y < world_y; ++y) {
             for (i32 x = 0; x < world_x; ++x) {
-                if (!ground.solid(x, y, z)) continue;
+                if (!ground.solid(x, y, z)) { continue; }
                 voxel_point p(x, y, z);
-                if (!ground.solid(x + 1,y,z)) push_face(@vertices, ground, p, voxel_point(1, 0, 0), &px[0]);
-                if (!ground.solid(x - 1,y,z)) push_face(@vertices, ground, p, voxel_point(-1, 0, 0), &nx[0]);
-                if (!ground.solid(x,y + 1,z)) push_face(@vertices, ground, p, voxel_point(0, 1, 0), &py[0]);
-                if (!ground.solid(x,y - 1,z)) push_face(@vertices, ground, p, voxel_point(0, -1, 0), &ny[0]);
-                if (!ground.solid(x, y, z + 1)) push_face(@vertices, ground, p, voxel_point(0, 0, 1), &pz[0]);
-                if (!ground.solid(x, y, z - 1)) push_face(@vertices, ground, p, voxel_point(0, 0, -1), &nz[0]);
+                if (!ground.solid(x + 1,y,z)) { push_face(@vertices, ground, p, voxel_point(1, 0, 0), &px[0]); }
+                if (!ground.solid(x - 1,y,z)) { push_face(@vertices, ground, p, voxel_point(-1, 0, 0), &nx[0]); }
+                if (!ground.solid(x,y + 1,z)) { push_face(@vertices, ground, p, voxel_point(0, 1, 0), &py[0]); }
+                if (!ground.solid(x,y - 1,z)) { push_face(@vertices, ground, p, voxel_point(0, -1, 0), &ny[0]); }
+                if (!ground.solid(x, y, z + 1)) { push_face(@vertices, ground, p, voxel_point(0, 0, 1), &pz[0]); }
+                if (!ground.solid(x, y, z - 1)) { push_face(@vertices, ground, p, voxel_point(0, 0, -1), &nz[0]); }
             }
         }
     }
@@ -169,7 +169,7 @@ export fn build_water_mesh() -> std::vector<voxel_vertex> ! std::allocation_fail
     i32[6] dz = {1, 1, 0, 1, 0, 0};
     for (i32 z = 0; z < world_z; ++z) {
         for (i32 x = 0; x < world_x; ++x) {
-            if ((f32)ground.height(x, z) >= water_level - 0.4) continue;
+            if ((f32)ground.height(x, z) >= water_level - 0.4) { continue; }
             for (i32 i = 0; i < 6; ++i) {
                 voxel_vertex vertex;
                 vertex.position[0] = (f32)(x + dx[i]) - (f32)world_x * 0.5;

@@ -47,13 +47,13 @@ export class spirv_module {
     u32 next_id;
 
     fn id(mut this) -> u32 ! std::overflow {
-        if (this.next_id >= u32::max - 1) raise std::overflow();
+        if (this.next_id >= u32::max - 1) { raise std::overflow(); }
         ++this.next_id;
         return this.next_id;
     }
 
     fn type(mut this, ir_module& ir, i32 index) -> u32 ! std::allocation_failure | std::overflow {
-        if (this.types[index].value != 0) return this.types[index].value;
+        if (this.types[index].value != 0) { return this.types[index].value; }
         ir_type& entry = ir.types[index];
         u32 value = @this.id();
         this.types[index].value = value;
@@ -72,20 +72,23 @@ export class spirv_module {
                 i32 vector = -1;
                 for (i32 candidate = 0; candidate < ir.types.size(); ++candidate) {
                     ir_type& column = ir.types[candidate];
-                    if (column.kind == type_kind::vector && column.element == entry.element && column.width == entry.width)
+                    if (column.kind == type_kind::vector && column.element == entry.element && column.width == entry.width) {
                         vector = candidate;
+                    }
                 }
                 u32 column = @this.type(ir, vector);
                 @this.declarations.op((u32)spv::type_matrix, {value, column, (u32)entry.width});
                 break;
             }
             case type_kind::record:
-                for (i32 field = 0; field < entry.field_count; ++field)
+                for (i32 field = 0; field < entry.field_count; ++field) {
                     discard @this.type(ir, ir.fields[entry.first_field + field].type);
+                }
                 @this.declarations.header((u32)spv::type_struct, (u32)entry.field_count + 1);
                 @this.declarations.word(value);
-                for (i32 field = 0; field < entry.field_count; ++field)
+                for (i32 field = 0; field < entry.field_count; ++field) {
                     @this.declarations.word(this.types[ir.fields[entry.first_field + field].type].value);
+                }
                 break;
             default: return 0;
         }
@@ -94,17 +97,17 @@ export class spirv_module {
 
     fn pointer(mut this, ir_module& ir, i32 type, u32 storage) -> u32 ! std::allocation_failure | std::overflow {
         u32 value = this.types[type].function_pointer;
-        if (storage == 1) value = this.types[type].input_pointer;
-        if (storage == 3) value = this.types[type].output_pointer;
-        if (storage == 2) value = this.types[type].uniform_pointer;
-        if (value != 0) return value;
+        if (storage == 1) { value = this.types[type].input_pointer; }
+        if (storage == 3) { value = this.types[type].output_pointer; }
+        if (storage == 2) { value = this.types[type].uniform_pointer; }
+        if (value != 0) { return value; }
         u32 pointee = @this.type(ir, type);
         value = @this.id();
         @this.declarations.op((u32)spv::type_pointer, {value, storage, pointee});
-        if (storage == 1) this.types[type].input_pointer = value;
-        else if (storage == 3) this.types[type].output_pointer = value;
-        else if (storage == 2) this.types[type].uniform_pointer = value;
-        else this.types[type].function_pointer = value;
+        if (storage == 1) { this.types[type].input_pointer = value; }
+        else if (storage == 3) { this.types[type].output_pointer = value; }
+        else if (storage == 2) { this.types[type].uniform_pointer = value; }
+        else { this.types[type].function_pointer = value; }
         return value;
     }
 
@@ -140,8 +143,9 @@ export class spirv_module {
 
     fn index(mut this, ir_module& ir, i32 index) -> u32 ! std::allocation_failure | std::overflow {
         i32 integer = 0;
-        for (i32 candidate = 0; candidate < ir.types.size(); ++candidate)
-            if (ir.types[candidate].kind == type_kind::unsigned_integer) integer = candidate;
+        for (i32 candidate = 0; candidate < ir.types.size(); ++candidate) {
+            if (ir.types[candidate].kind == type_kind::unsigned_integer) { integer = candidate; }
+        }
         u32 type = @this.type(ir, integer);
         u32 value = @this.id();
         @this.declarations.op((u32)spv::constant, {type, value, (u32)index});
@@ -159,8 +163,8 @@ export class spirv_module {
     fn variable(mut this, ir_module& ir, i32 type, u32 storage) -> u32 ! std::allocation_failure | std::overflow {
         u32 pointer = @this.pointer(ir, type, storage);
         u32 value = @this.id();
-        if (storage == 7) @this.body.op((u32)spv::variable, {pointer, value, storage});
-        else @this.declarations.op((u32)spv::variable, {pointer, value, storage});
+        if (storage == 7) { @this.body.op((u32)spv::variable, {pointer, value, storage}); }
+        else { @this.declarations.op((u32)spv::variable, {pointer, value, storage}); }
         return value;
     }
 
@@ -184,20 +188,20 @@ export class spirv_module {
 
     fn word_count(this) -> usize {
         usize total = 5;
-        if ((usize)this.prefix.data.size() > usize::max - total) return 0;
+        if ((usize)this.prefix.data.size() > usize::max - total) { return 0; }
         total += (usize)this.prefix.data.size();
-        if ((usize)this.debug.data.size() > usize::max - total) return 0;
+        if ((usize)this.debug.data.size() > usize::max - total) { return 0; }
         total += (usize)this.debug.data.size();
-        if ((usize)this.decorations.data.size() > usize::max - total) return 0;
+        if ((usize)this.decorations.data.size() > usize::max - total) { return 0; }
         total += (usize)this.decorations.data.size();
-        if ((usize)this.declarations.data.size() > usize::max - total) return 0;
+        if ((usize)this.declarations.data.size() > usize::max - total) { return 0; }
         total += (usize)this.declarations.data.size();
-        if ((usize)this.body.data.size() > usize::max - total) return 0;
+        if ((usize)this.body.data.size() > usize::max - total) { return 0; }
         return total + (usize)this.body.data.size();
     }
 
     fn copy(this, mut u32* destination, usize count) -> bool {
-        if (count == 0 || count != this.word_count() || destination == nullptr) return false;
+        if (count == 0 || count != this.word_count() || destination == nullptr) { return false; }
         destination[0] = 0x07230203;
         destination[1] = 0x00010000;
         destination[2] = 0;

@@ -401,7 +401,7 @@ namespace rtvk {
                 set_error(rt_error::improper_usage, "invalid blend state");
                 return false;
             }
-            if (!this.wait_for_use()) return false;
+            if (!this.wait_for_use()) { return false; }
             @this.release_pipeline();
             this.blend_state = pending;
             return true;

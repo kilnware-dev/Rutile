@@ -104,8 +104,9 @@ namespace rtvk {
     export class uniform_submission_batch {
         fn release(mut this, context& ctx) {
             mut uniform_submission* entries = @this.entries.data();
-            for (usize index = 0; index < this.entries.size(); ++index)
+            for (usize index = 0; index < this.entries.size(); ++index) {
                 @entries[index].release(ctx);
+            }
             @this.entries.clear();
         }
 

@@ -10,8 +10,8 @@ import "vk/vulkan.cb";
 import <std::atomic>;
 import <std::thread>;
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace shared_context_checks {
 
@@ -67,9 +67,9 @@ namespace shared_context_checks {
                 && timeline->signalSemaphoreValueCount == 1
                 && timeline->pWaitSemaphoreValues[0] == 1
                 && timeline->pSignalSemaphoreValues[0] == last_signal + 1;
-            if (valid) last_signal += 1;
+            if (valid) { last_signal += 1; }
         }
-        if (!valid) discard std::atomic::fetch_add<u32>(@failures, 1);
+        if (!valid) { discard std::atomic::fetch_add<u32>(@failures, 1); }
         std::atomic::store<u32>(@inside_submit, 0);
         return vk::Result::eSuccess;
     }
@@ -99,7 +99,7 @@ namespace shared_context_checks {
 
     fn exercise() -> i32 {
         rtInit(nullptr, 0);
-        if (rtError() != rt_error::success) return 1;
+        if (rtError() != rt_error::success) { return 1; }
         expected_context = rtvk::get_current_context();
 
         failures = 0;
@@ -142,7 +142,7 @@ namespace shared_context_checks {
         native_queue = nullptr;
         rtExit();
         expected_context = nullptr;
-        if (!valid || rtError() != rt_error::success) return 4;
+        if (!valid || rtError() != rt_error::success) { return 4; }
         return 0;
     }
 

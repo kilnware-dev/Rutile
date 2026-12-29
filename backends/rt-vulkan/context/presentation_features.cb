@@ -38,9 +38,9 @@ namespace rtvk {
             bool capabilities = false;
             for (usize index = 0; index < (usize)count; ++index) {
                 std::string_view name(&properties.data()[index].extensionName[0]);
-                if (name.equals("VK_KHR_get_surface_capabilities2")) capabilities = true;
-                if (name.equals("VK_KHR_surface_maintenance1")) this.khr_surface = true;
-                if (name.equals("VK_EXT_surface_maintenance1")) this.ext_surface = true;
+                if (name.equals("VK_KHR_get_surface_capabilities2")) { capabilities = true; }
+                if (name.equals("VK_KHR_surface_maintenance1")) { this.khr_surface = true; }
+                if (name.equals("VK_EXT_surface_maintenance1")) { this.ext_surface = true; }
             }
 
             if (!capabilities || (!this.khr_surface && !this.ext_surface)) {
@@ -89,18 +89,18 @@ namespace rtvk {
             bool ext = false;
             for (usize index = 0; index < (usize)count; ++index) {
                 std::string_view name(&properties.data()[index].extensionName[0]);
-                if (name.equals("VK_KHR_swapchain")) swapchain = true;
-                if (name.equals("VK_KHR_swapchain_maintenance1")) khr = true;
-                if (name.equals("VK_EXT_swapchain_maintenance1")) ext = true;
+                if (name.equals("VK_KHR_swapchain")) { swapchain = true; }
+                if (name.equals("VK_KHR_swapchain_maintenance1")) { khr = true; }
+                if (name.equals("VK_EXT_swapchain_maintenance1")) { ext = true; }
             }
-            if (!swapchain) return false;
-            if (!(khr && this.khr_surface) && !(ext && this.ext_surface)) return true;
+            if (!swapchain) { return false; }
+            if (!(khr && this.khr_surface) && !(ext && this.ext_surface)) { return true; }
 
             vk::PhysicalDeviceSwapchainMaintenance1FeaturesKHR maintenance;
             vk::PhysicalDeviceFeatures2 features;
             features.pNext = &maintenance;
             vk::vkGetPhysicalDeviceFeatures2(physical, &features);
-            if (maintenance.swapchainMaintenance1 == 0) return true;
+            if (maintenance.swapchainMaintenance1 == 0) { return true; }
 
             if (khr && this.khr_surface) {
                 this.device_extension = "VK_KHR_swapchain_maintenance1";

@@ -17,7 +17,7 @@ namespace rtsoft {
     export fn set_error(rt_error code, char* message) {
         current_error = code;
         current_message = message;
-        if (output_callback != nullptr) output_callback(message, output_data);
+        if (output_callback != nullptr) { output_callback(message, output_data); }
     }
 
     export fn unsupported(char* operation) {
@@ -25,8 +25,8 @@ namespace rtsoft {
     }
 
     export fn color_channel(f32 value) -> u08 {
-        if (value <= 0.0) return 0;
-        if (value >= 1.0) return 255;
+        if (value <= 0.0) { return 0; }
+        if (value >= 1.0) { return 255; }
         return (u08)(value * 255.0 + 0.5);
     }
 
@@ -36,7 +36,7 @@ namespace rtsoft {
 
     export fn ready() -> bool {
         clear_error();
-        if (initialized) return true;
+        if (initialized) { return true; }
         set_error(rt_error::improper_usage, "initialize software backend first");
         return false;
     }
@@ -46,7 +46,7 @@ namespace rtsoft {
     }
 
     export fn error_message() -> char* {
-        if (current_message == nullptr) return "";
+        if (current_message == nullptr) { return ""; }
         return current_message;
     }
 

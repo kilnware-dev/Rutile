@@ -37,23 +37,25 @@ namespace rtsoft {
         set_parameter(@invocation, 0, shader.vertex_input, &input[0], count);
         if (shader.uniform_present) {
             ir_component[16] values;
-            for (usize index = 0; index < 16; ++index) values[index].floating = matrix[index];
+            for (usize index = 0; index < 16; ++index) { values[index].floating = matrix[index]; }
             set_uniform(@invocation, 0, shader.linked.uniforms.data()[0].type, &values[0], 16);
         }
-        for (usize step_number = 0; step_number < 1024 && !invocation.complete; ++step_number)
+        for (usize step_number = 0; step_number < 1024 && !invocation.complete; ++step_number) {
             step(@invocation);
+        }
         ir_value_view output = inspect_result(invocation) ?? {
             case ir_value_view view: yield view;
             default: raise raster_failure("software vertex instruction budget or result");
         };
-        if (output.count < 5 || output.count > 36)
+        if (output.count < 5 || output.count > 36) {
             raise raster_failure("software reference vertex varying width");
+        }
         raster_vertex result;
         result.x = output.data[0].floating;
         result.y = output.data[1].floating;
         result.depth = output.data[2].floating;
         result.w = output.data[3].floating;
-        for (usize lane = 0; lane < output.count - 4; ++lane) result.varyings[lane] = output.data[4 + lane].floating;
+        for (usize lane = 0; lane < output.count - 4; ++lane) { result.varyings[lane] = output.data[4 + lane].floating; }
         return result;
     }
 
@@ -72,11 +74,12 @@ namespace rtsoft {
         };
         mut raster_pixel* temporary = @pixels.data();
         mut u08* depth_bytes = nullptr;
-        if (depth_test) depth_bytes = @target.depth->source->pixels.data();
+        if (depth_test) { depth_bytes = @target.depth->source->pixels.data(); }
         for (usize index = 0; index < count; ++index) {
-            if (depth_test)
+            if (depth_test) {
                 std::bytes::copy(&temporary[index].depth, depth_bytes + index * 4, #sizeof(f32));
-            else temporary[index].depth = 2.0;
+            }
+            else { temporary[index].depth = 2.0; }
         }
         usize offset = packet.range.offset + packet.first_vertex * shader.stride;
         for (usize vertex = 0; vertex < packet.vertex_count; vertex += 3) {
@@ -87,19 +90,22 @@ namespace rtsoft {
                                     temporary, count, color.width, color.height, 1024, depth_test);
         }
         for (usize index = 0; index < count; ++index) {
-            if (!temporary[index].written) continue;
+            if (!temporary[index].written) { continue; }
             for (usize lane = 0; lane < 4; ++lane) {
-                if (!not_nan(temporary[index].color[lane]))
+                if (!not_nan(temporary[index].color[lane])) {
                     raise raster_failure("NaN software fragment color");
+                }
             }
         }
         mut u08* destination = @color.pixels.data();
         for (usize index = 0; index < count; ++index) {
-            if (!temporary[index].written) continue;
-            for (usize lane = 0; lane < 4; ++lane)
+            if (!temporary[index].written) { continue; }
+            for (usize lane = 0; lane < 4; ++lane) {
                 destination[index * 4 + lane] = color_channel(temporary[index].color[lane]);
-            if (depth_test)
+            }
+            if (depth_test) {
                 std::bytes::copy(depth_bytes + index * 4, &temporary[index].depth, #sizeof(f32));
+            }
         }
     }
 

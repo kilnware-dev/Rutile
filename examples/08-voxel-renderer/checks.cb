@@ -1,17 +1,17 @@
 include <std>;
-include "examples/shared/camera.cb";
-include "examples/08-voxel-renderer/camera.cb";
+include "shared/camera.cb";
+include "camera.cb";
 include <std>;
-include "examples/08-voxel-renderer/world.cb";
+include "world.cb";
 include "voxel.rtsl";
-import "examples/08-voxel-renderer/world.cb";
-import "examples/shared/camera.cb";
-import "examples/08-voxel-renderer/camera.cb";
+import "world.cb";
+import "shared/camera.cb";
+import "camera.cb";
 import <std::math>;
 import "voxel.rtsl";
 import <std::vector>;
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 fn mesh_digest(voxel_vertex* vertices, usize count) -> u64 {
     u08* bytes = (u08*)vertices;
@@ -28,13 +28,14 @@ fn mesh_digest(voxel_vertex* vertices, usize count) -> u64 {
 fn face_constant(voxel_vertex* vertices) -> bool {
     f32 edge = vertices[0].edge_mask;
     f32 corner = vertices[0].corner_mask;
-    if (edge < 0.0 || edge > 15.0 || corner < 0.0 || corner > 15.0) return false;
-    if ((f32)(i32)edge != edge || (f32)(i32)corner != corner) return false;
+    if (edge < 0.0 || edge > 15.0 || corner < 0.0 || corner > 15.0) { return false; }
+    if ((f32)(i32)edge != edge || (f32)(i32)corner != corner) { return false; }
     for (usize index = 1; index < 6; ++index) {
-        if (vertices[index].edge_mask != edge || vertices[index].corner_mask != corner) return false;
-        for (usize lane = 0; lane < 3; ++lane)
+        if (vertices[index].edge_mask != edge || vertices[index].corner_mask != corner) { return false; }
+        for (usize lane = 0; lane < 3; ++lane) {
             if (vertices[index].color[lane] != vertices[0].color[lane] ||
-                vertices[index].normal[lane] != vertices[0].normal[lane]) return false;
+                vertices[index].normal[lane] != vertices[0].normal[lane]) { return false; }
+        }
     }
     return true;
 }

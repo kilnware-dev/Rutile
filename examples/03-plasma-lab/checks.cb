@@ -1,12 +1,12 @@
 include <clib>;
 include <std>;
-include "examples/03-plasma-lab/pixels.cb";
+include "pixels.cb";
 import <std::vector>;
 import <std::error>;
-import "examples/03-plasma-lab/pixels.cb";
+import "pixels.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 fn near(u08 sample, i32 expected) -> bool {
     return (i32)sample >= expected - 1 && (i32)sample <= expected + 1;

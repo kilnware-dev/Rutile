@@ -28,10 +28,10 @@ import "resource/command_buffer/bindings.cb";
 import "resource/command_buffer/draw.cb";
 import "vk/vulkan.cb";
 
-include "tests/shaders/cube.cb";
-import "tests/shaders/cube.cb";
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "shaders/cube.cb";
+import "shaders/cube.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace multidraw_checks {
 
@@ -87,7 +87,7 @@ namespace multidraw_checks {
     }
     extern "system" fn check_multidraw_create_shader(vk::Device device, vk::ShaderModuleCreateInfo* info,
         vk::AllocationCallbacks* allocator, mut vk::ShaderModule* output) -> vk::Result {
-        if (info->codeSize < 20 || info->pCode[0] != 0x07230203) valid = false;
+        if (info->codeSize < 20 || info->pCode[0] != 0x07230203) { valid = false; }
         ++shaders;
         *output = (vk::ShaderModule)(usize)(10 + shaders);
         return vk::Result::eSuccess;
@@ -95,14 +95,14 @@ namespace multidraw_checks {
     extern "system" fn check_multidraw_destroy_shader(vk::Device device, vk::ShaderModule shader, vk::AllocationCallbacks* allocator) {}
     extern "system" fn check_multidraw_create_layout(vk::Device device, vk::DescriptorSetLayoutCreateInfo* info,
         vk::AllocationCallbacks* allocator, mut vk::DescriptorSetLayout* output) -> vk::Result {
-        if (info->bindingCount != 1 || info->pBindings[0].binding != 0) valid = false;
+        if (info->bindingCount != 1 || info->pBindings[0].binding != 0) { valid = false; }
         *output = (vk::DescriptorSetLayout)(usize)(20 + shaders);
         return vk::Result::eSuccess;
     }
     extern "system" fn check_multidraw_destroy_layout(vk::Device device, vk::DescriptorSetLayout layout, vk::AllocationCallbacks* allocator) {}
     extern "system" fn check_multidraw_create_pipeline_layout(vk::Device device, vk::PipelineLayoutCreateInfo* info,
         vk::AllocationCallbacks* allocator, mut vk::PipelineLayout* output) -> vk::Result {
-        if (info->setLayoutCount != 1 || info->pSetLayouts == nullptr) valid = false;
+        if (info->setLayoutCount != 1 || info->pSetLayouts == nullptr) { valid = false; }
         ++layouts;
         *output = (vk::PipelineLayout)(usize)(30 + layouts);
         return vk::Result::eSuccess;
@@ -111,29 +111,29 @@ namespace multidraw_checks {
     extern "system" fn check_multidraw_create_pipeline(vk::Device device, vk::PipelineCache cache, u32 count,
         vk::GraphicsPipelineCreateInfo* info, vk::AllocationCallbacks* allocator, mut vk::Pipeline* output) -> vk::Result {
         ++pipeline_count;
-        if (count != 1 || info->stageCount != 2 || info->pColorBlendState->attachmentCount != 1) valid = false;
+        if (count != 1 || info->stageCount != 2 || info->pColorBlendState->attachmentCount != 1) { valid = false; }
         vk::PipelineColorBlendAttachmentState& blend = info->pColorBlendState->pAttachments[0];
         if (pipeline_count == 1) {
-            if (blend.blendEnable != 0) valid = false;
+            if (blend.blendEnable != 0) { valid = false; }
         } else if (pipeline_count == 2) {
             if (blend.blendEnable != 1 || blend.srcColorBlendFactor != vk::BlendFactor::eSrcAlpha ||
                 blend.dstColorBlendFactor != vk::BlendFactor::eOneMinusSrcAlpha || blend.colorBlendOp != vk::BlendOp::eAdd ||
                 blend.srcAlphaBlendFactor != vk::BlendFactor::eOne || blend.dstAlphaBlendFactor != vk::BlendFactor::eOneMinusSrcAlpha ||
-                blend.alphaBlendOp != vk::BlendOp::eAdd) valid = false;
-        } else valid = false;
+                blend.alphaBlendOp != vk::BlendOp::eAdd) { valid = false; }
+        } else { valid = false; }
         *output = (vk::Pipeline)(usize)(40 + pipeline_count);
         return vk::Result::eSuccess;
     }
     extern "system" fn check_multidraw_destroy_pipeline(vk::Device device, vk::Pipeline pipeline, vk::AllocationCallbacks* allocator) {}
     extern "system" fn check_multidraw_create_pool(vk::Device device, vk::DescriptorPoolCreateInfo* info,
         vk::AllocationCallbacks* allocator, mut vk::DescriptorPool* output) -> vk::Result {
-        if (fail_second_pool && pools == 1) return vk::Result::eErrorOutOfHostMemory;
+        if (fail_second_pool && pools == 1) { return vk::Result::eErrorOutOfHostMemory; }
         ++pools;
         *output = (vk::DescriptorPool)(usize)(50 + pools);
         return vk::Result::eSuccess;
     }
     extern "system" fn check_multidraw_destroy_pool(vk::Device device, vk::DescriptorPool pool, vk::AllocationCallbacks* allocator) {
-        if (pool != nullptr) ++freed_pools;
+        if (pool != nullptr) { ++freed_pools; }
     }
     extern "system" fn check_multidraw_allocate_set(vk::Device device, vk::DescriptorSetAllocateInfo* info, mut vk::DescriptorSet* output) -> vk::Result {
         ++descriptors;
@@ -142,10 +142,10 @@ namespace multidraw_checks {
     }
     extern "system" fn check_multidraw_write_set(vk::Device device, u32 count, vk::WriteDescriptorSet* writes,
         u32 copy_count, vk::CopyDescriptorSet* copies) {
-        if (count != 1 || writes[0].dstBinding != 0 || writes[0].pBufferInfo->range != 64) valid = false;
+        if (count != 1 || writes[0].dstBinding != 0 || writes[0].pBufferInfo->range != 64) { valid = false; }
         u32 expected = 2;
-        if (descriptors == 3) expected = 4;
-        if (writes[0].pBufferInfo->buffer != (vk::Buffer)(usize)expected) valid = false;
+        if (descriptors == 3) { expected = 4; }
+        if (writes[0].pBufferInfo->buffer != (vk::Buffer)(usize)expected) { valid = false; }
     }
     extern "system" fn check_multidraw_reset_pool(vk::Device device, vk::CommandPool pool, vk::CommandPoolResetFlags flags) -> vk::Result {
         return vk::Result::eSuccess;
@@ -160,17 +160,17 @@ namespace multidraw_checks {
         vk::BufferMemoryBarrier* buffers, u32 image_count, vk::ImageMemoryBarrier* images) {}
     extern "system" fn check_multidraw_begin_render(vk::CommandBuffer command, rtvk::rendering_info* info) {
         ++render_begins;
-        if (info->colorAttachmentCount != 1 || info->pColorAttachments[0].loadOp != vk::AttachmentLoadOp::eClear) valid = false;
+        if (info->colorAttachmentCount != 1 || info->pColorAttachments[0].loadOp != vk::AttachmentLoadOp::eClear) { valid = false; }
     }
     extern "system" fn check_multidraw_end_render(vk::CommandBuffer command) { ++render_ends; }
     extern "system" fn check_multidraw_bind_pipeline(vk::CommandBuffer command, vk::PipelineBindPoint point, vk::Pipeline pipeline) { bound_pipeline = pipeline; }
     extern "system" fn check_multidraw_bind_descriptor(vk::CommandBuffer command, vk::PipelineBindPoint point, vk::PipelineLayout layout,
         u32 first, u32 count, vk::DescriptorSet* sets, u32 dynamic_count, u32* offsets) {
-        if (count != 1) valid = false;
+        if (count != 1) { valid = false; }
         bound_descriptor = sets[0];
     }
     extern "system" fn check_multidraw_viewport(vk::CommandBuffer command, u32 first, u32 count, vk::Viewport* value) {
-        if (value[0].width != 64.0 || value[0].y != 64.0 || value[0].height != -64.0) valid = false;
+        if (value[0].width != 64.0 || value[0].y != 64.0 || value[0].height != -64.0) { valid = false; }
     }
     extern "system" fn check_multidraw_scissor(vk::CommandBuffer command, u32 first, u32 count, vk::Rect2D* value) {}
     extern "system" fn check_multidraw_vertex_buffers(vk::CommandBuffer command, u32 first, u32 count, vk::Buffer* values, vk::DeviceSize* offsets) {
@@ -180,10 +180,10 @@ namespace multidraw_checks {
         ++draws;
         if (bound_pipeline != (vk::Pipeline)(usize)(40 + draws) ||
             bound_vertex != (vk::Buffer)(usize)(draws * 2 - 1) || count != 3 || instances != 1 ||
-            first != draws - 1) valid = false;
+            first != draws - 1) { valid = false; }
         // The failed preflight consumed one descriptor; successful descriptors
         // are 2 and 3. No in-place descriptor set rewrite between draws.
-        if (bound_descriptor != (vk::DescriptorSet)(usize)(61 + draws)) valid = false;
+        if (bound_descriptor != (vk::DescriptorSet)(usize)(61 + draws)) { valid = false; }
     }
     extern "system" fn check_multidraw_submit(vk::Queue queue, u32 count, vk::SubmitInfo* infos, vk::Fence fence) -> vk::Result {
         ++submissions;
@@ -249,7 +249,7 @@ namespace multidraw_checks {
 
     fn initialize_program(mut rtvk::program& program, std::string_view artifact, bool blended,
         mut rt_location& vertex, mut rt_location& uniform) -> bool {
-        if (!@program.set_source("main", (u08*)artifact.data(), artifact.size())) return false;
+        if (!@program.set_source("main", (u08*)artifact.data(), artifact.size())) { return false; }
         rt_vertex_attribute[3] attributes;
         attributes[0].name = "position";
         attributes[0].format = rt_format::rgb32_sfloat;
@@ -267,10 +267,10 @@ namespace multidraw_checks {
         rt_vertex_layout layout;
         layout.inputs = &input;
         layout.input_count = 1;
-        if (!@program.set_layout(&layout)) return false;
+        if (!@program.set_layout(&layout)) { return false; }
         if (blended && !@program.set_blend_state(true, rt_blend_factor::src_alpha, rt_blend_factor::one_minus_src_alpha,
-            rt_blend_op::add, rt_blend_factor::one, rt_blend_factor::one_minus_src_alpha, rt_blend_op::add)) return false;
-        if (!rtvk::link_program(@program)) return false;
+            rt_blend_op::add, rt_blend_factor::one, rt_blend_factor::one_minus_src_alpha, rt_blend_op::add)) { return false; }
+        if (!rtvk::link_program(@program)) { return false; }
         vertex = program.input_location(&attributes[0], 3);
         uniform = program.uniform_location("scene");
         return vertex != nullptr && uniform != nullptr;
@@ -301,7 +301,7 @@ namespace multidraw_checks {
         rt_location water_input;
         rt_location water_uniform;
         if (!initialize_program(@terrain, artifact, false, @terrain_input, @terrain_uniform) ||
-            !initialize_program(@water, artifact, true, @water_input, @water_uniform)) return 4;
+            !initialize_program(@water, artifact, true, @water_input, @water_uniform)) { return 4; }
         rtvk::buffer terrain_vertices(@ctx);
         rtvk::buffer terrain_transform(@ctx);
         rtvk::buffer water_vertices(@ctx);
@@ -310,7 +310,7 @@ namespace multidraw_checks {
         @terrain_transform.set_storage(rt_memory_type::host_memory, 64);
         @water_vertices.set_storage(rt_memory_type::host_memory, 216);
         @water_transform.set_storage(rt_memory_type::host_memory, 64);
-        if (rtvk::error() != rt_error::success || buffers != 4) return 5;
+        if (rtvk::error() != rt_error::success || buffers != 4) { return 5; }
 
         rtvk::swapchain target(@ctx);
         target.acquired = true;
@@ -336,33 +336,33 @@ namespace multidraw_checks {
         rtvk::command_buffer_end_rendering(@commands);
         rtvk::command_buffer_end(@commands);
         if (!terrain.recorded() || !water.recorded() || !terrain_vertices.recorded() ||
-            !water_vertices.recorded() || !terrain_transform.recorded() || !water_transform.recorded()) return 7;
+            !water_vertices.recorded() || !terrain_transform.recorded() || !water_transform.recorded()) { return 7; }
         // A second allocation failure rolls back the first set, before any native commands.
         fail_second_pool = true;
         if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 0 ||
-            rtvk::error() != rt_error::out_of_host_memory || native_begins != 0 || freed_pools != 1) return 8;
+            rtvk::error() != rt_error::out_of_host_memory || native_begins != 0 || freed_pools != 1) { return 8; }
         fail_second_pool = false;
         rtvk::clear_error();
         if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 1 || !valid ||
             native_begins != 1 || render_begins != 1 || render_ends != 1 || draws != 2 ||
-            submissions != 1 || freed_pools != 1 || pools != 3) return 9;
+            submissions != 1 || freed_pools != 1 || pools != 3) { return 9; }
         rtvk::command_buffer_reset(@commands);
         if (terrain.recorded() || water.recorded() || terrain_vertices.recorded() ||
-            water_vertices.recorded() || terrain_transform.recorded() || water_transform.recorded()) return 10;
+            water_vertices.recorded() || terrain_transform.recorded() || water_transform.recorded()) { return 10; }
         counter = 0;
-        if (!terrain.wait_for_use() || waited != 1) return 11;
+        if (!terrain.wait_for_use() || waited != 1) { return 11; }
         counter = 0;
-        if (!water.wait_for_use() || waited != 1) return 12;
+        if (!water.wait_for_use() || waited != 1) { return 12; }
         counter = 0;
-        if (!terrain_vertices.wait_for_use() || waited != 1) return 13;
+        if (!terrain_vertices.wait_for_use() || waited != 1) { return 13; }
         counter = 0;
-        if (!water_vertices.wait_for_use() || waited != 1) return 14;
+        if (!water_vertices.wait_for_use() || waited != 1) { return 14; }
         counter = 0;
-        if (!terrain_transform.wait_for_use() || waited != 1) return 15;
+        if (!terrain_transform.wait_for_use() || waited != 1) { return 15; }
         counter = 0;
-        if (!water_transform.wait_for_use() || waited != 1) return 16;
+        if (!water_transform.wait_for_use() || waited != 1) { return 16; }
         @target.uniforms.release(ctx);
-        if (freed_pools != 3) return 17;
+        if (freed_pools != 3) { return 17; }
 
         // A malformed late clear is rejected by complete record preflight,
         // before native pipeline/descriptor preparation or recording.
@@ -380,7 +380,7 @@ namespace multidraw_checks {
         rtvk::command_buffer_end(@invalid);
         if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &invalid) != 0 ||
             rtvk::error() != rt_error::feature_not_supported || native_begins != 1 ||
-            pools != 3 || submissions != 1) return 18;
+            pools != 3 || submissions != 1) { return 18; }
         rtvk::command_buffer_reset(@invalid);
         return 0;
     }

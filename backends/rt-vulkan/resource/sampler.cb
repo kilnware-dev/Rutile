@@ -29,7 +29,7 @@ namespace rtvk {
         delete fn sampler(sampler$ other);
 
         fn ~sampler() {
-            if (this.native != nullptr) vk::vkDestroySampler(this.owner->device, this.native, nullptr);
+            if (this.native != nullptr) { vk::vkDestroySampler(this.owner->device, this.native, nullptr); }
             discard std::atomic::fetch_sub<u64>(@this.owner->live_samplers, 1);
         }
 
@@ -55,7 +55,7 @@ namespace rtvk {
             pending.magFilter = native_filter(mag);
             pending.minFilter = native_filter(min);
             pending.mipmapMode = vk::SamplerMipmapMode::eNearest;
-            if (mip == rt_mip_filter::linear) pending.mipmapMode = vk::SamplerMipmapMode::eLinear;
+            if (mip == rt_mip_filter::linear) { pending.mipmapMode = vk::SamplerMipmapMode::eLinear; }
             return @this.replace(pending);
         }
 
@@ -109,12 +109,12 @@ namespace rtvk {
                 return false;
             }
             vk::Sampler created;
-            if (!vk_check(vk::vkCreateSampler(this.owner->device, &pending, nullptr, &created), "create sampler")) return false;
+            if (!vk_check(vk::vkCreateSampler(this.owner->device, &pending, nullptr, &created), "create sampler")) { return false; }
             if (!this.wait_for_use()) {
                 vk::vkDestroySampler(this.owner->device, created, nullptr);
                 return false;
             }
-            if (this.native != nullptr) vk::vkDestroySampler(this.owner->device, this.native, nullptr);
+            if (this.native != nullptr) { vk::vkDestroySampler(this.owner->device, this.native, nullptr); }
             this.native = created;
             this.settings = pending;
             return true;
@@ -132,7 +132,7 @@ namespace rtvk {
     }
 
     fn native_filter(rt_filter value) -> vk::Filter {
-        if (value == rt_filter::nearest) return vk::Filter::eNearest;
+        if (value == rt_filter::nearest) { return vk::Filter::eNearest; }
         return vk::Filter::eLinear;
     }
 
@@ -141,8 +141,8 @@ namespace rtvk {
     }
 
     fn native_address(rt_address_mode value) -> vk::SamplerAddressMode {
-        if (value == rt_address_mode::clamp) return vk::SamplerAddressMode::eClampToEdge;
-        if (value == rt_address_mode::mirror) return vk::SamplerAddressMode::eMirroredRepeat;
+        if (value == rt_address_mode::clamp) { return vk::SamplerAddressMode::eClampToEdge; }
+        if (value == rt_address_mode::mirror) { return vk::SamplerAddressMode::eMirroredRepeat; }
         return vk::SamplerAddressMode::eRepeat;
     }
 
@@ -183,14 +183,14 @@ export extern "C" fn rtSamplerCreate() -> rt_sampler {
 
 export extern "C" fn rtSamplerDestroy(rt_sampler handle) -> void {
     rtvk::clear_error();
-    if (handle == nullptr) return;
+    if (handle == nullptr) { return; }
     mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource == nullptr) return;
+    if (resource == nullptr) { return; }
     if (resource->recorded()) {
         rtvk::set_error(rt_error::improper_usage, "sampler is retained by recorded commands");
         return;
     }
-    if (!resource->wait_for_use() && rtvk::error() != rt_error::device_lost) return;
+    if (!resource->wait_for_use() && rtvk::error() != rt_error::device_lost) { return; }
     discard $*resource;
     std::free(resource);
 }
@@ -198,23 +198,23 @@ export extern "C" fn rtSamplerDestroy(rt_sampler handle) -> void {
 export extern "C" fn rtSamplerSetFilter(rt_sampler handle, rt_filter mag, rt_filter min, rt_mip_filter mip) -> void {
     rtvk::clear_error();
     mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource != nullptr) discard @resource->set_filter(mag, min, mip);
+    if (resource != nullptr) { discard @resource->set_filter(mag, min, mip); }
 }
 
 export extern "C" fn rtSamplerSetAddress(rt_sampler handle, rt_address_mode u, rt_address_mode v, rt_address_mode w) -> void {
     rtvk::clear_error();
     mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource != nullptr) discard @resource->set_address(u, v, w);
+    if (resource != nullptr) { discard @resource->set_address(u, v, w); }
 }
 
 export extern "C" fn rtSamplerSetLod(rt_sampler handle, f32 min_lod, f32 max_lod, f32 bias) -> void {
     rtvk::clear_error();
     mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource != nullptr) discard @resource->set_lod(min_lod, max_lod, bias);
+    if (resource != nullptr) { discard @resource->set_lod(min_lod, max_lod, bias); }
 }
 
 export extern "C" fn rtSamplerSetAnisotropy(rt_sampler handle, f32 value) -> void {
     rtvk::clear_error();
     mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource != nullptr) discard @resource->set_anisotropy(value);
+    if (resource != nullptr) { discard @resource->set_anisotropy(value); }
 }

@@ -12,7 +12,7 @@ import "words.cb";
 fn selection_merge(ir_module& ir, i32 index) -> i32 {
     i32 otherwise = ir.instructions[index].b;
     ir_instruction& tail = ir.instructions[otherwise - 1];
-    if (tail.operation == opcode::branch) return tail.a;
+    if (tail.operation == opcode::branch) { return tail.a; }
     return otherwise;
 }
 
@@ -20,14 +20,14 @@ fn selection_merge(ir_module& ir, i32 index) -> i32 {
 // which that arm was not executed, without a Phi. The RTSL frontend uses
 // locals for values crossing statements, so reject such SSA escapes.
 fn dominates(ir_module& ir, ir_function& function, i32 producer, i32 consumer) -> bool {
-    if (producer < 0) return true;
+    if (producer < 0) { return true; }
     for (i32 index = function.first_instruction; index < producer; ++index) {
         ir_instruction& branch = ir.instructions[index];
-        if (branch.operation != opcode::branch_false) continue;
+        if (branch.operation != opcode::branch_false) { continue; }
         i32 otherwise = branch.b;
         i32 merge = selection_merge(ir, index);
-        if (producer < otherwise && consumer >= otherwise) return false;
-        if (producer >= otherwise && producer < merge && consumer >= merge) return false;
+        if (producer < otherwise && consumer >= otherwise) { return false; }
+        if (producer >= otherwise && producer < merge && consumer >= merge) { return false; }
     }
     return true;
 }
@@ -38,33 +38,34 @@ export fn control_supported(ir_module& ir, ir_function& function) -> bool {
     for (i32 index = function.first_instruction; index < end; ++index) {
         ir_instruction& inst = ir.instructions[index];
         if (inst.operation == opcode::branch_false &&
-            (inst.b <= index + 1 || inst.b >= end)) return false;
+            (inst.b <= index + 1 || inst.b >= end)) { return false; }
         if (inst.operation == opcode::branch &&
-            (inst.a <= index + 1 || inst.a >= end)) return false;
-        if (inst.operation == opcode::ret && index + 1 != end) return false;
+            (inst.a <= index + 1 || inst.a >= end)) { return false; }
+        if (inst.operation == opcode::ret && index + 1 != end) { return false; }
     }
     for (i32 index = function.first_instruction; index < end; ++index) {
         ir_instruction& inst = ir.instructions[index];
         if (inst.operation == opcode::branch) {
             // An unconditional branch may only skip its matching else arm.
             i32 count = 0;
-            for (i32 candidate = function.first_instruction; candidate < index; ++candidate)
+            for (i32 candidate = function.first_instruction; candidate < index; ++candidate) {
                 if (ir.instructions[candidate].operation == opcode::branch_false &&
-                    ir.instructions[candidate].b == index + 1) ++count;
-            if (count != 1) return false;
+                    ir.instructions[candidate].b == index + 1) { ++count; }
+            }
+            if (count != 1) { return false; }
         }
         if (inst.operation == opcode::branch_false) {
             i32 merge = selection_merge(ir, index);
-            if (merge < inst.b || merge >= end) return false;
+            if (merge < inst.b || merge >= end) { return false; }
             for (i32 nested = index + 1; nested < merge; ++nested) {
-                if (ir.instructions[nested].operation != opcode::branch_false) continue;
+                if (ir.instructions[nested].operation != opcode::branch_false) { continue; }
                 i32 nested_merge = selection_merge(ir, nested);
                 i32 arm_end = merge;
                 if (nested < inst.b) {
                     arm_end = inst.b;
-                    if (merge != inst.b) --arm_end;
+                    if (merge != inst.b) { --arm_end; }
                 }
-                if (nested_merge > arm_end) return false;
+                if (nested_merge > arm_end) { return false; }
             }
         }
         // Value operands only; type/local/member/target IDs aren't SSA IDs.
@@ -76,7 +77,7 @@ export fn control_supported(ir_module& ir, ir_function& function) -> bool {
             case opcode::logical_not: fallthrough;
             case opcode::branch_false: fallthrough;
             case opcode::ret:
-                if (!dominates(ir, function, inst.a, index)) return false;
+                if (!dominates(ir, function, inst.a, index)) { return false; }
                 break;
             case opcode::store: fallthrough;
             case opcode::add: fallthrough;
@@ -91,15 +92,15 @@ export fn control_supported(ir_module& ir, ir_function& function) -> bool {
             case opcode::less_equal: fallthrough;
             case opcode::greater_equal:
                 if (!dominates(ir, function, inst.a, index) ||
-                    !dominates(ir, function, inst.b, index)) return false;
+                    !dominates(ir, function, inst.b, index)) { return false; }
                 break;
             case opcode::call:
                 if (!dominates(ir, function, inst.b, index) || !dominates(ir, function, inst.c, index) ||
-                    !dominates(ir, function, inst.d, index)) return false;
+                    !dominates(ir, function, inst.d, index)) { return false; }
                 break;
             case opcode::construct:
                 if (!dominates(ir, function, inst.a, index) || !dominates(ir, function, inst.b, index) ||
-                    !dominates(ir, function, inst.c, index) || !dominates(ir, function, inst.d, index)) return false;
+                    !dominates(ir, function, inst.c, index) || !dominates(ir, function, inst.d, index)) { return false; }
                 break;
             default: break;
         }
@@ -108,12 +109,13 @@ export fn control_supported(ir_module& ir, ir_function& function) -> bool {
 }
 
 fn reserve_label(mut spirv_module& target, i32 instruction) ! std::overflow {
-    if (target.labels[instruction] == 0) target.labels[instruction] = @target.id();
+    if (target.labels[instruction] == 0) { target.labels[instruction] = @target.id(); }
 }
 
 export fn prepare_labels(mut spirv_module& target, ir_module& ir, ir_function& function) ! std::allocation_failure | std::overflow {
-    if (target.labels.size() == 0)
-        for (i32 index = 0; index < ir.instructions.size(); ++index) discard @target.labels.try_append();
+    if (target.labels.size() == 0) {
+        for (i32 index = 0; index < ir.instructions.size(); ++index) { discard @target.labels.try_append(); }
+    }
     for (i32 index = function.first_instruction; index < function.first_instruction + function.instruction_count; ++index) {
         ir_instruction& inst = ir.instructions[index];
         if (inst.operation == opcode::branch_false) {

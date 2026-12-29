@@ -149,7 +149,7 @@ export extern "C" fn rtTextureViewRead(
 ) -> void {
     rtvk::clear_error();
     mut rtvk::texture_view* view = rtvk::checked_texture_view(texture_view);
-    if (view == nullptr) return;
+    if (view == nullptr) { return; }
     discard rtvk::read_texture_rgba8(@*rtvk::get_current_context(), @*view, range, data, data_size);
 }
 

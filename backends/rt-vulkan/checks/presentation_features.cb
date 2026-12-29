@@ -5,8 +5,8 @@ import "vk/vulkan.cb";
 import <std::vector>;
 import <std::string_view>;
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace presentation_features_checks {
 
@@ -28,18 +28,18 @@ namespace presentation_features_checks {
 
     extern "system" fn instance_extensions(char* layer, mut u32* count, mut vk::ExtensionProperties* properties) -> vk::Result {
         mut u32 found = 0;
-        if (caps) add(properties, @found, "VK_KHR_get_surface_capabilities2");
-        if (khr) add(properties, @found, "VK_KHR_surface_maintenance1");
-        if (ext) add(properties, @found, "VK_EXT_surface_maintenance1");
+        if (caps) { add(properties, @found, "VK_KHR_get_surface_capabilities2"); }
+        if (khr) { add(properties, @found, "VK_KHR_surface_maintenance1"); }
+        if (ext) { add(properties, @found, "VK_EXT_surface_maintenance1"); }
         *count = found;
         return vk::Result::eSuccess;
     }
 
     extern "system" fn device_extensions(vk::PhysicalDevice device, char* layer, mut u32* count, mut vk::ExtensionProperties* properties) -> vk::Result {
         mut u32 found = 0;
-        if (swapchain) add(properties, @found, "VK_KHR_swapchain");
-        if (khr) add(properties, @found, "VK_KHR_swapchain_maintenance1");
-        if (ext) add(properties, @found, "VK_EXT_swapchain_maintenance1");
+        if (swapchain) { add(properties, @found, "VK_KHR_swapchain"); }
+        if (khr) { add(properties, @found, "VK_KHR_swapchain_maintenance1"); }
+        if (ext) { add(properties, @found, "VK_EXT_swapchain_maintenance1"); }
         *count = found;
         return vk::Result::eSuccess;
     }
@@ -62,29 +62,29 @@ namespace presentation_features_checks {
             case void: yield;
             default failure: return 1;
         };
-        if (extensions.size() != 3 || !selected.khr_surface || !selected.ext_surface) return 2;
+        if (extensions.size() != 3 || !selected.khr_surface || !selected.ext_surface) { return 2; }
         bool supported = @selected.select_device(nullptr) ?? {
             default failure: return 3;
         };
-        if (!supported || !std::string_view(selected.device_extension).equals("VK_KHR_swapchain_maintenance1")) return 4;
+        if (!supported || !std::string_view(selected.device_extension).equals("VK_KHR_swapchain_maintenance1")) { return 4; }
 
         khr = false;
         supported = @selected.select_device(nullptr) ?? {
             default failure: return 5;
         };
-        if (!supported || !std::string_view(selected.device_extension).equals("VK_EXT_swapchain_maintenance1")) return 6;
+        if (!supported || !std::string_view(selected.device_extension).equals("VK_EXT_swapchain_maintenance1")) { return 6; }
 
         feature = false;
         supported = @selected.select_device(nullptr) ?? {
             default failure: return 7;
         };
-        if (!supported || selected.fences()) return 8;
+        if (!supported || selected.fences()) { return 8; }
         feature = true;
         swapchain = false;
         supported = @selected.select_device(nullptr) ?? {
             default failure: return 9;
         };
-        if (supported) return 10;
+        if (supported) { return 10; }
 
         caps = false;
         @extensions.clear();
@@ -92,11 +92,11 @@ namespace presentation_features_checks {
             case void: yield;
             default failure: return 11;
         };
-        if (extensions.size() != 0 || selected.khr_surface || selected.ext_surface) return 12;
+        if (extensions.size() != 0 || selected.khr_surface || selected.ext_surface) { return 12; }
         swapchain = true;
         feature = true;
         supported = @selected.select_device(nullptr) ?? { default failure: return 13; };
-        if (!supported || selected.fences()) return 14;
+        if (!supported || selected.fences()) { return 14; }
         return 0;
     }
 

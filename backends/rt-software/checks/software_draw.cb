@@ -5,19 +5,19 @@ import <std::string_view>;
 import <std::vector>;
 import <std::error>;
 import "api/constants.cb";
-import "backends/rt-software/state.cb";
-import "backends/rt-software/lifetime.cb";
-import "backends/rt-software/image.cb";
-import "backends/rt-software/commands.cb";
-import "backends/rt-software/buffer.cb";
-import "backends/rt-software/program.cb";
+import "state.cb";
+import "lifetime.cb";
+import "image.cb";
+import "commands.cb";
+import "buffer.cb";
+import "program.cb";
 
 import "artifact.cb";
-include "tests/shaders/triangle.cb";
-import "tests/shaders/triangle.cb";
+include "shaders/triangle.cb";
+import "shaders/triangle.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace software_draw_checks {
 
@@ -37,11 +37,11 @@ namespace software_draw_checks {
         std::string_view shader = triangle_shader_fixture();
 
         rtInit(nullptr, 0);
-        if (!ok()) return 3;
+        if (!ok()) { return 3; }
         rt_program program = rtProgramCreate();
-        if (!ok() || program == nullptr) return 4;
+        if (!ok() || program == nullptr) { return 4; }
         rtProgramSetSource(program, "main", (u08*)shader.data(), shader.size());
-        if (!ok()) return 5;
+        if (!ok()) { return 5; }
         f32[18] vertex_data = {
              0.0, -0.65, 0.0, 1.0, 0.0, 0.0,
              0.65, 0.65, 0.0, 0.0, 1.0, 0.0,
@@ -62,78 +62,78 @@ namespace software_draw_checks {
         layout.inputs = &input;
         layout.input_count = 1;
         rtProgramSetLayout(program, &layout);
-        if (!ok()) return 6;
+        if (!ok()) { return 6; }
         rtProgramSetRasterState(program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid);
-        if (!ok()) return 7;
+        if (!ok()) { return 7; }
         rtProgramFinalize(program);
-        if (!ok()) return 8;
+        if (!ok()) { return 8; }
         rt_location location = rtProgramInputLocation(program, &attributes[0], 2);
-        if (!ok() || location == nullptr) return 9;
+        if (!ok() || location == nullptr) { return 9; }
 
         rt_buffer vertices = rtBufferCreate();
-        if (!ok() || vertices == nullptr) return 10;
+        if (!ok() || vertices == nullptr) { return 10; }
         rt_buffer_range binding;
         binding.size = #sizeof(f32[18]);
         rtBufferSetStorage(vertices, rt_memory_type::host_memory, binding.size);
-        if (!ok()) return 11;
+        if (!ok()) { return 11; }
         mut u08* mapped = rtBufferMap(vertices, binding);
-        if (!ok() || mapped == nullptr) return 12;
+        if (!ok() || mapped == nullptr) { return 12; }
         std::bytes::copy(mapped, &vertex_data[0], binding.size);
         rtBufferUnmap(vertices);
-        if (!ok()) return 13;
+        if (!ok()) { return 13; }
 
         rt_texture texture = rtTextureCreate();
-        if (!ok() || texture == nullptr) return 14;
+        if (!ok() || texture == nullptr) { return 14; }
         rt_extent_3d extent;
         extent.width = 128;
         extent.height = 128;
         extent.depth = 1;
         rtTextureSetStorage(texture, rt_texture_type::texture_2d, rt_format::rgba8_unorm, extent, 1);
-        if (!ok()) return 15;
+        if (!ok()) { return 15; }
         rt_texture_view view = rtTextureViewCreate();
-        if (!ok() || view == nullptr) return 16;
+        if (!ok() || view == nullptr) { return 16; }
         rt_texture_subresource_range subresource;
         subresource.aspects = rt_texture_aspect_flag::texture_aspect_color;
         subresource.mip_count = 1;
         subresource.layer_count = 1;
         rtTextureViewSetTexture(view, texture, subresource);
-        if (!ok()) return 17;
+        if (!ok()) { return 17; }
         rt_framebuffer framebuffer = rtFramebufferCreate();
-        if (!ok() || framebuffer == nullptr) return 18;
+        if (!ok() || framebuffer == nullptr) { return 18; }
         rtFramebufferSetColorView(framebuffer, view, nullptr);
-        if (!ok()) return 19;
+        if (!ok()) { return 19; }
         rt_queue queue = rtQueueCreate(rt_queue_capability::graphics);
-        if (!ok() || queue == nullptr) return 20;
+        if (!ok() || queue == nullptr) { return 20; }
         rt_command_buffer commands = rtCommandBufferCreate();
-        if (!ok() || commands == nullptr) return 21;
+        if (!ok() || commands == nullptr) { return 21; }
 
         rtCommandBufferBegin(commands, rt_command_buffer_mode::command_buffer_primary);
-        if (!ok()) return 22;
+        if (!ok()) { return 22; }
         rtCmdBeginRendering(commands, framebuffer);
-        if (!ok()) return 23;
+        if (!ok()) { return 23; }
         rtCmdClearColor(commands, nullptr, 0.1, 0.3, 0.65, 1.0);
-        if (!ok()) return 24;
+        if (!ok()) { return 24; }
         rtCmdClear(commands, rt_clear_flag::color);
-        if (!ok()) return 25;
+        if (!ok()) { return 25; }
         rtCmdSetViewport(commands, 0, 0, 128, 128, 0.0, 1.0);
-        if (!ok()) return 26;
+        if (!ok()) { return 26; }
         rtCmdSetScissor(commands, 0, 0, 128, 128);
-        if (!ok()) return 27;
+        if (!ok()) { return 27; }
         rtCmdUseProgram(commands, program);
-        if (!ok()) return 28;
+        if (!ok()) { return 28; }
         rtCmdSetVertexBuffer(commands, location, vertices, binding);
-        if (!ok()) return 29;
+        if (!ok()) { return 29; }
         rtCmdDraw(commands, 3, 1);
-        if (rtError() != rt_error::improper_usage) return 30;
+        if (rtError() != rt_error::improper_usage) { return 30; }
         rtCmdDraw(commands, 3, 0);
-        if (!ok()) return 31;
+        if (!ok()) { return 31; }
         rtCmdEndRendering(commands);
-        if (!ok()) return 32;
+        if (!ok()) { return 32; }
         rtCommandBufferEnd(commands);
-        if (!ok()) return 33;
+        if (!ok()) { return 33; }
         rtProgramDestroy(program);
-        if (rtError() != rt_error::improper_usage) return 34;
-        if (rtBufferMap(vertices, binding) != nullptr || rtError() != rt_error::improper_usage) return 35;
+        if (rtError() != rt_error::improper_usage) { return 34; }
+        if (rtBufferMap(vertices, binding) != nullptr || rtError() != rt_error::improper_usage) { return 35; }
 
         rt_texture_range whole;
         whole.aspects = rt_texture_aspect_flag::texture_aspect_color;
@@ -146,44 +146,44 @@ namespace software_draw_checks {
             default: return 36;
         };
         rtTextureViewRead(view, whole, @pixels.data(), pixels.size());
-        if (!ok() || !pixel(pixels.data(), 64, 64, 0, 0, 0, 0)) return 37;
+        if (!ok() || !pixel(pixels.data(), 64, 64, 0, 0, 0, 0)) { return 37; }
         rt_timepoint rendered = rtQueueSubmit(queue, commands);
         if (!ok() || rendered == (rt_timepoint)0) {
             clib::puts(rtErrorMessage());
             return 38;
         }
         rtQueueWait(queue, rendered);
-        if (!ok()) return 39;
+        if (!ok()) { return 39; }
         rtTextureViewRead(view, whole, @pixels.data(), pixels.size());
-        if (!ok()) return 40;
+        if (!ok()) { return 40; }
         if (!pixel(pixels.data(), 0, 0, 26, 77, 166, 255) ||
             !pixel(pixels.data(), 64, 64, 129, 65, 61, 255) ||
             !pixel(pixels.data(), 32, 32, 31, 15, 209, 255) ||
-            !pixel(pixels.data(), 95, 32, 31, 209, 15, 255)) return 41;
+            !pixel(pixels.data(), 95, 32, 31, 209, 15, 255)) { return 41; }
         usize covered = 0;
         for (usize index = 0; index < pixels.size(); index += 4) {
             if (pixels.data()[index] != 26 || pixels.data()[index + 1] != 77 ||
-                pixels.data()[index + 2] != 166) ++covered;
+                pixels.data()[index + 2] != 166) { ++covered; }
         }
-        if (covered != 3528) return 42;
-        if (!software_check_files::ppm(".build/software_draw.ppm", pixels.data(), 4)) return 60;
+        if (covered != 3528) { return 42; }
+        if (!software_check_files::ppm(".build/software_draw.ppm", pixels.data(), 4)) { return 60; }
 
         rtCommandBufferDestroy(commands);
-        if (!ok()) return 43;
+        if (!ok()) { return 43; }
         rtQueueDestroy(queue);
-        if (!ok()) return 44;
+        if (!ok()) { return 44; }
         rtFramebufferDestroy(framebuffer);
-        if (!ok()) return 45;
+        if (!ok()) { return 45; }
         rtTextureViewDestroy(view);
-        if (!ok()) return 46;
+        if (!ok()) { return 46; }
         rtTextureDestroy(texture);
-        if (!ok()) return 47;
+        if (!ok()) { return 47; }
         rtProgramDestroy(program);
-        if (!ok()) return 48;
+        if (!ok()) { return 48; }
         rtBufferDestroy(vertices);
-        if (!ok()) return 49;
+        if (!ok()) { return 49; }
         rtExit();
-        if (!ok()) return 50;
+        if (!ok()) { return 50; }
         return 0;
     }
 

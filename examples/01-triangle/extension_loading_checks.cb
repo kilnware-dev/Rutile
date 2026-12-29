@@ -1,14 +1,14 @@
 include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
-include "tests/graphics.cb";
-include "tests/check_result.cb";
+include "graphics.cb";
+include "check_result.cb";
 
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
-import "tests/graphics.cb";
-import "tests/check_result.cb";
+import "graphics.cb";
+import "check_result.cb";
 
 fn swapchain_clear() -> bool {
     return rtSwapchainCreate == nullptr && rtSwapchainDestroy == nullptr &&

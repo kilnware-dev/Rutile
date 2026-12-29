@@ -10,8 +10,8 @@ import "platform/main.cb";
 
 import "error.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace vulkan_loader_checks {
 
@@ -45,13 +45,13 @@ namespace vulkan_loader_checks {
 
     extern "system" fn check_vulkan_loader_physical_features(vk::PhysicalDevice device, mut vk::PhysicalDeviceFeatures2* features) -> void {
         queried_features = true;
-        if (features->sType != vk::StructureType::ePhysicalDeviceFeatures2 || features->pNext == nullptr) return;
+        if (features->sType != vk::StructureType::ePhysicalDeviceFeatures2 || features->pNext == nullptr) { return; }
         mut vk::PhysicalDeviceDynamicRenderingFeatures* rendering = (mut vk::PhysicalDeviceDynamicRenderingFeatures*)features->pNext;
-        if (rendering->sType != vk::StructureType::ePhysicalDeviceDynamicRenderingFeatures || rendering->pNext == nullptr) return;
+        if (rendering->sType != vk::StructureType::ePhysicalDeviceDynamicRenderingFeatures || rendering->pNext == nullptr) { return; }
         mut vk::PhysicalDeviceTimelineSemaphoreFeatures* timeline = (mut vk::PhysicalDeviceTimelineSemaphoreFeatures*)rendering->pNext;
-        if (timeline->sType != vk::StructureType::ePhysicalDeviceTimelineSemaphoreFeatures || timeline->pNext != nullptr) return;
-        if (dynamic_supported) rendering->dynamicRendering = 1;
-        if (timeline_supported) timeline->timelineSemaphore = 1;
+        if (timeline->sType != vk::StructureType::ePhysicalDeviceTimelineSemaphoreFeatures || timeline->pNext != nullptr) { return; }
+        if (dynamic_supported) { rendering->dynamicRendering = 1; }
+        if (timeline_supported) { timeline->timelineSemaphore = 1; }
     }
 
     fn exercise() -> i32 {
@@ -59,27 +59,27 @@ namespace vulkan_loader_checks {
         // clear union at byte 52, with final padding to 72; RenderingInfo is 72.
         if (#sizeof(rtvk::rendering_attachment_info) != 72 || #alignof(rtvk::rendering_attachment_info) != 8 ||
             #sizeof(rtvk::rendering_info) != 72 || #alignof(rtvk::rendering_info) != 8 ||
-            #sizeof(rtvk::clear_color) != 16 || #alignof(rtvk::clear_color) != 4) return 1;
+            #sizeof(rtvk::clear_color) != 16 || #alignof(rtvk::clear_color) != 4) { return 1; }
 
         rtvk::rendering_attachment_info attachment;
         rtvk::rendering_info begin;
         if (attachment.sType != vk::StructureType::eRenderingAttachmentInfo ||
             begin.sType != vk::StructureType::eRenderingInfo ||
             (usize)&attachment.clearValue - (usize)&attachment != 52 ||
-            (usize)&begin.pColorAttachments - (usize)&begin != 48) return 2;
+            (usize)&begin.pColorAttachments - (usize)&begin != 48) { return 2; }
 
         vk::vkGetPhysicalDeviceProperties = &check_vulkan_loader_physical_properties;
         vk::vkGetPhysicalDeviceFeatures2 = &check_vulkan_loader_physical_features;
         advertised_version = (u32)vk::Version::eApiVersion12;
-        if (rtvk::supports_graphics_features(nullptr) || queried_features) return 8;
+        if (rtvk::supports_graphics_features(nullptr) || queried_features) { return 8; }
         advertised_version = (u32)vk::Version::eApiVersion13;
         dynamic_supported = false;
-        if (rtvk::supports_graphics_features(nullptr) || !queried_features) return 9;
+        if (rtvk::supports_graphics_features(nullptr) || !queried_features) { return 9; }
         dynamic_supported = true;
         timeline_supported = false;
-        if (rtvk::supports_graphics_features(nullptr)) return 10;
+        if (rtvk::supports_graphics_features(nullptr)) { return 10; }
         timeline_supported = true;
-        if (!rtvk::supports_graphics_features(nullptr)) return 11;
+        if (!rtvk::supports_graphics_features(nullptr)) { return 11; }
 
         if (!rejects_missing("vkCreateImage") || !rejects_missing("vkDestroyImage") ||
             !rejects_missing("vkGetImageMemoryRequirements") || !rejects_missing("vkBindImageMemory") ||
@@ -96,13 +96,13 @@ namespace vulkan_loader_checks {
             !rejects_missing("vkCreateDescriptorSetLayout") || !rejects_missing("vkDestroyDescriptorSetLayout") ||
             !rejects_missing("vkCreateDescriptorPool") || !rejects_missing("vkDestroyDescriptorPool") ||
             !rejects_missing("vkAllocateDescriptorSets") || !rejects_missing("vkUpdateDescriptorSets") ||
-            !rejects_missing("vkCmdBindDescriptorSets") || !rejects_missing("vkCmdBeginRendering")) return 3;
+            !rejects_missing("vkCmdBindDescriptorSets") || !rejects_missing("vkCmdBeginRendering")) { return 3; }
 
         missing = "vkCreateSwapchainKHR";
         vk::vkGetDeviceProcAddr = &check_vulkan_loader_resolve;
-        if (!rtvk::load_device(nullptr, false)) return 4;
+        if (!rtvk::load_device(nullptr, false)) { return 4; }
         rtvk::pfn_begin_rendering begin_pass = rtvk::vkCmdBeginRendering;
-        if (begin_pass == nullptr || vk::vkCmdDraw == nullptr || vk::vkCreateSwapchainKHR != nullptr) return 5;
+        if (begin_pass == nullptr || vk::vkCmdDraw == nullptr || vk::vkCreateSwapchainKHR != nullptr) { return 5; }
         rtvk::unload_vulkan();
         if (rtvk::vkCmdBeginRendering != nullptr || vk::vkCmdEndRendering != nullptr ||
             vk::vkCreateImage != nullptr || vk::vkDestroyImage != nullptr ||
@@ -120,10 +120,10 @@ namespace vulkan_loader_checks {
             vk::vkCreateDescriptorSetLayout != nullptr || vk::vkDestroyDescriptorSetLayout != nullptr ||
             vk::vkCreateDescriptorPool != nullptr || vk::vkDestroyDescriptorPool != nullptr ||
             vk::vkAllocateDescriptorSets != nullptr || vk::vkUpdateDescriptorSets != nullptr ||
-            vk::vkCmdBindDescriptorSets != nullptr) return 6;
+            vk::vkCmdBindDescriptorSets != nullptr) { return 6; }
 
         vk::vkGetDeviceProcAddr = &check_vulkan_loader_resolve;
-        if (rtvk::load_device(nullptr, true)) return 7;
+        if (rtvk::load_device(nullptr, true)) { return 7; }
         rtvk::unload_vulkan();
         return 0;
     }

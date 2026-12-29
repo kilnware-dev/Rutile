@@ -44,7 +44,7 @@ fn cross(std::math::vec3 a, std::math::vec3 b) -> std::math::vec3 {
 
 fn normalized(std::math::vec3 value) -> std::math::vec3 {
     f32 length = sqrtf(dot(value, value));
-    if (length == 0.0) return value;
+    if (length == 0.0) { return value; }
     return make_vector(value.x / length, value.y / length, value.z / length);
 }
 
@@ -57,10 +57,10 @@ export fn camera_forward(example_camera& camera) -> std::math::vec3 {
 export fn move_camera(mut example_camera& camera, f32 dx, f32 dy, f32 forward, f32 right, f32 up, f32 delta, f32 speed, f32 sensitivity, f32 pitch_limit, bool flat_motion) {
     camera.yaw = camera.yaw + dx * sensitivity;
     camera.pitch = camera.pitch - dy * sensitivity;
-    if (camera.pitch > pitch_limit) camera.pitch = pitch_limit;
-    if (camera.pitch < -pitch_limit) camera.pitch = -pitch_limit;
+    if (camera.pitch > pitch_limit) { camera.pitch = pitch_limit; }
+    if (camera.pitch < -pitch_limit) { camera.pitch = -pitch_limit; }
     std::math::vec3 direction = camera_forward(camera);
-    if (flat_motion) direction = normalized(make_vector(direction.x, 0.0, direction.z));
+    if (flat_motion) { direction = normalized(make_vector(direction.x, 0.0, direction.z)); }
     std::math::vec3 side = normalized(cross(direction, make_vector(0.0, 1.0, 0.0)));
     std::math::vec3 motion = normalized(make_vector(direction.x * forward + side.x * right,
                                                direction.y * forward + side.y * right + up,

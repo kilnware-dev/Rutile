@@ -14,12 +14,14 @@ fn float_value(ir_module& ir, i32 type) -> bool {
 }
 
 export fn arithmetic_supported(ir_module& ir, ir_instruction& inst) -> bool {
-    if (inst.operation == opcode::negate)
+    if (inst.operation == opcode::negate) {
         return float_value(ir, inst.type);
+    }
     i32 left = ir.instructions[inst.a].type;
     i32 right = ir.instructions[inst.b].type;
-    if (inst.operation == opcode::multiply && ir.types[left].kind == type_kind::matrix)
+    if (inst.operation == opcode::multiply && ir.types[left].kind == type_kind::matrix) {
         return float_value(ir, right);
+    }
     return float_value(ir, left) && float_value(ir, right);
 }
 
@@ -30,7 +32,7 @@ fn splat(mut spirv_module& target, ir_module& ir, i32 type, u32 scalar) -> u32 !
     @target.body.header((u32)spv::composite_construct, (u32)width + 2);
     @target.body.word(composite);
     @target.body.word(value);
-    for (i32 index = 0; index < width; ++index) @target.body.word(scalar);
+    for (i32 index = 0; index < width; ++index) { @target.body.word(scalar); }
     return value;
 }
 
@@ -51,7 +53,7 @@ export fn lower_arithmetic(mut spirv_module& target, ir_module& ir, ir_instructi
         case opcode::subtract: operation = spv::fsub; break;
         case opcode::multiply:
             operation = spv::fmul;
-            if (ir.types[lhs].kind == type_kind::matrix) operation = spv::matrix_times_vector;
+            if (ir.types[lhs].kind == type_kind::matrix) { operation = spv::matrix_times_vector; }
             else if (lhs != rhs) {
                 operation = spv::vector_times_scalar;
                 if (ir.types[lhs].kind != type_kind::vector) {
@@ -63,7 +65,7 @@ export fn lower_arithmetic(mut spirv_module& target, ir_module& ir, ir_instructi
             break;
         case opcode::divide:
             operation = spv::fdiv;
-            if (lhs != rhs) right = splat(@target, ir, lhs, right);
+            if (lhs != rhs) { right = splat(@target, ir, lhs, right); }
             break;
         case opcode::dot: operation = spv::dot; break;
         case opcode::equal: operation = spv::f_ord_equal; break;

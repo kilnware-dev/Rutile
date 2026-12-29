@@ -20,8 +20,9 @@ export class words {
 
     fn op(mut this, u32 operation, initializer_list<u32> operands) ! std::allocation_failure | std::overflow {
         @this.header(operation, (u32)operands.size());
-        for (usize index = 0; index < operands.size(); ++index)
+        for (usize index = 0; index < operands.size(); ++index) {
             @this.word(operands.data()[index]);
+        }
     }
 
     fn text(mut this, std::string_view value) ! std::allocation_failure | std::overflow {

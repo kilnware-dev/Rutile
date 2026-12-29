@@ -50,7 +50,7 @@ namespace rtvk {
         for (i32 index = 0; index < ir.functions.size(); ++index) {
             ir_function& function = ir.functions[index];
             if (function.stage == shader_stage::helper) { continue; }
-            if (!names.find(function.name).equals(requested)) continue;
+            if (!names.find(function.name).equals(requested)) { continue; }
             if (function.stage == shader_stage::vertex) {
                 if (vertex != -1) {
                     set_error(rt_error::shader_link_failed, "duplicate vertex stage");

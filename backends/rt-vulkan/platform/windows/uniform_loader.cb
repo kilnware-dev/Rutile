@@ -4,19 +4,19 @@ namespace rtvk {
 
     export fn load_uniform_device(vk::Device device) -> bool {
         vk::vkCreateDescriptorSetLayout = (vk::PFN_CreateDescriptorSetLayout)vk::vkGetDeviceProcAddr(device, "vkCreateDescriptorSetLayout");
-        if (vk::vkCreateDescriptorSetLayout == nullptr) return false;
+        if (vk::vkCreateDescriptorSetLayout == nullptr) { return false; }
         vk::vkDestroyDescriptorSetLayout = (vk::PFN_DestroyDescriptorSetLayout)vk::vkGetDeviceProcAddr(device, "vkDestroyDescriptorSetLayout");
-        if (vk::vkDestroyDescriptorSetLayout == nullptr) return false;
+        if (vk::vkDestroyDescriptorSetLayout == nullptr) { return false; }
         vk::vkCreateDescriptorPool = (vk::PFN_CreateDescriptorPool)vk::vkGetDeviceProcAddr(device, "vkCreateDescriptorPool");
-        if (vk::vkCreateDescriptorPool == nullptr) return false;
+        if (vk::vkCreateDescriptorPool == nullptr) { return false; }
         vk::vkDestroyDescriptorPool = (vk::PFN_DestroyDescriptorPool)vk::vkGetDeviceProcAddr(device, "vkDestroyDescriptorPool");
-        if (vk::vkDestroyDescriptorPool == nullptr) return false;
+        if (vk::vkDestroyDescriptorPool == nullptr) { return false; }
         vk::vkAllocateDescriptorSets = (vk::PFN_AllocateDescriptorSets)vk::vkGetDeviceProcAddr(device, "vkAllocateDescriptorSets");
-        if (vk::vkAllocateDescriptorSets == nullptr) return false;
+        if (vk::vkAllocateDescriptorSets == nullptr) { return false; }
         vk::vkUpdateDescriptorSets = (vk::PFN_UpdateDescriptorSets)vk::vkGetDeviceProcAddr(device, "vkUpdateDescriptorSets");
-        if (vk::vkUpdateDescriptorSets == nullptr) return false;
+        if (vk::vkUpdateDescriptorSets == nullptr) { return false; }
         vk::vkCmdBindDescriptorSets = (vk::PFN_CmdBindDescriptorSets)vk::vkGetDeviceProcAddr(device, "vkCmdBindDescriptorSets");
-        if (vk::vkCmdBindDescriptorSets == nullptr) return false;
+        if (vk::vkCmdBindDescriptorSets == nullptr) { return false; }
         return true;
     }
 

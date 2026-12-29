@@ -14,8 +14,8 @@ import "resource/command_buffer/bindings.cb";
 import "resource/command_buffer/lifecycle.cb";
 import "vk/vulkan.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace sampler_checks {
 
@@ -38,12 +38,12 @@ namespace sampler_checks {
     }
 
     extern "system" fn check_sampler_destroy(vk::Device device, vk::Sampler resource, vk::AllocationCallbacks* allocator) -> void {
-        if (resource == (vk::Sampler)(usize)0xdead) poison_destroyed += 1;
-        if (resource != nullptr) destroys += 1;
+        if (resource == (vk::Sampler)(usize)0xdead) { poison_destroyed += 1; }
+        if (resource != nullptr) { destroys += 1; }
     }
 
     extern "system" fn check_sampler_wait(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
-        if (fail_wait) return vk::Result::eErrorOutOfHostMemory;
+        if (fail_wait) { return vk::Result::eErrorOutOfHostMemory; }
         return vk::Result::eSuccess;
     }
 
@@ -78,25 +78,25 @@ namespace sampler_checks {
         range.aspects = rt_texture_aspect_flag::texture_aspect_color;
         range.mip_count = 1;
         range.layer_count = 1;
-        if (!@view.set_texture(&storage, range)) return 9;
+        if (!@view.set_texture(&storage, range)) { return 9; }
         rtvk::command_buffer commands(@ctx);
         rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary);
         // These are record-lifetime tests only; neither shader locations nor
         // rendering submission are fabricated by this fixture.
         rtvk::command_buffer_bind_sampler(@commands, nullptr, &foreign);
-        if (rtvk::error() != rt_error::improper_usage || commands.first != nullptr || foreign.recorded()) return 10;
+        if (rtvk::error() != rt_error::improper_usage || commands.first != nullptr || foreign.recorded()) { return 10; }
         rtvk::clear_error();
         rtvk::command_buffer_bind_sampler(@commands, nullptr, &resource);
         rtvk::command_buffer_bind_texture(@commands, nullptr, &view);
         rtvk::command_buffer_bind_texture(@commands, nullptr, &view);
-        if (rtvk::error() != rt_error::success || !resource.recorded() || !view.recorded() || !storage.viewed()) return 11;
+        if (rtvk::error() != rt_error::success || !resource.recorded() || !view.recorded() || !storage.viewed()) { return 11; }
         usize before = creates;
-        if (@resource.set_address(rt_address_mode::repeat, rt_address_mode::repeat, rt_address_mode::repeat) || creates != before) return 12;
+        if (@resource.set_address(rt_address_mode::repeat, rt_address_mode::repeat, rt_address_mode::repeat) || creates != before) { return 12; }
         rtvk::clear_error();
-        if (@view.set_texture(nullptr, range) || view.native_handle() == nullptr) return 13;
+        if (@view.set_texture(nullptr, range) || view.native_handle() == nullptr) { return 13; }
         rtvk::command_buffer_reset(@commands);
-        if (resource.recorded() || view.recorded() || !storage.viewed()) return 14;
-        if (!@view.set_texture(nullptr, range) || storage.viewed()) return 15;
+        if (resource.recorded() || view.recorded() || !storage.viewed()) { return 14; }
+        if (!@view.set_texture(nullptr, range) || storage.viewed()) { return 15; }
         return 0;
     }
 
@@ -109,31 +109,31 @@ namespace sampler_checks {
         vk::vkWaitSemaphores = &check_sampler_wait;
         vk::vkGetPhysicalDeviceProperties = &check_sampler_properties;
         rtvk::sampler s(@ctx);
-        if (!@s.initialize() || ctx.live_samplers != 1 || creates != 1 || destroys != 0) return 1;
+        if (!@s.initialize() || ctx.live_samplers != 1 || creates != 1 || destroys != 0) { return 1; }
         if (last.magFilter != vk::Filter::eLinear || last.minFilter != vk::Filter::eLinear || last.maxLod != 0.0 ||
-            last.addressModeU != vk::SamplerAddressMode::eRepeat || last.anisotropyEnable != 0) return 2;
+            last.addressModeU != vk::SamplerAddressMode::eRepeat || last.anisotropyEnable != 0) { return 2; }
         vk::Sampler original = s.native_handle();
         fail_create = true;
-        if (@s.set_filter(rt_filter::nearest, rt_filter::linear, rt_mip_filter::linear) || s.native_handle() != original || destroys != 0 || poison_destroyed != 0) return 3;
+        if (@s.set_filter(rt_filter::nearest, rt_filter::linear, rt_mip_filter::linear) || s.native_handle() != original || destroys != 0 || poison_destroyed != 0) { return 3; }
         rtvk::clear_error();
         fail_create = false;
         if (!@s.set_address(rt_address_mode::clamp, rt_address_mode::mirror, rt_address_mode::repeat) ||
             last.magFilter != vk::Filter::eLinear || last.addressModeU != vk::SamplerAddressMode::eClampToEdge ||
-            last.addressModeV != vk::SamplerAddressMode::eMirroredRepeat || destroys != 1) return 4;
+            last.addressModeV != vk::SamplerAddressMode::eMirroredRepeat || destroys != 1) { return 4; }
         ctx.submitted = 1;
         @s.mark_used(1);
         original = s.native_handle();
         fail_wait = true;
-        if (@s.set_lod(0.0, 1.0, 0.0) || s.native_handle() != original || destroys != 2) return 5;
+        if (@s.set_lod(0.0, 1.0, 0.0) || s.native_handle() != original || destroys != 2) { return 5; }
         fail_wait = false;
         rtvk::clear_error();
         @s.retain_recording();
         usize before = creates;
-        if (@s.set_lod(0.0, 1.0, 0.0) || creates != before) return 6;
+        if (@s.set_lod(0.0, 1.0, 0.0) || creates != before) { return 6; }
         @s.release_recording();
         rtvk::clear_error();
-        if (!@s.set_lod(0.0, 1.0, 0.25) || last.maxLod != 1.0 || last.mipLodBias != 0.25 || destroys != 3) return 7;
-        if (@s.set_anisotropy(2.0) || rtvk::error() != rt_error::feature_not_supported) return 8;
+        if (!@s.set_lod(0.0, 1.0, 0.25) || last.maxLod != 1.0 || last.mipLodBias != 0.25 || destroys != 3) { return 7; }
+        if (@s.set_anisotropy(2.0) || rtvk::error() != rt_error::feature_not_supported) { return 8; }
         rtvk::clear_error();
         return recorded_resources(@ctx, @other, @s);
     }

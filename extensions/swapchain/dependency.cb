@@ -10,12 +10,12 @@ namespace rt::detail {
 
     export fn retain_swapchain_dependency() -> bool {
         // GLFW cannot become callable until the required extension is loaded.
-        if (rtSwapchainCreate == nullptr || swapchain_dependents == usize::max) return false;
+        if (rtSwapchainCreate == nullptr || swapchain_dependents == usize::max) { return false; }
         ++swapchain_dependents;
         return true;
     }
 
     export fn release_swapchain_dependency() {
-        if (swapchain_dependents != 0) --swapchain_dependents;
+        if (swapchain_dependents != 0) { --swapchain_dependents; }
     }
 }

@@ -9,17 +9,17 @@ export extern "C" dynamic fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLF
 
 export namespace rt {
     export fn rtUnload_EXT_GLFW() -> void {
-        if (rtInit_EXT_GLFW != nullptr) detail::release_swapchain_dependency();
+        if (rtInit_EXT_GLFW != nullptr) { detail::release_swapchain_dependency(); }
         rtInit_EXT_GLFW = nullptr;
         rtSwapchainBindGLFW = nullptr;
     }
 
     export fn rtLoad_EXT_GLFW() -> bool {
-        if (rtInit_EXT_GLFW != nullptr) return true;
+        if (rtInit_EXT_GLFW != nullptr) { return true; }
         var init = ((extern "C" fn(get_proc) -> bool)*)GetProcAddress("rtInit_EXT_GLFW");
         var bind = ((extern "C" fn(rt_swapchain, mut GLFWwindow*) -> void)*)GetProcAddress("rtSwapchainBindGLFW");
-        if (init == nullptr || bind == nullptr) return false;
-        if (!detail::retain_swapchain_dependency()) return false;
+        if (init == nullptr || bind == nullptr) { return false; }
+        if (!detail::retain_swapchain_dependency()) { return false; }
         if (!detail::register_extension_cleanup(&rtUnload_EXT_GLFW)) {
             detail::release_swapchain_dependency();
             return false;

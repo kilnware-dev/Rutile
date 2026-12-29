@@ -103,7 +103,7 @@ namespace rtvk {
             barrier.oldLayout = previous.layout;
             barrier.srcAccessMask = previous.access;
             color_source_stage = previous.stage;
-            if (color_source_stage == 0) color_source_stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe;
+            if (color_source_stage == 0) { color_source_stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe; }
         }
         mut vk::ImageSubresourceRange& range = barrier.subresourceRange;
         range.aspectMask = (u32)vk::ImageAspectFlagBits::eColor;
@@ -117,7 +117,7 @@ namespace rtvk {
         attachment.imageView = target.color_native;
         attachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
         attachment.loadOp = vk::AttachmentLoadOp::eClear;
-        if (!pass.cleared) attachment.loadOp = vk::AttachmentLoadOp::eLoad;
+        if (!pass.cleared) { attachment.loadOp = vk::AttachmentLoadOp::eLoad; }
         attachment.storeOp = vk::AttachmentStoreOp::eStore;
         mut clear_color& clear = attachment.clearValue;
         clear.r = pass.clear.r;
@@ -146,14 +146,14 @@ namespace rtvk {
             depth_range.layerCount = 1;
             u32 depth_stages = (u32)vk::PipelineStageFlagBits::eEarlyFragmentTests | (u32)vk::PipelineStageFlagBits::eLateFragmentTests;
             u32 source_stage = previous.stage;
-            if (source_stage == 0) source_stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe;
+            if (source_stage == 0) { source_stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe; }
             vk::vkCmdPipelineBarrier(target.command, source_stage, depth_stages,
                 0, 0, nullptr, 0, nullptr, 1, &depth_barrier);
 
             depth_attachment.imageView = depth_view->native_handle();
             depth_attachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
             depth_attachment.loadOp = vk::AttachmentLoadOp::eClear;
-            if (!pass.depth_cleared) depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
+            if (!pass.depth_cleared) { depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad; }
             depth_attachment.storeOp = vk::AttachmentStoreOp::eStore;
             // VkClearValue begins with an f32 depth and a u32 stencil.
             // Our ABI view stores the depth at offset zero; stencil is zero.
@@ -179,9 +179,10 @@ namespace rtvk {
             graphics_draw& draw = pass.draws.data()[index];
             program& shader = *draw.shader;
             vk::vkCmdBindPipeline(target.command, vk::PipelineBindPoint::eGraphics, draw.pipeline);
-            if (draw.descriptor != nullptr)
+            if (draw.descriptor != nullptr) {
                 vk::vkCmdBindDescriptorSets(target.command, vk::PipelineBindPoint::eGraphics,
                     shader.pipeline_layout(), 0, 1, &draw.descriptor, 0, nullptr);
+            }
             vk::vkCmdSetViewport(target.command, 0, 1, &draw.viewport);
             vk::vkCmdSetScissor(target.command, 0, 1, &draw.scissor);
             vk::DeviceSize offset = (vk::DeviceSize)draw.vertex_range.offset;

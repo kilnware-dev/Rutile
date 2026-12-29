@@ -207,7 +207,7 @@ def generate(root, out):
             changed=False
             for n in list(selected):
                 if deps[n]-selected-core-set(PRIMITIVES): selected.remove(n); changed=True
-        write(Path('platform')/(group+'.cb'),'include "../vulkan.cb";\nexport import "../vulkan.cb";\nnamespace vk {\n'+ordered(selected)+'\n}\n')
+        write(Path('platform')/(group+'.cb'),'include "vk/vulkan.cb";\nexport import "vk/vulkan.cb";\nnamespace vk {\n'+ordered(selected)+'\n}\n')
     # Numeric values are emitted as an auditable registry inventory until constant syntax is verified.
     vals=[]
     for group,entries in sorted(enum_groups.items()):

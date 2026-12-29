@@ -15,7 +15,7 @@ namespace rtvk {
         }
 
         fn wait(mut this, vk::Device device) -> bool {
-            if (!this.pending) return true;
+            if (!this.pending) { return true; }
             vk::Result result = vk::vkWaitForFences(device, 1, &this.fence, 1, u64::max);
             if (result != vk::Result::eSuccess) {
                 return vk_check(result, "wait present fence");
@@ -25,15 +25,15 @@ namespace rtvk {
         }
 
         fn prepare(mut this, vk::Device device) -> bool {
-            if (!@this.wait(device)) return false;
-            if (!this.needs_reset) return true;
-            if (!vk_check(vk::vkResetFences(device, 1, &this.fence), "reset present fence")) return false;
+            if (!@this.wait(device)) { return false; }
+            if (!this.needs_reset) { return true; }
+            if (!vk_check(vk::vkResetFences(device, 1, &this.fence), "reset present fence")) { return false; }
             this.needs_reset = false;
             return true;
         }
 
         fn submit(mut this, vk::Queue queue, mut vk::PresentInfoKHR& info) -> vk::Result {
-            if (this.fence == nullptr) return vk::vkQueuePresentKHR(queue, &info);
+            if (this.fence == nullptr) { return vk::vkQueuePresentKHR(queue, &info); }
 
             vk::SwapchainPresentFenceInfoKHR completion;
             completion.pNext = info.pNext;
@@ -56,7 +56,7 @@ namespace rtvk {
         }
 
         fn release(mut this, vk::Device device) {
-            if (this.fence != nullptr) vk::vkDestroyFence(device, this.fence, nullptr);
+            if (this.fence != nullptr) { vk::vkDestroyFence(device, this.fence, nullptr); }
             this.fence = nullptr;
             this.pending = false;
             this.needs_reset = false;

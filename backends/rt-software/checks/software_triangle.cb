@@ -4,21 +4,21 @@ import <clib>;
 import <std::error>;
 import <std::string_view>;
 import <std::vector>;
-include "backends/rt-software/interpreter/reader.cb";
-include "backends/rt-software/interpreter/raster.cb";
-import "backends/rt-software/interpreter/reader.cb";
-import "backends/rt-software/interpreter/module.cb";
-import "backends/rt-software/interpreter/invocation.cb";
-import "backends/rt-software/interpreter/raster.cb";
+include "interpreter/reader.cb";
+include "interpreter/raster.cb";
+import "interpreter/reader.cb";
+import "interpreter/module.cb";
+import "interpreter/invocation.cb";
+import "interpreter/raster.cb";
 
 import "artifact.cb";
-include "tests/shaders/triangle.cb";
-include "tests/shaders/position_read.cb";
-import "tests/shaders/triangle.cb";
-import "tests/shaders/position_read.cb";
+include "shaders/triangle.cb";
+include "shaders/position_read.cb";
+import "shaders/triangle.cb";
+import "shaders/position_read.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace software_triangle_checks {
 
@@ -34,14 +34,15 @@ namespace software_triangle_checks {
         ir_invocation invocation = begin_invocation(program, 0);
         i32 input = program.locals.data()[(usize)program.functions.data()[0].first_local].type;
         set_parameter(@invocation, 0, input, &point[0], 6);
-        for (usize i = 0; i < 64 && !invocation.complete; ++i) step(@invocation);
+        for (usize i = 0; i < 64 && !invocation.complete; ++i) { step(@invocation); }
         ir_value_view output = inspect_result(invocation) ?? {
             case ir_value_view view: yield view;
             default: raise raster_failure("vertex result unavailable");
         };
         if (output.count != 7 || output.data[0].floating != x || output.data[1].floating != y ||
-            output.data[2].floating != 0.0 || output.data[3].floating != 1.0)
+            output.data[2].floating != 0.0 || output.data[3].floating != 1.0) {
             raise raster_failure("incorrect vertex Position");
+        }
         raster_vertex result;
         result.x = output.data[0].floating;
         result.y = output.data[1].floating;
@@ -49,9 +50,10 @@ namespace software_triangle_checks {
         result.w = output.data[3].floating;
         for (usize i = 0; i < 3; ++i) {
             f32 expected = 0.0;
-            if (i == lane) expected = 1.0;
-            if (output.data[4 + i].floating != expected)
+            if (i == lane) { expected = 1.0; }
+            if (output.data[4 + i].floating != expected) {
                 raise raster_failure("incorrect vertex varying");
+            }
             result.varyings[i] = output.data[4 + i].floating;
         }
         return result;
@@ -60,7 +62,7 @@ namespace software_triangle_checks {
     fn exercise(std::string_view artifact, bool reject_position) -> i32 {
         ir_module program = read_ir(artifact) ?? { default: return 2; };
         if (program.functions.size() != 2 || program.functions.data()[0].stage != 1 ||
-            program.functions.data()[1].stage != 2) return 3;
+            program.functions.data()[1].stage != 2) { return 3; }
         raster_vertex a = vertex(program, 0.0, -0.65, 0) ?? { default: return 4; };
         raster_vertex b = vertex(program, 0.65, 0.65, 1) ?? { default: return 5; };
         raster_vertex c = vertex(program, -0.65, 0.65, 2) ?? { default: return 6; };
@@ -77,7 +79,7 @@ namespace software_triangle_checks {
         if (reject_position) {
             discard raster_triangle(program, 1, a, b, c, pixels, 16384, 128, 128, 64, true) ?? {
                 case raster_failure failure: {
-                    if (failure.reason == "fragment Position is unavailable in reference rasterizer") return 0;
+                    if (failure.reason == "fragment Position is unavailable in reference rasterizer") { return 0; }
                     return 12;
                 }
                 default: return 13;
@@ -85,20 +87,22 @@ namespace software_triangle_checks {
             return 14;
         }
         usize written = raster_triangle(program, 1, a, b, c, pixels, 16384, 128, 128, 64, true) ?? { default: return 7; };
-        if (written != 3528) return 8;
+        if (written != 3528) { return 8; }
         if (pixels[0].depth != 1.0 || !near(pixels[0].color[0], 0.1) ||
-            !near(pixels[0].color[1], 0.3) || !near(pixels[0].color[2], 0.65)) return 9;
+            !near(pixels[0].color[1], 0.3) || !near(pixels[0].color[2], 0.65)) { return 9; }
         // Independent analytic barycentric values at the center sample (64.5,64.5).
         raster_pixel& center = pixels[64 * 128 + 64];
         if (center.depth != 0.0 || !near(center.color[0], 0.5060096) ||
-            !near(center.color[1], 0.2530048) || !near(center.color[2], 0.2409856) || center.color[3] != 1.0) return 10;
+            !near(center.color[1], 0.2530048) || !near(center.color[2], 0.2409856) || center.color[3] != 1.0) { return 10; }
         std::vector<u08> rgb;
         @rgb.resize(128 * 128 * 3) ?? { case void: yield; default: return 15; };
         mut u08* rgb_bytes = @rgb.data();
-        for (usize index = 0; index < 16384; ++index)
-            for (usize lane = 0; lane < 3; ++lane)
+        for (usize index = 0; index < 16384; ++index) {
+            for (usize lane = 0; lane < 3; ++lane) {
                 rgb_bytes[index * 3 + lane] = (u08)(pixels[index].color[lane] * 255.0 + 0.5);
-        if (!software_check_files::ppm(".build/software_reference.ppm", rgb.data(), 3)) return 16;
+            }
+        }
+        if (!software_check_files::ppm(".build/software_reference.ppm", rgb.data(), 3)) { return 16; }
         return 0;
     }
 

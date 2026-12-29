@@ -129,27 +129,30 @@ fn copy_components(mut ir_invocation& invocation, ir_slot destination, ir_slot s
 }
 
 fn truncate_frame_storage(mut ir_invocation& invocation, usize locals, usize values, usize components) {
-    while (invocation.locals.size() > locals) @invocation.locals.pop_back();
-    while (invocation.values.size() > values) @invocation.values.pop_back();
-    while (invocation.components.size() > components) @invocation.components.pop_back();
+    while (invocation.locals.size() > locals) { @invocation.locals.pop_back(); }
+    while (invocation.values.size() > values) { @invocation.values.pop_back(); }
+    while (invocation.components.size() > components) { @invocation.components.pop_back(); }
 }
 
 // Save argument descriptors before growing any arena. Descriptors contain
 // component offsets, not pointers into vector allocations.
 fn enter_call(mut ir_invocation& invocation, ir_instruction& instruction) ! execution_failure | std::allocation_failure | std::overflow {
     i32 target_id = instruction.operands[0];
-    if (target_id < 0 || target_id >= invocation.function_id)
+    if (target_id < 0 || target_id >= invocation.function_id) {
         raise invalid(invocation, "invalid helper target");
+    }
     ir_function& target = invocation.program->functions.data()[(usize)target_id];
     if (target.stage != 0 || target.parameter_count > 3 || target.result != instruction.type ||
-        invocation.program->types.data()[(usize)target.result].kind == ir_type_kind::void_type)
+        invocation.program->types.data()[(usize)target.result].kind == ir_type_kind::void_type) {
         raise invalid(invocation, "invalid helper signature");
+    }
     ir_slot[3] arguments;
     for (i32 index = 0; index < target.parameter_count; ++index) {
         ir_slot source = value_slot(invocation, instruction.operands[(usize)index + 1], false);
         i32 parameter_type = invocation.program->locals.data()[(usize)(target.first_local + index)].type;
-        if (source.type != parameter_type)
+        if (source.type != parameter_type) {
             raise invalid(invocation, "helper argument type mismatch");
+        }
         arguments[(usize)index] = source;
     }
 
@@ -185,31 +188,35 @@ fn enter_call(mut ir_invocation& invocation, ir_instruction& instruction) ! exec
 
 fn return_step(mut ir_invocation& invocation, ir_instruction& instruction) ! execution_failure {
     ir_function& function = invocation.program->functions.data()[(usize)invocation.function_id];
-    if (invocation.program->types.data()[(usize)instruction.type].kind != ir_type_kind::void_type)
+    if (invocation.program->types.data()[(usize)instruction.type].kind != ir_type_kind::void_type) {
         raise invalid(invocation, "invalid return instruction");
+    }
     bool has_value = invocation.program->types.data()[(usize)function.result].kind != ir_type_kind::void_type;
     ir_slot source;
     if (has_value) {
         source = value_slot(invocation, instruction.operands[0], false);
-        if (source.type != function.result)
+        if (source.type != function.result) {
             raise invalid(invocation, "return type mismatch");
+        }
     } else if (instruction.operands[0] != -1) {
         raise invalid(invocation, "unexpected return operand");
     }
     if (invocation.frames.empty()) {
-        if (has_value) copy_components(@invocation, invocation.result, source);
+        if (has_value) { copy_components(@invocation, invocation.result, source); }
         invocation.result.ready = true;
         invocation.complete = true;
         return;
     }
-    if (!has_value)
+    if (!has_value) {
         raise invalid(invocation, "helper without a return value");
+    }
     ir_call_frame caller = invocation.frames.data()[invocation.frames.size() - 1];
     ir_function& definition = invocation.program->functions.data()[(usize)caller.function];
     usize destination_index = caller.value_base + (usize)(caller.instruction - definition.first_instruction);
     ir_slot destination = invocation.values.data()[destination_index];
-    if (destination.type != source.type || destination.count != source.count)
+    if (destination.type != source.type || destination.count != source.count) {
         raise invalid(invocation, "helper result type mismatch");
+    }
     copy_components(@invocation, destination, source);
     mut ir_slot* values = @invocation.values.data();
     values[destination_index].ready = true;
@@ -311,7 +318,7 @@ fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::alloca
     if (operation == ir_opcode::literal) {
         if (output.count != 1) { raise invalid(invocation, "invalid literal type"); }
         std::string_view text;
-        if (type.kind != ir_type_kind::floating) text = program.spelling(instruction.literal);
+        if (type.kind != ir_type_kind::floating) { text = program.spelling(instruction.literal); }
         data[output.offset] = literal_value(invocation.function_id, invocation.next_instruction,
             type.kind, instruction.floating_bits, text);
         output.ready = true;
@@ -404,8 +411,9 @@ fn execute_step(mut ir_invocation& invocation) ! execution_failure | std::alloca
         if (operation == ir_opcode::multiply && left_type.kind == ir_type_kind::matrix) {
             if (left_type.width != 4 || type.kind != ir_type_kind::vector || type.width != 4 ||
                 left_type.element != type.element || right.type != output.type ||
-                program.types.data()[(usize)type.element].kind != ir_type_kind::floating || left.count != 16 || output.count != 4)
+                program.types.data()[(usize)type.element].kind != ir_type_kind::floating || left.count != 16 || output.count != 4) {
                 raise invalid(invocation, "unsupported matrix multiplication shape");
+            }
             multiply_mat4_vector(data + left.offset, data + right.offset, data + output.offset);
             output.ready = true;
             invocation.next_instruction = pc + 1;

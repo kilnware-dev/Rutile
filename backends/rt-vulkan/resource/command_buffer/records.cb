@@ -295,9 +295,9 @@ namespace rtvk {
                 graphics_resource_use& use = this.draws.data()[index];
                 @use.shader->mark_used(next);
                 @use.vertices->mark_used(next);
-                if (use.uniform_buffer != nullptr) @use.uniform_buffer->mark_used(next);
+                if (use.uniform_buffer != nullptr) { @use.uniform_buffer->mark_used(next); }
             }
-            if (this.transfers != nullptr) @this.transfers->mark_submitted(next);
+            if (this.transfers != nullptr) { @this.transfers->mark_submitted(next); }
             if (this.color != nullptr) {
                 mut texture* storage = this.color->owned_texture();
                 @storage->commit_access(vk::ImageLayout::eColorAttachmentOptimal,

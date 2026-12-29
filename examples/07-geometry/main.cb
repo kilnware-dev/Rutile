@@ -4,9 +4,9 @@ include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 
-include "examples/shared/backend.cb";
-include "examples/shared/options.cb";
-include "examples/shared/window.cb";
+include "shared/backend.cb";
+include "shared/options.cb";
+include "shared/window.cb";
 
 import <clib>;
 import <std::fs>;
@@ -20,18 +20,18 @@ import <std::error>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
-import "examples/shared/backend.cb";
-import "examples/shared/options.cb";
-import "examples/shared/window.cb";
+import "shared/backend.cb";
+import "shared/options.cb";
+import "shared/window.cb";
 
 fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! var {
     std::fs::file<std::fs::mode::read> input(path);
     std::byte[4096] chunk;
     while (true) {
         usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
-        if (count == 0) break;
+        if (count == 0) { break; }
         usize offset = bytes.size();
-        if (count > 16 * 1024 * 1024 - offset) return false;
+        if (count > 16 * 1024 * 1024 - offset) { return false; }
         @bytes.resize(offset + count) ?? {
             case void: yield;
             default failure: raise $failure;
@@ -56,11 +56,11 @@ class geometry_resources {
     fn geometry_resources() {}
 
     fn ~geometry_resources() {
-        if (this.commands != nullptr) rt::CommandBuffer::Destroy(this.commands);
-        if (this.queue != nullptr) rt::Queue::Destroy(this.queue);
-        if (this.program != nullptr) rt::Program::Destroy(this.program);
-        if (this.vertices != nullptr) rt::Buffer::Destroy(this.vertices);
-        if (this.swapchain != nullptr) rt::Swapchain::Destroy(this.swapchain);
+        if (this.commands != nullptr) { rt::CommandBuffer::Destroy(this.commands); }
+        if (this.queue != nullptr) { rt::Queue::Destroy(this.queue); }
+        if (this.program != nullptr) { rt::Program::Destroy(this.program); }
+        if (this.vertices != nullptr) { rt::Buffer::Destroy(this.vertices); }
+        if (this.swapchain != nullptr) { rt::Swapchain::Destroy(this.swapchain); }
     }
 }
 
@@ -93,27 +93,27 @@ fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize
 
     geometry_resources resources;
     resources.swapchain = rt::Swapchain::Create();
-    if (!render_ok() || resources.swapchain == nullptr) return 1;
+    if (!render_ok() || resources.swapchain == nullptr) { return 1; }
     rtSwapchainBindGLFW(resources.swapchain, window);
-    if (!render_ok()) return 1;
+    if (!render_ok()) { return 1; }
 
     resources.program = rt::Program::Create();
-    if (!render_ok() || resources.program == nullptr) return 1;
+    if (!render_ok() || resources.program == nullptr) { return 1; }
     rt::Program::SetSource(resources.program, "main", (u08*)shader.data(), shader.size());
-    if (!render_ok()) return 1;
+    if (!render_ok()) { return 1; }
     rt::Program::SetLayout(resources.program, &layout);
-    if (!render_ok()) return 1;
+    if (!render_ok()) { return 1; }
     rt::Program::SetRasterState(resources.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid);
-    if (!render_ok()) return 1;
+    if (!render_ok()) { return 1; }
     rt::Program::Finalize(resources.program);
-    if (!render_ok()) return 1;
+    if (!render_ok()) { return 1; }
     rt::location vertex_binding = rt::Program::InputLocation(resources.program, &attributes[0], 2);
-    if (!render_ok() || vertex_binding == nullptr) return 1;
+    if (!render_ok() || vertex_binding == nullptr) { return 1; }
 
     resources.vertices = rt::Buffer::Create();
-    if (!render_ok() || resources.vertices == nullptr) return 1;
+    if (!render_ok() || resources.vertices == nullptr) { return 1; }
     rt::Buffer::SetStorage(resources.vertices, rt_memory_type::host_memory, range.size);
-    if (!render_ok()) return 1;
+    if (!render_ok()) { return 1; }
     mut u08* mapped = rt::Buffer::Map(resources.vertices, range);
     if (mapped == nullptr) {
         discard render_ok();
@@ -125,12 +125,12 @@ fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize
     }
     std::bytes::copy(mapped, &vertex_data[0], range.size);
     rt::Buffer::Unmap(resources.vertices);
-    if (!render_ok()) return 1;
+    if (!render_ok()) { return 1; }
 
     resources.queue = rt::Queue::Create(rt_queue_capability::graphics);
-    if (!render_ok() || resources.queue == nullptr) return 1;
+    if (!render_ok() || resources.queue == nullptr) { return 1; }
     resources.commands = rt::CommandBuffer::Create();
-    if (!render_ok() || resources.commands == nullptr) return 1;
+    if (!render_ok() || resources.commands == nullptr) { return 1; }
 
     i32 last_width = 0;
     i32 last_height = 0;
@@ -140,17 +140,17 @@ fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize
         i32 width = 0;
         i32 height = 0;
         glfwGetFramebufferSize(window, &width, &height);
-        if (width <= 0 || height <= 0) continue;
+        if (width <= 0 || height <= 0) { continue; }
 
         if (width != last_width || height != last_height) {
             rt::Swapchain::Resize(resources.swapchain, (u32)width, (u32)height);
-            if (!render_ok()) return 1;
+            if (!render_ok()) { return 1; }
             last_width = width;
             last_height = height;
         }
 
         rt_swapchain_acquire_result image = rt::Swapchain::Acquire(resources.swapchain);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         if (image.framebuffer == nullptr) {
             last_width = 0;
             last_height = 0;
@@ -158,43 +158,43 @@ fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize
         }
 
         rt::texture_view color_view = rt::Framebuffer::ColorView(image.framebuffer, nullptr);
-        if (!render_ok() || color_view == nullptr) return 1;
+        if (!render_ok() || color_view == nullptr) { return 1; }
         rt_extent_3d extent = rt::TextureView::Extent(color_view);
-        if (!render_ok() || extent.width == 0 || extent.height == 0) return 1;
+        if (!render_ok() || extent.width == 0 || extent.height == 0) { return 1; }
         rt::Queue::Wait(resources.queue, image.timepoint);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
 
         rt::CommandBuffer::Begin(resources.commands, rt_command_buffer_mode::command_buffer_primary);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::BeginRendering(resources.commands, image.framebuffer);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::ClearColor(resources.commands, nullptr, 0.03, 0.04, 0.08, 1.0);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::Clear(resources.commands, rt_clear_flag::color);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::SetViewport(resources.commands, 0, 0, extent.width, extent.height, 0.0, 1.0);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::SetScissor(resources.commands, 0, 0, extent.width, extent.height);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::UseProgram(resources.commands, resources.program);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::SetVertexBuffer(resources.commands, vertex_binding, resources.vertices, range);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::Draw(resources.commands, 3, 0);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::EndRendering(resources.commands);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::End(resources.commands);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
 
         rt_timepoint rendered = rt::Queue::Submit(resources.queue, resources.commands);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::Queue::Wait(resources.queue, rendered);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::CommandBuffer::Reset(resources.commands);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         rt::Swapchain::Present(resources.swapchain, rendered);
-        if (!render_ok()) return 1;
+        if (!render_ok()) { return 1; }
         ++rendered_frames;
     }
     if (frame_limit != 0 && rendered_frames != frame_limit) {

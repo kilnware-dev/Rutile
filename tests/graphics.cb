@@ -1,12 +1,12 @@
 include <rutile>;
 include <std>;
 include <clib>;
-include "tests/check_result.cb";
+include "check_result.cb";
 
 import <rutile>;
 import <clib>;
 import <std::string_view>;
-import "tests/check_result.cb";
+import "check_result.cb";
 
 export fn expect_rt(char* operation) ! test_failure {
     if (rt::Error() != rt_error::success) {

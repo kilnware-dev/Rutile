@@ -1,21 +1,21 @@
 include <clib>;
 include <std>;
-include "backends/rt-software/interpreter/reader.cb";
-include "backends/rt-software/interpreter/invocation.cb";
+include "interpreter/reader.cb";
+include "interpreter/invocation.cb";
 
 import <clib>;
 import <std::string_view>;
 import <std::vector>;
 import <std::error>;
-import "backends/rt-software/interpreter/reader.cb";
-import "backends/rt-software/interpreter/module.cb";
-import "backends/rt-software/interpreter/invocation.cb";
+import "interpreter/reader.cb";
+import "interpreter/module.cb";
+import "interpreter/invocation.cb";
 
-include "tests/shaders/cube.cb";
-import "tests/shaders/cube.cb";
+include "shaders/cube.cb";
+import "shaders/cube.cb";
 
-include "tests/check_result.cb";
-import "tests/check_result.cb";
+include "check_result.cb";
+import "check_result.cb";
 
 namespace software_cube_vertex_checks {
 
@@ -26,8 +26,9 @@ namespace software_cube_vertex_checks {
     fn stage_id(ir_module& program, i32 stage) -> i32 {
         for (usize index = 0; index < program.functions.size(); ++index) {
             ir_function& definition = program.functions.data()[index];
-            if (definition.stage == stage && program.spelling(definition.name) == "main")
+            if (definition.stage == stage && program.spelling(definition.name) == "main") {
                 return (i32)index;
+            }
         }
         return -1;
     }
@@ -37,7 +38,7 @@ namespace software_cube_vertex_checks {
         i32 vertex = stage_id(program, 1);
         i32 fragment = stage_id(program, 2);
         if (vertex < 0 || fragment < 0 || program.uniforms.size() != 1 ||
-            !(program.spelling(program.uniforms.data()[0].name) == "scene")) return 4;
+            !(program.spelling(program.uniforms.data()[0].name) == "scene")) { return 4; }
         // Original front-face corner (-1,-1,1), color and normal unchanged.
         ir_component[9] point;
         point[0].floating = -1.0;
@@ -61,25 +62,27 @@ namespace software_cube_vertex_checks {
         i32 first = program.functions.data()[(usize)vertex].first_local;
         set_parameter(@invocation, 0, program.locals.data()[(usize)first].type, &point[0], 9) ?? { default: return 6; };
         set_uniform(@invocation, 0, program.uniforms.data()[0].type, &matrix[0], 16) ?? { default: return 7; };
-        for (usize i = 0; i < 256 && !invocation.complete; ++i)
+        for (usize i = 0; i < 256 && !invocation.complete; ++i) {
             step(@invocation) ?? { default: return 8; };
+        }
         ir_value_view output = inspect_result(invocation) ?? { case ir_value_view value: yield value; default: return 9; };
         if (output.count != 10 || !near(output.data[0].floating, -1.73205080757) ||
             !near(output.data[1].floating, -1.73205080757) ||
-            !near(output.data[2].floating, 2.9029029029) || !near(output.data[3].floating, 3.0)) return 10;
+            !near(output.data[2].floating, 2.9029029029) || !near(output.data[3].floating, 3.0)) { return 10; }
         if (!near(output.data[4].floating, 1.0) || !near(output.data[5].floating, 0.30) ||
             !near(output.data[6].floating, 0.24) || !near(output.data[7].floating, 0.0) ||
-            !near(output.data[8].floating, 0.0) || !near(output.data[9].floating, 1.0)) return 11;
+            !near(output.data[8].floating, 0.0) || !near(output.data[9].floating, 1.0)) { return 11; }
 
         ir_invocation shade = begin_invocation(program, fragment) ?? { default: return 12; };
         i32 fragment_local = program.functions.data()[(usize)fragment].first_local;
         set_parameter(@shade, 0, program.locals.data()[(usize)fragment_local].type, output.data, output.count) ?? { default: return 13; };
-        for (usize i = 0; i < 256 && !shade.complete; ++i)
+        for (usize i = 0; i < 256 && !shade.complete; ++i) {
             step(@shade) ?? { default: return 14; };
+        }
         ir_value_view color = inspect_result(shade) ?? { case ir_value_view value: yield value; default: return 15; };
         if (color.count != 4 || !near(color.data[0].floating, 0.7504) ||
             !near(color.data[1].floating, 0.22512) || !near(color.data[2].floating, 0.180096) ||
-            !near(color.data[3].floating, 1.0)) return 16;
+            !near(color.data[3].floating, 1.0)) { return 16; }
         return 0;
     }
 
