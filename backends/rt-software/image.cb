@@ -34,6 +34,8 @@ namespace rtsoft {
     registry<image_view> views;
     registry<framebuffer> framebuffers;
 
+    export fn texture_storage_live() -> bool { return !images.empty(); }
+
     export fn images_live() -> bool {
         return !images.empty() || !views.empty() || !framebuffers.empty();
     }
@@ -86,7 +88,6 @@ namespace rtsoft {
             mut image* source = view.source;
             view.source = nullptr;
             source->views -= 1;
-            if (source->retired && source->views == 0) { @images.destroy(source); }
         }
     }
 
@@ -126,6 +127,7 @@ namespace rtsoft {
     }
 
     fn same_extent(image_view& first, image_view& second) -> bool {
+        if (first.source == nullptr || second.source == nullptr) { return false; }
         return first.source->width == second.source->width &&
             first.source->height == second.source->height;
     }
@@ -149,6 +151,19 @@ namespace rtsoft {
     export fn has_depth(framebuffer& target) -> bool {
         return target.depth != nullptr && target.depth->source != nullptr &&
             target.depth->source->width != 0;
+    }
+
+    export fn renderable(framebuffer& target) -> bool {
+        return has_color(target) && (target.depth == nullptr || has_depth(target));
+    }
+
+    fn invalidate_views(mut image* source) {
+        // Software submission is synchronous. Detach every shell, even one
+        // retired while a framebuffer still owns it, before freeing pixels.
+        for (usize index = 0; index < views.entries.size(); ++index) {
+            mut image_view* view = views.entries.data()[index];
+            if (view->source == source) { release_view(@*view); }
+        }
     }
 
     export fn clear_depth(mut framebuffer& target, f32 depth) {
@@ -183,7 +198,8 @@ export extern "C" fn rtTextureDestroy(rt_texture texture) -> void {
     mut rtsoft::image* resource = rtsoft::images.find((mut void*)texture);
     if (resource == nullptr) { return; }
     resource->retired = true;
-    if (resource->views == 0) { @rtsoft::images.destroy(resource); }
+    rtsoft::invalidate_views(resource);
+    @rtsoft::images.destroy(resource);
 }
 
 export extern "C" fn rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void {
@@ -215,9 +231,17 @@ export extern "C" fn rtTextureViewSetTexture(rt_texture_view view, rt_texture te
     if (!rtsoft::ready()) { return; }
     mut rtsoft::image_view* target = rtsoft::views.find((mut void*)view);
     if (target == nullptr) { return; }
+    if (target->attachments != 0) {
+        rtsoft::set_error(rt_error::improper_usage, "cannot change an attached texture view");
+        return;
+    }
+    if (texture == nullptr) {
+        rtsoft::release_view(@*target);
+        return;
+    }
     mut rtsoft::image* source = rtsoft::images.find((mut void*)texture);
     if (source == nullptr) { return; }
-    if (target->attachments != 0 || source->width == 0 || !rtsoft::single_subresource(range, source->format)) {
+    if (source->width == 0 || !rtsoft::single_subresource(range, source->format)) {
         rtsoft::set_error(rt_error::improper_usage, "invalid software texture view or attached view");
         return;
     }
@@ -232,7 +256,7 @@ export extern "C" fn rtTextureViewExtent(rt_texture_view view) -> rt_extent_3d {
     mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view);
     if (resource == nullptr) { return result; }
     if (resource->source == nullptr) {
-        rtsoft::set_error(rt_error::improper_usage, "software texture view is unbound");
+        rtsoft::set_error(rt_error::improper_usage, "software texture view is unbound or its texture was destroyed");
         return result;
     }
     result.width = resource->source->width;
@@ -245,7 +269,11 @@ export extern "C" fn rtTextureViewRead(rt_texture_view view, rt_texture_range ra
     if (!rtsoft::ready()) { return; }
     mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view);
     if (resource == nullptr) { return; }
-    if (resource->source == nullptr || data == nullptr || !rtsoft::valid_read(*resource->source, range, data_size)) {
+    if (resource->source == nullptr) {
+        rtsoft::set_error(rt_error::improper_usage, "software texture view is unbound or its texture was destroyed");
+        return;
+    }
+    if (data == nullptr || !rtsoft::valid_read(*resource->source, range, data_size)) {
         rtsoft::set_error(rt_error::improper_usage, "invalid software readback range or destination");
         return;
     }
@@ -278,6 +306,10 @@ export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_locat
     if (target == nullptr) { return nullptr; }
     if (location != nullptr) {
         rtsoft::unsupported("software framebuffer supports one color attachment");
+        return nullptr;
+    }
+    if (target->color != nullptr && target->color->source == nullptr) {
+        rtsoft::set_error(rt_error::improper_usage, "software framebuffer color attachment is invalidated");
         return nullptr;
     }
     return (rt_texture_view)target->color;

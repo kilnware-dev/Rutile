@@ -96,6 +96,10 @@ namespace rtsoft {
             set_error(rt_error::improper_usage, "software command buffer is not recording this operation");
             return nullptr;
         }
+        if (rendering && !renderable(*target->active)) {
+            set_error(rt_error::improper_usage, "software framebuffer has an invalidated attachment");
+            return nullptr;
+        }
         return target;
     }
 
@@ -162,7 +166,7 @@ export extern "C" fn rtCmdBeginRendering(rt_command_buffer command_buffer, rt_fr
     if (target == nullptr) { return; }
     mut rtsoft::framebuffer* image = rtsoft::checked_framebuffer(framebuffer);
     if (image == nullptr) { return; }
-    if (target->active != nullptr || !rtsoft::has_color(*image)) {
+    if (target->active != nullptr || !rtsoft::renderable(*image)) {
         rtsoft::set_error(rt_error::improper_usage, "invalid software color rendering pass");
         return;
     }
@@ -172,8 +176,12 @@ export extern "C" fn rtCmdBeginRendering(rt_command_buffer command_buffer, rt_fr
 
 export extern "C" fn rtCmdEndRendering(rt_command_buffer command_buffer) -> void {
     if (!rtsoft::ready()) { return; }
-    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, true);
+    mut rtsoft::command_buffer* target = rtsoft::recording(command_buffer, false);
     if (target == nullptr) { return; }
+    if (target->active == nullptr) {
+        rtsoft::set_error(rt_error::improper_usage, "software command buffer is not rendering");
+        return;
+    }
     @target->release_active();
 }
 
@@ -251,6 +259,14 @@ export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buf
     if (!target->executable || target->recording || rtsoft::completed == u64::max) {
         rtsoft::set_error(rt_error::improper_usage, "software command buffer cannot be submitted");
         return (rt_timepoint)0;
+    }
+    // Validate the entire recorded batch before mutating any attachments.
+    for (usize index = 0; index < target->records.size(); ++index) {
+        rtsoft::command_record& record = target->records.data()[index];
+        if (!rtsoft::renderable(*record.target)) {
+            rtsoft::set_error(rt_error::improper_usage, "software submission references an invalidated framebuffer attachment");
+            return (rt_timepoint)0;
+        }
     }
     for (usize index = 0; index < target->records.size(); ++index) {
         rtsoft::command_record& record = target->records.data()[index];
