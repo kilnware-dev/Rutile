@@ -5,6 +5,7 @@ include "backends/rt-software/interpreter/invocation.cb";
 
 import <clib>;
 import <std::string_view>;
+import <std::vector>;
 import <std::error>;
 import "backends/rt-software/interpreter/reader.cb";
 import "backends/rt-software/interpreter/module.cb";
