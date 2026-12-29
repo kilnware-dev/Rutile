@@ -8,318 +8,237 @@ import <std::bytes>;
 import <rutile>;
 
 include "tests/check_result.cb";
+include "tests/graphics.cb";
 include "shader.rtsl";
 include "examples/shared/shader.cb";
 import "tests/check_result.cb";
+import "tests/graphics.cb";
 import "shader.rtsl";
 import "examples/shared/shader.cb";
 
-namespace triangle_pixels_checks {
+meta const usize width = 64;
+meta const usize height = 64;
+meta const usize byte_count = width * height * 4;
 
-    meta const usize width = 64;
-    meta const usize height = 64;
-    meta const usize byte_count = width * height * 4;
+class triangle_draw_fixture {
+    rt::program program;
+    rt::buffer vertices;
 
-    fn ok(char* operation) -> bool {
-        if (rt::Error() == rt_error::success) return true;
-        clib::puts(operation);
-        clib::puts(rt::ErrorMessage());
-        return false;
-    }
-
-    class resources {
-        rt::texture color;
-        rt::texture_view view;
-        rt::framebuffer framebuffer;
-        rt::program program;
-        rt::buffer vertices;
-        rt::queue queue;
-        rt::command_buffer commands;
-
-        delete fn resources(resources& other);
-        delete fn resources(resources$ other);
-
-        fn resources() {}
-
-        fn ~resources() {
-            if (this.commands != nullptr) rt::CommandBuffer::Destroy(this.commands);
-            if (this.queue != nullptr) rt::Queue::Destroy(this.queue);
-            if (this.program != nullptr) rt::Program::Destroy(this.program);
-            if (this.vertices != nullptr) rt::Buffer::Destroy(this.vertices);
-            if (this.framebuffer != nullptr) rt::Framebuffer::Destroy(this.framebuffer);
-            if (this.view != nullptr) rt::TextureView::Destroy(this.view);
-            if (this.color != nullptr) rt::Texture::Destroy(this.color);
+    fn ~triangle_draw_fixture() {
+        if (this.program != nullptr) {
+            rt::Program::Destroy(this.program);
+        }
+        if (this.vertices != nullptr) {
+            rt::Buffer::Destroy(this.vertices);
         }
     }
+}
 
-    fn upload(resources& res, rt_buffer_range& range, Point* data) -> bool {
-        mut u08* mapped = rt::Buffer::Map(res.vertices, range);
-        if (!ok("map vertices") || mapped == nullptr) return false;
-        std::bytes::copy(mapped, data, range.size);
-        rt::Buffer::Unmap(res.vertices);
-        return ok("unmap vertices");
+fn upload_triangle(rt::buffer buffer, rt_buffer_range& range, Point* data) ! test_failure {
+    mut u08* mapped = rt::Buffer::Map(buffer, range);
+    expect_rt("Map vertices");
+    expect(mapped != nullptr, "Vertex map missing");
+    std::bytes::copy(mapped, data, range.size);
+    rt::Buffer::Unmap(buffer);
+    expect_rt("Unmap vertices");
+}
+
+fn draw_triangle(surface_fixture& surface, triangle_draw_fixture& fixture, rt::location binding,
+    rt_buffer_range& range, bool blue_clear, mut u08* pixels) ! test_failure {
+    f32 blue = 0.0;
+    if (blue_clear) {
+        blue = 1.0;
+    }
+    surface.begin(0.0, 0.0, blue);
+    rt::CommandBuffer::UseProgram(surface.commands, fixture.program);
+    expect_rt("Use triangle program");
+    rt::CommandBuffer::SetVertexBuffer(surface.commands, binding, fixture.vertices, range);
+    expect_rt("Bind triangle vertices");
+    rt::CommandBuffer::Draw(surface.commands, 3, 0);
+    expect_rt("Draw triangle");
+    surface.read_pixels(pixels, byte_count);
+}
+
+fn rgba(u08* pixels, usize x, usize y, u08 r, u08 g, u08 b) -> bool {
+    usize offset = (y * width + x) * 4;
+    return pixels[offset] == r && pixels[offset + 1] == g &&
+        pixels[offset + 2] == b && pixels[offset + 3] == 255;
+}
+
+fn verify_pixels(u08* pixels, bool second) -> bool {
+    if (second) {
+        if (!rgba(pixels, 1, 1, 0, 0, 255) || !rgba(pixels, width - 2, height - 2, 0, 0, 255)
+            || !rgba(pixels, width / 2, height / 2, 0, 255, 0)) return false;
+    } else {
+        if (!rgba(pixels, 1, 1, 0, 0, 0) || !rgba(pixels, width - 2, height - 2, 0, 0, 0)) return false;
+        usize center = ((height / 2) * width + width / 2) * 4;
+        // RGB barycentric interpolation: two base colors ~1/4 each; apex
+        // ~1/2. Broad intervals tolerate sample-center rounding. All
+        // pixels are in linear RGBA8 UNORM; the asymmetric samples below
+        // also require the positive clip-space Y apex to be at the top.
+        u08 red = pixels[center];
+        u08 green = pixels[center + 1];
+        u08 blue = pixels[center + 2];
+        if (red < 45 || red > 85 || green < 45 || green > 85 || blue < 105 || blue > 150) return false;
+        i32 sum = (i32)red + (i32)green + (i32)blue;
+        if (sum < 253 || sum > 257) return false;
+        usize top = (12 * width + width / 2) * 4;
+        usize bottom = (50 * width + width / 2) * 4;
+        if (pixels[top + 2] < 210 || pixels[top] > 40 || pixels[top + 1] > 40
+            || pixels[bottom + 2] > 50 || pixels[bottom] < 85 || pixels[bottom + 1] < 85) return false;
     }
 
-    fn draw(resources& res, rt::location binding, rt_buffer_range& range, bool second) -> bool {
-        rt::CommandBuffer::Begin(res.commands, rt_command_buffer_mode::command_buffer_primary);
-        if (!ok("begin command buffer")) return false;
-        rt::CommandBuffer::BeginRendering(res.commands, res.framebuffer);
-        if (!ok("begin offscreen rendering")) return false;
-        if (second) {
-            rt::CommandBuffer::ClearColor(res.commands, nullptr, 0.0, 0.0, 1.0, 1.0);
-        } else {
-            rt::CommandBuffer::ClearColor(res.commands, nullptr, 0.0, 0.0, 0.0, 1.0);
+    // Triangle spans 48 by 48 sample-space units, expected area 1152.
+    // Avoid requiring exact edge ownership or a fixed implementation's hash.
+    usize changed = 0;
+    u08 clear_blue = 0;
+    if (second) clear_blue = 255;
+    for (usize y = 0; y < height; ++y) {
+        for (usize x = 0; x < width; ++x) {
+            usize offset = (y * width + x) * 4;
+            if (pixels[offset + 3] != 255) return false;
+            if (!rgba(pixels, x, y, 0, 0, clear_blue)) changed += 1;
         }
-        if (!ok("set clear color")) return false;
-        rt::CommandBuffer::Clear(res.commands, rt_clear_flag::color);
-        if (!ok("clear attachment")) return false;
-        rt::CommandBuffer::SetViewport(res.commands, 0, 0, width, height, 0.0, 1.0);
-        if (!ok("set viewport")) return false;
-        rt::CommandBuffer::SetScissor(res.commands, 0, 0, width, height);
-        if (!ok("set scissor")) return false;
-        rt::CommandBuffer::UseProgram(res.commands, res.program);
-        if (!ok("use program")) return false;
-        rt::CommandBuffer::SetVertexBuffer(res.commands, binding, res.vertices, range);
-        if (!ok("set vertex buffer")) return false;
-        rt::CommandBuffer::Draw(res.commands, 3, 0);
-        if (!ok("draw vertices")) return false;
-        rt::CommandBuffer::EndRendering(res.commands);
-        if (!ok("end rendering")) return false;
-        rt::CommandBuffer::End(res.commands);
-        if (!ok("end command buffer")) return false;
-        rt::timepoint rendered = rt::Queue::Submit(res.queue, res.commands);
-        if (!ok("submit offscreen draw") || (u64)rendered == 0) return false;
-        rt::Timepoint::Wait(rendered);
-        return ok("wait draw") && rt::Timepoint::Reached(rendered) && ok("query draw completion");
+    }
+    return changed >= 1050 && changed <= 1250;
+}
+
+enum class triangle_pixel_case : i32 {
+    interpolation,
+    redraw,
+    winding,
+};
+
+fn exercise_triangle(triangle_pixel_case scenario) -> void ! test_failure {
+    Point[3] vertex_data;
+    vertex_data[0].position[0] = -0.75;
+    vertex_data[0].position[1] = -0.75;
+    vertex_data[0].position[2] = 0.0;
+    vertex_data[0].color[0] = 1.0;
+    vertex_data[0].color[1] = 0.0;
+    vertex_data[0].color[2] = 0.0;
+    vertex_data[1].position[0] = 0.75;
+    vertex_data[1].position[1] = -0.75;
+    vertex_data[1].position[2] = 0.0;
+    vertex_data[1].color[0] = 0.0;
+    vertex_data[1].color[1] = 1.0;
+    vertex_data[1].color[2] = 0.0;
+    vertex_data[2].position[0] = 0.0;
+    vertex_data[2].position[1] = 0.75;
+    vertex_data[2].position[2] = 0.0;
+    vertex_data[2].color[0] = 0.0;
+    vertex_data[2].color[1] = 0.0;
+    vertex_data[2].color[2] = 1.0;
+    Point[3] second_vertices;
+    second_vertices[0].position[0] = -0.75;
+    second_vertices[0].position[1] = -0.75;
+    second_vertices[0].position[2] = 0.0;
+    second_vertices[0].color[0] = 0.0;
+    second_vertices[0].color[1] = 1.0;
+    second_vertices[0].color[2] = 0.0;
+    second_vertices[1].position[0] = 0.75;
+    second_vertices[1].position[1] = -0.75;
+    second_vertices[1].position[2] = 0.0;
+    second_vertices[1].color[0] = 0.0;
+    second_vertices[1].color[1] = 1.0;
+    second_vertices[1].color[2] = 0.0;
+    second_vertices[2].position[0] = 0.0;
+    second_vertices[2].position[1] = 0.75;
+    second_vertices[2].position[2] = 0.0;
+    second_vertices[2].color[0] = 0.0;
+    second_vertices[2].color[1] = 1.0;
+    second_vertices[2].color[2] = 0.0;
+    __rtsl_layout_Point shader_layout = Point::__rtsl_layout();
+    rt_vertex_attribute[Point::__rtsl_attribute_count] attributes;
+    expect(shader_layout.count == Point::__rtsl_attribute_count, "Shader layout attribute count");
+    for (usize index = 0; index < shader_layout.count; ++index) {
+        expect(rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
+                shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
+                shader_layout.attributes[index].location_span, __rtsl_scalar_f32, @attributes[index]), "Shader vertex layout conversion");
+    }
+    rt_vertex_input input;
+    input.attributes = &attributes[0];
+    input.attribute_count = Point::__rtsl_attribute_count;
+    input.stride = shader_layout.stride;
+    input.rate = rt_vertex_rate::vertex;
+    rt_vertex_layout layout;
+    layout.inputs = &input;
+    layout.input_count = 1;
+    rt_buffer_range vertex_range;
+    vertex_range.offset = 0;
+    vertex_range.size = #sizeof(Point[3]);
+
+    triangle_draw_fixture res;
+    surface_fixture surface;
+    @surface.initialize(width, height, false);
+    res.program = rt::Program::Create();
+    expect_rt("create program");
+    expect(!(res.program == nullptr), "create program");
+    rt::Program::SetSource(res.program, "main", &bytes[0], shader_byte_count(bytes));
+    expect_rt("set linked RTSL artifact");
+    rt::Program::SetLayout(res.program, &layout);
+    expect_rt("set vertex layout");
+    rt::Program::SetRasterState(res.program, rt_cull_mode::back, rt_front_face::ccw, rt_fill_mode::solid);
+    expect_rt("set raster state");
+    rt::Program::Finalize(res.program);
+    expect_rt("finalize program");
+    rt::location binding = rt::Program::InputLocation(res.program, &attributes[0], Point::__rtsl_attribute_count);
+    expect_rt("find vertex binding");
+    expect(!(binding == nullptr), "find vertex binding");
+    res.vertices = rt::Buffer::Create();
+    expect_rt("create vertex buffer");
+    expect(!(res.vertices == nullptr), "create vertex buffer");
+    rt::Buffer::SetStorage(res.vertices, rt_memory_type::host_memory, vertex_range.size);
+    expect_rt("allocate vertex buffer");
+    upload_triangle(res.vertices, vertex_range, &vertex_data[0]);
+
+
+    u08[byte_count] pixels;
+    draw_triangle(surface, res, binding, vertex_range, false, &pixels[0]);
+    expect(verify_pixels(&pixels[0], false), "Triangle interpolation, orientation, or coverage");
+    if (scenario == triangle_pixel_case::interpolation) {
+        return;
     }
 
-    fn rgba(u08* pixels, usize x, usize y, u08 r, u08 g, u08 b) -> bool {
-        usize offset = (y * width + x) * 4;
-        return pixels[offset] == r && pixels[offset + 1] == g &&
-            pixels[offset + 2] == b && pixels[offset + 3] == 255;
+    upload_triangle(res.vertices, vertex_range, &second_vertices[0]);
+    draw_triangle(surface, res, binding, vertex_range, true, &pixels[0]);
+    expect(verify_pixels(&pixels[0], true), "Updated vertices did not replace previous contents");
+    if (scenario == triangle_pixel_case::redraw) {
+        return;
     }
 
-    fn readback(resources& res, mut u08* pixels) -> bool {
-        rt_texture_range range;
-        range.aspects = rt_texture_aspect_flag::texture_aspect_color;
-        range.base_mip = 0;
-        range.mip_count = 1;
-        range.base_layer = 0;
-        range.layer_count = 1;
-        range.extent.width = width;
-        range.extent.height = height;
-        range.extent.depth = 1;
-        range.offset.width = 0;
-        range.offset.height = 0;
-        range.offset.depth = 0;
-        // Sentinel makes missing/incomplete copies observable; never write the
-        // expected output on the CPU.
-        for (usize index = 0; index < byte_count; ++index) pixels[index] = 0xcd;
-        rt::TextureView::Read(res.view, range, pixels, byte_count);
-        return ok("read GPU attachment");
+    Point temporary = second_vertices[1];
+    second_vertices[1] = second_vertices[2];
+    second_vertices[2] = temporary;
+    upload_triangle(res.vertices, vertex_range, &second_vertices[0]);
+    draw_triangle(surface, res, binding, vertex_range, true, &pixels[0]);
+    for (usize y = 0; y < height; ++y) {
+        for (usize x = 0; x < width; ++x) {
+            expect(rgba(&pixels[0], x, y, 0, 0, 255), "Reversed winding was not back-face culled");
+        }
     }
+}
 
-    fn verify_pixels(u08* pixels, bool second) -> bool {
-        if (second) {
-            if (!rgba(pixels, 1, 1, 0, 0, 255) || !rgba(pixels, width - 2, height - 2, 0, 0, 255)
-                || !rgba(pixels, width / 2, height / 2, 0, 255, 0)) return false;
-        } else {
-            if (!rgba(pixels, 1, 1, 0, 0, 0) || !rgba(pixels, width - 2, height - 2, 0, 0, 0)) return false;
-            usize center = ((height / 2) * width + width / 2) * 4;
-            // RGB barycentric interpolation: two base colors ~1/4 each; apex
-            // ~1/2. Broad intervals tolerate sample-center rounding. All
-            // pixels are in linear RGBA8 UNORM; the asymmetric samples below
-            // also require the positive clip-space Y apex to be at the top.
-            u08 red = pixels[center];
-            u08 green = pixels[center + 1];
-            u08 blue = pixels[center + 2];
-            if (red < 45 || red > 85 || green < 45 || green > 85 || blue < 105 || blue > 150) return false;
-            i32 sum = (i32)red + (i32)green + (i32)blue;
-            if (sum < 253 || sum > 257) return false;
-            usize top = (12 * width + width / 2) * 4;
-            usize bottom = (50 * width + width / 2) * 4;
-            if (pixels[top + 2] < 210 || pixels[top] > 40 || pixels[top + 1] > 40
-                || pixels[bottom + 2] > 50 || pixels[bottom] < 85 || pixels[bottom + 1] < 85) return false;
-        }
-
-        // Triangle spans 48 by 48 sample-space units, expected area 1152.
-        // Avoid requiring exact edge ownership or a fixed implementation's hash.
-        usize changed = 0;
-        u08 clear_blue = 0;
-        if (second) clear_blue = 255;
-        for (usize y = 0; y < height; ++y) {
-            for (usize x = 0; x < width; ++x) {
-                usize offset = (y * width + x) * 4;
-                if (pixels[offset + 3] != 255) return false;
-                if (!rgba(pixels, x, y, 0, 0, clear_blue)) changed += 1;
-            }
-        }
-        return changed >= 1050 && changed <= 1250;
-    }
-
-    fn test() -> i32 {
-        Point[3] vertex_data;
-        vertex_data[0].position[0] = -0.75;
-        vertex_data[0].position[1] = -0.75;
-        vertex_data[0].position[2] = 0.0;
-        vertex_data[0].color[0] = 1.0;
-        vertex_data[0].color[1] = 0.0;
-        vertex_data[0].color[2] = 0.0;
-        vertex_data[1].position[0] = 0.75;
-        vertex_data[1].position[1] = -0.75;
-        vertex_data[1].position[2] = 0.0;
-        vertex_data[1].color[0] = 0.0;
-        vertex_data[1].color[1] = 1.0;
-        vertex_data[1].color[2] = 0.0;
-        vertex_data[2].position[0] = 0.0;
-        vertex_data[2].position[1] = 0.75;
-        vertex_data[2].position[2] = 0.0;
-        vertex_data[2].color[0] = 0.0;
-        vertex_data[2].color[1] = 0.0;
-        vertex_data[2].color[2] = 1.0;
-        Point[3] second_vertices;
-        second_vertices[0].position[0] = -0.75;
-        second_vertices[0].position[1] = -0.75;
-        second_vertices[0].position[2] = 0.0;
-        second_vertices[0].color[0] = 0.0;
-        second_vertices[0].color[1] = 1.0;
-        second_vertices[0].color[2] = 0.0;
-        second_vertices[1].position[0] = 0.75;
-        second_vertices[1].position[1] = -0.75;
-        second_vertices[1].position[2] = 0.0;
-        second_vertices[1].color[0] = 0.0;
-        second_vertices[1].color[1] = 1.0;
-        second_vertices[1].color[2] = 0.0;
-        second_vertices[2].position[0] = 0.0;
-        second_vertices[2].position[1] = 0.75;
-        second_vertices[2].position[2] = 0.0;
-        second_vertices[2].color[0] = 0.0;
-        second_vertices[2].color[1] = 1.0;
-        second_vertices[2].color[2] = 0.0;
-        __rtsl_layout_Point shader_layout = Point::__rtsl_layout();
-        rt_vertex_attribute[Point::__rtsl_attribute_count] attributes;
-        if (shader_layout.count != Point::__rtsl_attribute_count) return 3;
-        for (usize index = 0; index < shader_layout.count; ++index) {
-            if (!rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
-                    shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
-                    shader_layout.attributes[index].location_span, __rtsl_scalar_f32, @attributes[index])) return 3;
-        }
-        rt_vertex_input input;
-        input.attributes = &attributes[0];
-        input.attribute_count = Point::__rtsl_attribute_count;
-        input.stride = shader_layout.stride;
-        input.rate = rt_vertex_rate::vertex;
-        rt_vertex_layout layout;
-        layout.inputs = &input;
-        layout.input_count = 1;
-        rt_buffer_range vertex_range;
-        vertex_range.offset = 0;
-        vertex_range.size = #sizeof(Point[3]);
-
-        resources res;
-        res.color = rt::Texture::Create();
-        if (!ok("create texture") || res.color == nullptr) return 2;
-        rt_extent_3d extent;
-        extent.width = width;
-        extent.height = height;
-        extent.depth = 1;
-        rt::Texture::SetStorage(res.color, rt_texture_type::texture_2d, rt_format::rgba8_unorm, extent, 1);
-        if (!ok("allocate RGBA8 texture")) return 2;
-        res.view = rt::TextureView::Create();
-        if (!ok("create texture view") || res.view == nullptr) return 2;
-        rt_texture_subresource_range subresource;
-        subresource.aspects = rt_texture_aspect_flag::texture_aspect_color;
-        subresource.base_mip = 0;
-        subresource.mip_count = 1;
-        subresource.base_layer = 0;
-        subresource.layer_count = 1;
-        rt::TextureView::SetTexture(res.view, res.color, subresource);
-        if (!ok("bind texture view")) return 2;
-        res.framebuffer = rt::Framebuffer::Create();
-        if (!ok("create offscreen framebuffer") || res.framebuffer == nullptr) return 2;
-        rt::Framebuffer::SetColorView(res.framebuffer, res.view, nullptr);
-        if (!ok("bind offscreen color attachment")) return 2;
-
-        res.program = rt::Program::Create();
-        if (!ok("create program") || res.program == nullptr) return 3;
-        rt::Program::SetSource(res.program, "main", &bytes[0], shader_byte_count(bytes));
-        if (!ok("set linked RTSL artifact")) return 3;
-        rt::Program::SetLayout(res.program, &layout);
-        if (!ok("set vertex layout")) return 3;
-        rt::Program::SetRasterState(res.program, rt_cull_mode::back, rt_front_face::ccw, rt_fill_mode::solid);
-        if (!ok("set raster state")) return 3;
-        rt::Program::Finalize(res.program);
-        if (!ok("finalize program")) return 3;
-        rt::location binding = rt::Program::InputLocation(res.program, &attributes[0], Point::__rtsl_attribute_count);
-        if (!ok("find vertex binding") || binding == nullptr) return 3;
-        res.vertices = rt::Buffer::Create();
-        if (!ok("create vertex buffer") || res.vertices == nullptr) return 3;
-        rt::Buffer::SetStorage(res.vertices, rt_memory_type::host_memory, vertex_range.size);
-        if (!ok("allocate vertex buffer") || !upload(res, vertex_range, &vertex_data[0])) return 3;
-
-        res.queue = rt::Queue::Create(rt_queue_capability::graphics);
-        if (!ok("create graphics queue") || res.queue == nullptr) return 4;
-        res.commands = rt::CommandBuffer::Create();
-        if (!ok("create command buffer") || res.commands == nullptr) return 4;
-
-        u08[byte_count] pixels;
-        if (!draw(res, binding, vertex_range, false) || !readback(res, &pixels[0])) return 4;
-        if (!verify_pixels(&pixels[0], false)) {
-            clib::puts("FAIL: wrong interpolated triangle or clear pixels");
-            return 5;
-        }
-        rt::CommandBuffer::Reset(res.commands);
-        if (!ok("reset command buffer") || !upload(res, vertex_range, &second_vertices[0])) return 4;
-        if (!draw(res, binding, vertex_range, true) || !readback(res, &pixels[0])) return 4;
-        if (!verify_pixels(&pixels[0], true)) {
-            clib::puts("FAIL: stale or incorrect second attachment contents");
-            return 6;
-        }
-        // Reverse the winding of the same triangle. A back-culling pipeline
-        // must leave the entire attachment equal to its blue clear color.
-        Point temporary = second_vertices[1];
-        second_vertices[1] = second_vertices[2];
-        second_vertices[2] = temporary;
-        rt::CommandBuffer::Reset(res.commands);
-        if (!ok("reset command buffer") || !upload(res, vertex_range, &second_vertices[0])) return 4;
-        if (!draw(res, binding, vertex_range, true) || !readback(res, &pixels[0])) return 4;
-        for (usize y = 0; y < height; ++y) {
-            for (usize x = 0; x < width; ++x) {
-                if (!rgba(&pixels[0], x, y, 0, 0, 255)) {
-                    clib::puts("FAIL: reversed winding was not back-face culled");
-                    return 8;
-                }
-            }
-        }
-        clib::puts("PASS: verified offscreen Vulkan pixels, orientation and back-face culling");
-        return 0;
-    }
-
-    fn exercise() -> i32 {
-        if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) {
-            clib::puts("Could not load Vulkan backend");
-            return 1;
-        }
-        if (!std::string_view(rt::GetName()).equals("rt-vulkan")) {
-            clib::puts("FAIL: expected the actual Vulkan backend");
-            rt::Unload();
-            return 1;
-        }
-        rt::Init(nullptr, 0);
-        if (!ok("initialize headless Vulkan")) {
-            rt::Unload();
-            return 1;
-        }
-        i32 status = test();
-        rt::Exit();
-        if (!ok("exit Vulkan")) status = 7;
-        rt::Unload();
-        return status;
-    }
-
+fn test_triangle(triangle_pixel_case scenario) -> void ! test_failure {
+    backend_fixture backend;
+    @backend.load("rt_vulkan");
+    expect(std::string_view(rt::GetName()).equals("rt-vulkan"), "Wrong Vulkan backend");
+    @backend.initialize();
+    exercise_triangle(scenario);
+    @backend.finish();
 }
 
 #["test"]
-fn triangle_pixels() -> void ! rutile_check::test_failure {
-    rutile_check::status(triangle_pixels_checks::exercise(), 0);
+fn triangle_interpolation_and_orientation() -> void ! test_failure {
+    test_triangle(triangle_pixel_case::interpolation);
+}
+
+#["test"]
+fn triangle_redraw_replaces_contents() -> void ! test_failure {
+    test_triangle(triangle_pixel_case::redraw);
+}
+
+#["test"]
+fn triangle_back_face_culling() -> void ! test_failure {
+    test_triangle(triangle_pixel_case::winding);
 }

@@ -4,6 +4,7 @@ include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 include "examples/shared/camera.cb";
+include "examples/08-voxel-renderer/camera.cb";
 include "world.cb";
 include "render.cb";
 include "draw.cb";
@@ -14,6 +15,11 @@ meta if (concept { typename std::build::Tests; }) {
     include "pixel_checks.cb";
 }
 
+include "examples/shared/backend.cb";
+include "examples/shared/options.cb";
+include "examples/shared/window.cb";
+
+import <std::math>;
 import <clib>;
 import <std::chrono>;
 import <std::limits>;
@@ -23,14 +29,16 @@ import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
 import "examples/shared/camera.cb";
+import "examples/08-voxel-renderer/camera.cb";
 import "world.cb";
 import "render.cb";
 import "draw.cb";
 import "voxel.rtsl";
 import "examples/shared/shader.cb";
+import "examples/shared/backend.cb";
+import "examples/shared/options.cb";
+import "examples/shared/window.cb";
 
-meta const i32 glfw_client_api = 0x00022001;
-meta const i32 glfw_no_api = 0;
 meta const i32 glfw_cursor = 0x00033001;
 meta const i32 glfw_cursor_disabled = 0x00034003;
 meta const i32 glfw_raw_mouse_motion = 0x00033005;
@@ -50,7 +58,6 @@ fn key(mut GLFWwindow* window, i32 code) -> f32 {
 }
 
 
-extern "C" fn sinf(f32 value) -> f32;
 
 fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
     std::vector<voxel_vertex> terrain_mesh = build_world_mesh() ?? {
@@ -69,10 +76,7 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
     discard $terrain_mesh;
     discard $water_mesh;
 
-    example_camera camera;
-    camera.position = make_vector(0.0, 13.0, 18.0);
-    camera.yaw = -1.57079632679;
-    camera.pitch = -0.32;
+    example_camera camera = initial_voxel_camera();
     if (frame_limit == 0) {
         glfwSetInputMode(window, glfw_cursor, glfw_cursor_disabled);
         if (glfwRawMouseMotionSupported() != 0) glfwSetInputMode(window, glfw_raw_mouse_motion, 1);
@@ -122,16 +126,8 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
         rt_extent_3d extent;
         if (!@scene.acquire(@image, @extent)) return 1;
         if (image.framebuffer == nullptr) continue;
-        example_matrix projection = perspective_matrix((f32)extent.width / (f32)extent.height, 1.42814800674, 0.05, 180.0);
-        example_matrix view = view_matrix(camera);
-        example_matrix terrain_matrix = multiply(projection, view);
-        example_matrix translation;
-        translation.components[0] = 1.0;
-        translation.components[5] = 1.0;
-        translation.components[10] = 1.0;
-        translation.components[13] = sinf(elapsed * 1.8) * 0.035;
-        translation.components[15] = 1.0;
-        example_matrix water_matrix = multiply(terrain_matrix, translation);
+        std::math::mat4 terrain_matrix = voxel_scene_matrix(camera, (f32)extent.width / (f32)extent.height);
+        std::math::mat4 water_matrix = water_scene_matrix(terrain_matrix, elapsed);
         if (!@scene.render(image, extent, terrain_matrix, water_matrix)) return 1;
         ++rendered_frames;
     }
@@ -142,69 +138,24 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
     return 0;
 }
 
-fn parse_frames(std::string_view text, mut usize& count) -> bool {
-    if (text.size() == 0) return false;
-    count = 0;
-    for (usize i = 0; i < text.size(); ++i) {
-        if (text.data()[i] < '0' || text.data()[i] > '9') return false;
-        usize digit = (usize)(text.data()[i] - '0');
-        if (count > (usize::max - digit) / 10) return false;
-        count = count * 10 + digit;
-    }
-    return count != 0;
-}
-
 fn main(i32 argc, char** argv) -> i32 {
-    usize frame_limit = 0;
-    if (argc != 1) {
-        if (argc != 3 || !(std::string_view(argv[1]) == "--frames") || !parse_frames(argv[2], @frame_limit)) {
-            clib::puts("Usage: 08_voxel_renderer [--frames count]");
-            return 1;
+    example_options options(nullptr);
+    example_parse_result parsed = parse_example_options(argc, argv, @options);
+    if (parsed != example_parse_result::success) {
+        print_example_help("08_voxel_renderer", false);
+        if (parsed == example_parse_result::help) {
+            return 0;
         }
+        return 1;
     }
 
-    if (glfwInit() == 0) {
-        clib::puts("Failed to initialize GLFW");
+    presentation_window app;
+    if (!@app.initialize(options.backend, 1280, 720, "Rutile 08 Voxel Renderer")) {
         return 1;
     }
-    if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) {
-        clib::puts("Failed to load backend");
-        glfwTerminate();
+    i32 status = render_voxel(app.window, options.frame_limit);
+    if (!@app.finish()) {
         return 1;
     }
-    char*[1] features;
-    features[0] = "RT_FEATURE_PRESENTATION";
-    rt::Init(&features[0], 1);
-    if (!render_ok()) {
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_GLFW() || !rtInit_EXT_GLFW(&getGlfwProc)) {
-        clib::puts("Presentation extension unavailable");
-        rt::Exit();
-        rt::rtUnload_EXT_GLFW();
-        discard rt::rtUnload_EXT_SWAPCHAIN();
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    glfwWindowHint(glfw_client_api, glfw_no_api);
-    mut GLFWwindow* window = glfwCreateWindow(1280, 720, "Rutile 08 Voxel Renderer", nullptr, nullptr);
-    if (window == nullptr) {
-        rt::Exit();
-        rt::rtUnload_EXT_GLFW();
-        discard rt::rtUnload_EXT_SWAPCHAIN();
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    i32 status = render_voxel(window, frame_limit);
-    glfwDestroyWindow(window);
-    rt::Exit();
-    rt::rtUnload_EXT_GLFW();
-    discard rt::rtUnload_EXT_SWAPCHAIN();
-    rt::Unload();
-    glfwTerminate();
     return status;
 }

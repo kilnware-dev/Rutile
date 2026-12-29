@@ -6,7 +6,9 @@ include <rutile_ext_glfw>;
 include "world.cb";
 include "draw.cb";
 include "examples/shared/camera.cb";
+include "examples/shared/backend.cb";
 
+import <std::math>;
 import <clib>;
 import <std::bytes>;
 import <rutile>;
@@ -15,6 +17,7 @@ import <rutile_ext_glfw>;
 import "world.cb";
 import "draw.cb";
 import "examples/shared/camera.cb";
+import "examples/shared/backend.cb";
 
 export class voxel_scene {
     rt::swapchain swapchain;
@@ -112,7 +115,7 @@ export class voxel_scene {
     }
 
     fn render(mut this, rt_swapchain_acquire_result image, rt_extent_3d extent,
-        example_matrix& terrain_matrix, example_matrix& water_matrix) -> bool {
+        std::math::mat4& terrain_matrix, std::math::mat4& water_matrix) -> bool {
         // Previous submission is complete before host writes the two uniform buffers.
         if (!this.terrain.update_transform(terrain_matrix)) return false;
         if (!this.water.update_transform(water_matrix)) return false;

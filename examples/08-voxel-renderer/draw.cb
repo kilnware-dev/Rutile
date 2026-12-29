@@ -5,6 +5,9 @@ include "world.cb";
 include "voxel.rtsl";
 include "examples/shared/camera.cb";
 
+include "examples/shared/backend.cb";
+
+import <std::math>;
 import <clib>;
 import <std::bytes>;
 import <std::numbers>;
@@ -12,12 +15,7 @@ import <rutile>;
 import "world.cb";
 import "voxel.rtsl";
 import "examples/shared/camera.cb";
-
-export fn render_ok() -> bool {
-    if (rt::Error() == rt_error::success) return true;
-    clib::puts(rt::ErrorMessage());
-    return false;
-}
+import "examples/shared/backend.cb";
 
 export class voxel_draw {
     rt::program program;
@@ -100,11 +98,11 @@ export class voxel_draw {
         return render_ok();
     }
 
-    fn update_transform(this, example_matrix& matrix) -> bool {
+    fn update_transform(this, std::math::mat4& matrix) -> bool {
         mut u08* storage = rt::Buffer::Map(this.transform, this.transform_range);
         if (storage == nullptr) { discard render_ok(); return false; }
         bool mapped = render_ok();
-        if (mapped) std::bytes::copy(storage, &matrix.components[0], this.transform_range.size);
+        if (mapped) std::bytes::copy(storage, &matrix.columns[0].x, this.transform_range.size);
         rt::Buffer::Unmap(this.transform);
         return render_ok() && mapped;
     }

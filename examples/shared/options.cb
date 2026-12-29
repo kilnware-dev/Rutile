@@ -1,0 +1,90 @@
+include <clib>;
+include <std>;
+
+import <clib>;
+import <std::limits>;
+import <std::string_view>;
+
+export enum class example_parse_result : i32 {
+    success,
+    help,
+    invalid,
+};
+
+export class example_options {
+    usize frame_limit;
+    char* backend;
+    char* shader_path;
+
+    fn example_options(char* shader_default)
+        : this.backend = "rt_vulkan", this.shader_path = shader_default {}
+}
+
+fn parse_frame_count(std::string_view text, mut usize& count) -> bool {
+    if (text.empty()) {
+        return false;
+    }
+    count = 0;
+    for (usize index = 0; index < text.size(); ++index) {
+        char digit = text.data()[index];
+        if (digit < '0' || digit > '9') {
+            return false;
+        }
+        usize value = (usize)(digit - '0');
+        if (count > (usize::max - value) / 10) {
+            return false;
+        }
+        count = count * 10 + value;
+    }
+    return count != 0;
+}
+
+export fn parse_example_options(i32 argc, char** argv, mut example_options& options) -> example_parse_result {
+    bool backend_selected = false;
+    bool shader_selected = false;
+
+    for (i32 index = 1; index < argc; ++index) {
+        std::string_view argument(argv[index]);
+        if (argument == "--help" || argument == "-h") {
+            return example_parse_result::help;
+        }
+        if (argument == "--frames") {
+            if (options.frame_limit != 0 || index + 1 >= argc ||
+                !parse_frame_count(std::string_view(argv[index + 1]), @options.frame_limit)) {
+                clib::puts("--frames requires one positive frame count");
+                return example_parse_result::invalid;
+            }
+            ++index;
+            continue;
+        }
+        if (argument == "--backend") {
+            if (backend_selected || index + 1 >= argc ||
+                std::string_view(argv[index + 1]).empty() || std::string_view(argv[index + 1]).starts_with("-")) {
+                clib::puts("--backend requires one library name");
+                return example_parse_result::invalid;
+            }
+            options.backend = argv[++index];
+            backend_selected = true;
+            continue;
+        }
+        if (options.shader_path != nullptr && !shader_selected && !argument.starts_with("-")) {
+            options.shader_path = argv[index];
+            shader_selected = true;
+            continue;
+        }
+        clib::puts("Unexpected or duplicate argument:");
+        clib::puts(argv[index]);
+        return example_parse_result::invalid;
+    }
+    return example_parse_result::success;
+}
+
+export fn print_example_help(char* name, bool external_shader) {
+    clib::puts(name);
+    clib::puts("  --backend NAME   Runtime backend library (default: rt_vulkan)");
+    clib::puts("  --frames COUNT   Exit after COUNT presented frames (default: unlimited)");
+    if (external_shader) {
+        clib::puts("  shader.rtslp     Path to the external linked shader artifact");
+    }
+    clib::puts("  --help, -h       Show this help without opening a window");
+}

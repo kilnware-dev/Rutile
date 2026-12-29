@@ -405,7 +405,7 @@ namespace multidraw_checks {
 }
 
 #["test"]
-fn check_multidraw() -> void ! rutile_check::test_failure {
+fn check_multidraw() -> void ! test_failure {
     rtvk::clear_error();
-    rutile_check::status(multidraw_checks::exercise(), 0);
+    check_status(multidraw_checks::exercise(), 0);
 }

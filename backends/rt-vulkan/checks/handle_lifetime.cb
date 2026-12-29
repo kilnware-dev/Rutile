@@ -72,7 +72,7 @@ namespace handle_lifetime_checks {
 }
 
 #["test"]
-fn check_handle_lifetime() -> void ! rutile_check::test_failure {
+fn check_handle_lifetime() -> void ! test_failure {
     rtvk::clear_error();
-    rutile_check::status(handle_lifetime_checks::exercise(), 0);
+    check_status(handle_lifetime_checks::exercise(), 0);
 }

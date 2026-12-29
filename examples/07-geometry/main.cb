@@ -4,6 +4,10 @@ include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 
+include "examples/shared/backend.cb";
+include "examples/shared/options.cb";
+include "examples/shared/window.cb";
+
 import <clib>;
 import <std::fs>;
 import <std::limits>;
@@ -15,6 +19,9 @@ import <std::error>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
+import "examples/shared/backend.cb";
+import "examples/shared/options.cb";
+import "examples/shared/window.cb";
 
 fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! var {
     std::fs::file<std::fs::mode::read> input(path);
@@ -31,12 +38,6 @@ fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool
         std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
     }
     return bytes.size() != 0;
-}
-
-fn render_ok() -> bool {
-    if (rt::Error() == rt_error::success) return true;
-    clib::puts(rt::ErrorMessage());
-    return false;
 }
 
 // These handles are owned by this scope. The submission is waited before
@@ -202,45 +203,23 @@ fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize
     return 0;
 }
 
-meta const i32 glfw_client_api = 0x00022001;
-meta const i32 glfw_no_api = 0;
-
-fn parse_frames(char* text, mut usize& count) -> bool {
-    if (text == nullptr || text[0] == char()) return false;
-    count = 0;
-    for (usize i = 0; text[i] != char(); ++i) {
-        if (text[i] < '0' || text[i] > '9') return false;
-        usize digit = (usize)(text[i] - '0');
-        if (count > (usize::max - digit) / 10) return false;
-        count = count * 10 + digit;
-    }
-    return count != 0;
-}
 
 fn main(i32 argc, char** argv) -> i32 {
-    char* shader_path = "examples/07-geometry/geometry.rtslp";
-    usize frame_limit = 0;
-    bool shader_selected = false;
-    for (i32 index = 1; index < argc; ++index) {
-        if (std::string_view(argv[index]) == "--frames") {
-            if (frame_limit != 0 || index + 1 >= argc || !parse_frames(argv[index + 1], @frame_limit)) {
-                clib::puts("Usage: 07_geometry [shader.rtslp] [--frames count]");
-                return 1;
-            }
-            ++index;
-        } else {
-            if (shader_selected) {
-                clib::puts("Usage: 07_geometry [shader.rtslp] [--frames count]");
-                return 1;
-            }
-            shader_path = argv[index];
-            shader_selected = true;
+    example_options options("examples/07-geometry/geometry.rtslp");
+    example_parse_result parsed = parse_example_options(argc, argv, @options);
+    if (parsed != example_parse_result::success) {
+        print_example_help("07_geometry", true);
+        if (parsed == example_parse_result::help) {
+            return 0;
         }
+        return 1;
     }
+
     std::vector<std::byte> shader;
-    bool loaded = load_shader(shader_path, @shader) ?? {
-        default failure:
-            clib::puts("Could not read the linked RTSL shader artifact");
+    bool loaded = load_shader(std::string_view(options.shader_path), @shader) ?? {
+        default:
+            clib::puts("Could not read the linked RTSL shader artifact:");
+            clib::puts(options.shader_path);
             return 1;
     };
     if (!loaded) {
@@ -248,48 +227,13 @@ fn main(i32 argc, char** argv) -> i32 {
         return 1;
     }
 
-    if (glfwInit() == 0) {
-        clib::puts("Failed to initialize GLFW");
+    presentation_window app;
+    if (!@app.initialize(options.backend, 960, 540, "Rutile 07 Geometry")) {
         return 1;
     }
-    if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) {
-        clib::puts("Failed to load backend");
-        glfwTerminate();
+    i32 status = render_geometry(app.window, shader, options.frame_limit);
+    if (!@app.finish()) {
         return 1;
     }
-    char*[1] features;
-    features[0] = "RT_FEATURE_PRESENTATION";
-    rt::Init(&features[0], 1);
-    if (!render_ok()) {
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_GLFW() || !rtInit_EXT_GLFW(&getGlfwProc)) {
-        clib::puts("Presentation extension unavailable");
-        rt::Exit();
-        rt::rtUnload_EXT_GLFW();
-        discard rt::rtUnload_EXT_SWAPCHAIN();
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    glfwWindowHint(glfw_client_api, glfw_no_api);
-    mut GLFWwindow* window = glfwCreateWindow(960, 540, "Rutile 07 Geometry", nullptr, nullptr);
-    if (window == nullptr) {
-        rt::Exit();
-        rt::rtUnload_EXT_GLFW();
-        discard rt::rtUnload_EXT_SWAPCHAIN();
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    i32 status = render_geometry(window, shader, frame_limit);
-    glfwDestroyWindow(window);
-    rt::Exit();
-    rt::rtUnload_EXT_GLFW();
-    discard rt::rtUnload_EXT_SWAPCHAIN();
-    rt::Unload();
-    glfwTerminate();
     return status;
 }

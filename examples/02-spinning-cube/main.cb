@@ -11,8 +11,14 @@ include "examples/shared/shader.cb";
 meta if (concept { typename std::build::Tests; }) {
     include "checks.cb";
     include "pixel_checks.cb";
+    include "software_checks.cb";
 }
 
+include "examples/shared/backend.cb";
+include "examples/shared/options.cb";
+include "examples/shared/window.cb";
+
+import <std::math>;
 import <clib>;
 import <std::chrono>;
 import <std::limits>;
@@ -25,6 +31,9 @@ import "camera.cb";
 import "draw.cb";
 import "cube.rtsl";
 import "examples/shared/shader.cb";
+import "examples/shared/backend.cb";
+import "examples/shared/options.cb";
+import "examples/shared/window.cb";
 
 class cube_resources {
     rt::swapchain swapchain;
@@ -82,8 +91,6 @@ class cube_resources {
     }
 }
 
-meta const i32 glfw_client_api = 0x00022001;
-meta const i32 glfw_no_api = 0;
 meta const i32 glfw_cursor = 0x00033001;
 meta const i32 glfw_cursor_disabled = 0x00034003;
 meta const i32 glfw_press = 1;
@@ -172,7 +179,7 @@ fn render_cube(mut GLFWwindow* window, usize frame_limit) -> i32 {
         rt::Queue::Wait(resources.queue, image.timepoint);
         if (!render_ok()) return 1;
 
-        example_matrix scene = scene_matrix(camera, (f32)extent.width / (f32)extent.height, elapsed);
+        std::math::mat4 scene = scene_matrix(camera, (f32)extent.width / (f32)extent.height, elapsed);
         rt::CommandBuffer::Begin(resources.commands, rt_command_buffer_mode::command_buffer_primary);
         if (!render_ok()) return 1;
         rt::CommandBuffer::BeginRendering(resources.commands, image.framebuffer);
@@ -212,69 +219,24 @@ fn render_cube(mut GLFWwindow* window, usize frame_limit) -> i32 {
     return 0;
 }
 
-fn parse_frames(char* text, mut usize& count) -> bool {
-    if (text == nullptr || text[0] == char()) return false;
-    count = 0;
-    for (usize i = 0; text[i] != char(); ++i) {
-        if (text[i] < '0' || text[i] > '9') return false;
-        usize digit = (usize)(text[i] - '0');
-        if (count > (usize::max - digit) / 10) return false;
-        count = count * 10 + digit;
-    }
-    return count != 0;
-}
-
 fn main(i32 argc, char** argv) -> i32 {
-    usize frame_limit = 0;
-    if (argc != 1) {
-        if (argc != 3 || !(std::string_view(argv[1]) == "--frames") || !parse_frames(argv[2], @frame_limit)) {
-            clib::puts("Usage: 02_spinning_cube [--frames count]");
-            return 1;
+    example_options options(nullptr);
+    example_parse_result parsed = parse_example_options(argc, argv, @options);
+    if (parsed != example_parse_result::success) {
+        print_example_help("02_spinning_cube", false);
+        if (parsed == example_parse_result::help) {
+            return 0;
         }
+        return 1;
     }
 
-    if (glfwInit() == 0) {
-        clib::puts("Failed to initialize GLFW");
+    presentation_window app;
+    if (!@app.initialize(options.backend, 1280, 720, "Rutile 02 Spinning Cube")) {
         return 1;
     }
-    if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) {
-        clib::puts("Failed to load backend");
-        glfwTerminate();
+    i32 status = render_cube(app.window, options.frame_limit);
+    if (!@app.finish()) {
         return 1;
     }
-    char*[1] features;
-    features[0] = "RT_FEATURE_PRESENTATION";
-    rt::Init(&features[0], 1);
-    if (!render_ok()) {
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_GLFW() || !rtInit_EXT_GLFW(&getGlfwProc)) {
-        clib::puts("Presentation extension unavailable");
-        rt::Exit();
-        rt::rtUnload_EXT_GLFW();
-        discard rt::rtUnload_EXT_SWAPCHAIN();
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    glfwWindowHint(glfw_client_api, glfw_no_api);
-    mut GLFWwindow* window = glfwCreateWindow(1280, 720, "Rutile 02 Spinning Cube", nullptr, nullptr);
-    if (window == nullptr) {
-        rt::Exit();
-        rt::rtUnload_EXT_GLFW();
-        discard rt::rtUnload_EXT_SWAPCHAIN();
-        rt::Unload();
-        glfwTerminate();
-        return 1;
-    }
-    i32 status = render_cube(window, frame_limit);
-    glfwDestroyWindow(window);
-    rt::Exit();
-    rt::rtUnload_EXT_GLFW();
-    discard rt::rtUnload_EXT_SWAPCHAIN();
-    rt::Unload();
-    glfwTerminate();
     return status;
 }

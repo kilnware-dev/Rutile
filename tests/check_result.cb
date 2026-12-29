@@ -2,31 +2,38 @@ include <clib>;
 
 import <clib>;
 
-namespace rutile_check {
+export class test_failure {}
 
-    export class test_failure {
-        i32 actual;
-        i32 expected;
-
-        fn test_failure(i32 actual, i32 expected)
-            : this.actual = actual, this.expected = expected {}
+export fn expect(bool condition, char* message) ! test_failure {
+    if (!condition) {
+        clib::puts(message);
+        raise test_failure();
     }
+}
 
-    export fn status(i32 actual, i32 expected) -> void ! test_failure {
-        if (actual == expected) {
-            return;
-        }
+fn print_status(i32 value) {
+    i64 magnitude = (i64)value;
+    if (magnitude < 0) {
+        clib::putchar(45);
+        magnitude = -magnitude;
+    }
+    i64 divisor = 1;
+    while (magnitude / divisor >= 10) {
+        divisor *= 10;
+    }
+    while (divisor > 0) {
+        clib::putchar((i32)(48 + (magnitude / divisor) % 10));
+        divisor /= 10;
+    }
+    clib::putchar(10);
+}
+
+// Older private backend fixtures still return diagnostic codes. Keep this
+// adapter at their boundary; new tests assert concrete contracts.
+export fn check_status(i32 actual, i32 expected) ! test_failure {
+    if (actual != expected) {
         clib::puts("Fixture returned an unexpected assertion code:");
-        i64 magnitude = (i64)actual;
-        if (magnitude < 0) { clib::putchar(45); magnitude = -magnitude; }
-        i64 divisor = 1;
-        while (magnitude / divisor >= 10) divisor *= 10;
-        while (divisor > 0) {
-            clib::putchar((i32)(48 + (magnitude / divisor) % 10));
-            divisor /= 10;
-        }
-        clib::putchar(10);
-        raise test_failure(actual, expected);
+        print_status(actual);
+        raise test_failure();
     }
-
 }

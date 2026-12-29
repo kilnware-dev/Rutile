@@ -131,7 +131,7 @@ namespace vulkan_loader_checks {
 }
 
 #["test"]
-fn check_vulkan_loader() -> void ! rutile_check::test_failure {
+fn check_vulkan_loader() -> void ! test_failure {
     rtvk::clear_error();
-    rutile_check::status(vulkan_loader_checks::exercise(), 0);
+    check_status(vulkan_loader_checks::exercise(), 0);
 }

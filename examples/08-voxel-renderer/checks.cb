@@ -1,64 +1,94 @@
+include <std>;
+include "examples/shared/camera.cb";
+include "examples/08-voxel-renderer/camera.cb";
+include <std>;
 include "examples/08-voxel-renderer/world.cb";
 include "voxel.rtsl";
 import "examples/08-voxel-renderer/world.cb";
+import "examples/shared/camera.cb";
+import "examples/08-voxel-renderer/camera.cb";
+import <std::math>;
 import "voxel.rtsl";
 import <std::vector>;
 include "tests/check_result.cb";
 import "tests/check_result.cb";
 
-namespace voxel_world_checks {
-
-    fn mesh_digest(voxel_vertex* vertices, usize count) -> u64 {
-        u08* bytes = (u08*)vertices;
-        u64 digest = (u64)14695981039346656037;
-        for (usize i = 0; i < count * #sizeof(voxel_vertex); ++i) {
-            digest = (digest ^ (u64)bytes[i]) * (u64)1099511628211;
-        }
-        return digest;
+fn mesh_digest(voxel_vertex* vertices, usize count) -> u64 {
+    u08* bytes = (u08*)vertices;
+    u64 digest = (u64)14695981039346656037;
+    for (usize i = 0; i < count * #sizeof(voxel_vertex); ++i) {
+        digest = (digest ^ (u64)bytes[i]) * (u64)1099511628211;
     }
+    return digest;
+}
 
-    // Every six vertices are one face. The current example uses default
-    // interpolation for fields the old shader qualified as flat; this is safe
-    // for this generated mesh only because all their values are face-constant.
-    fn face_constant(voxel_vertex* vertices) -> bool {
-        f32 edge = vertices[0].edge_mask;
-        f32 corner = vertices[0].corner_mask;
-        if (edge < 0.0 || edge > 15.0 || corner < 0.0 || corner > 15.0) return false;
-        if ((f32)(i32)edge != edge || (f32)(i32)corner != corner) return false;
-        for (usize index = 1; index < 6; ++index) {
-            if (vertices[index].edge_mask != edge || vertices[index].corner_mask != corner) return false;
-            for (usize lane = 0; lane < 3; ++lane)
-                if (vertices[index].color[lane] != vertices[0].color[lane] ||
-                    vertices[index].normal[lane] != vertices[0].normal[lane]) return false;
-        }
-        return true;
+// Every six vertices are one face. The current example uses default
+// interpolation for fields the old shader qualified as flat; this is safe
+// for this generated mesh only because all their values are face-constant.
+fn face_constant(voxel_vertex* vertices) -> bool {
+    f32 edge = vertices[0].edge_mask;
+    f32 corner = vertices[0].corner_mask;
+    if (edge < 0.0 || edge > 15.0 || corner < 0.0 || corner > 15.0) return false;
+    if ((f32)(i32)edge != edge || (f32)(i32)corner != corner) return false;
+    for (usize index = 1; index < 6; ++index) {
+        if (vertices[index].edge_mask != edge || vertices[index].corner_mask != corner) return false;
+        for (usize lane = 0; lane < 3; ++lane)
+            if (vertices[index].color[lane] != vertices[0].color[lane] ||
+                vertices[index].normal[lane] != vertices[0].normal[lane]) return false;
     }
-
-    fn exercise() -> i32 {
-        var terrain_mesh = build_world_mesh() ?? {
-            default failure: return 1;
-        };
-        var water_mesh = build_water_mesh() ?? {
-            default failure: return 2;
-        };
-        if (terrain_mesh.size() != 302928 || water_mesh.size() != 9270) return 3;
-        if (#sizeof(voxel_vertex) != 14 * #sizeof(f32)) return 4;
-        voxel_vertex* first = terrain_mesh.data();
-        if (first[0].position[0] != -64.0 || first[0].normal[0] != -1.0 || first[0].edge_mask != 5.0 || first[0].corner_mask != 11.0) return 5;
-        if (first[151464].position[0] != 42.0 || first[151464].ao != 0.55) return 6;
-        voxel_vertex* water = water_mesh.data();
-        if (water[0].position[1] != 7.35 || water[0].normal[1] != 1.0 || water[0].pixel_uv[1] != 0.0) return 7;
-        if (mesh_digest(first, terrain_mesh.size()) != (u64)0x5b38cecf94e060cd) return 8;
-        if (mesh_digest(water, water_mesh.size()) != (u64)0x083296ca9d2b0655) return 9;
-        if (terrain_mesh.size() % 6 != 0) return 10;
-        for (usize offset = 0; offset < terrain_mesh.size(); offset += 6)
-            if (!face_constant(first + offset)) return 11;
-        return 0;
-    }
-
+    return true;
 }
 
 #["test"]
-fn voxel_world() -> void ! rutile_check::test_failure {
-    rutile_check::status(voxel_world_checks::exercise(), 0);
+fn world_mesh_reference() -> void ! test_failure {
+    var terrain_mesh = build_world_mesh() ?? {
+        default: raise test_failure();
+    };
+    expect(terrain_mesh.size() == 302928, "Terrain vertex count differs from the original");
+    expect(#sizeof(voxel_vertex) == 14 * #sizeof(f32), "RTSL vertex layout mismatch");
+    voxel_vertex* vertices = terrain_mesh.data();
+    expect(vertices[0].position[0] == -64.0 && vertices[0].normal[0] == -1.0 &&
+        vertices[0].edge_mask == 5.0 && vertices[0].corner_mask == 11.0, "Incorrect first terrain face");
+    expect(vertices[151464].position[0] == 42.0 && vertices[151464].ao == 0.55, "Incorrect interior face sample");
+    expect(mesh_digest(vertices, terrain_mesh.size()) == (u64)0x5b38cecf94e060cd, "Terrain mesh differs from the original");
+}
+
+#["test"]
+fn water_mesh_reference() -> void ! test_failure {
+    var water_mesh = build_water_mesh() ?? {
+        default: raise test_failure();
+    };
+    expect(water_mesh.size() == 9270, "Water vertex count differs from the original");
+    voxel_vertex* vertices = water_mesh.data();
+    expect(vertices[0].position[1] == 7.35 && vertices[0].normal[1] == 1.0 &&
+        vertices[0].pixel_uv[1] == 0.0, "Incorrect first water face");
+    expect(mesh_digest(vertices, water_mesh.size()) == (u64)0x083296ca9d2b0655, "Water mesh differs from the original");
+}
+
+#["test"]
+fn world_faces_have_constant_attributes() -> void ! test_failure {
+    var terrain_mesh = build_world_mesh() ?? {
+        default: raise test_failure();
+    };
+    expect(terrain_mesh.size() % 6 == 0, "Incomplete voxel face");
+    voxel_vertex* vertices = terrain_mesh.data();
+    for (usize offset = 0; offset < terrain_mesh.size(); offset += 6) {
+        expect(face_constant(vertices + offset), "Face color, normal or edge/corner mask varies within a face");
+    }
+}
+
+fn voxel_near(f32 a, f32 b) -> bool {
+    return a >= b - 0.0001 && a <= b + 0.0001;
+}
+
+#["test"]
+fn voxel_camera_ground_motion() -> void ! test_failure {
+    example_camera camera = initial_voxel_camera();
+    move_camera(@camera, 0.0, 0.0, 1.0, 0.0, 0.0, 0.1, 8.0, 0.0024, 1.45, true);
+    expect(voxel_near(camera.position.y, 13.0) && voxel_near(camera.position.z, 17.2),
+        "Ground motion must preserve camera height");
+    std::math::mat4 projection = voxel_projection(16.0 / 9.0);
+    expect(voxel_near((projection.columns[2].z * -0.05 + projection.columns[3].z) / 0.05, 0.0) &&
+        voxel_near((projection.columns[2].z * -180.0 + projection.columns[3].z) / 180.0, 1.0),
+        "Voxel projection must preserve depth range");
 }

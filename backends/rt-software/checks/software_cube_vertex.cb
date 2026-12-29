@@ -91,6 +91,6 @@ namespace software_cube_vertex_checks {
 }
 
 #["test"]
-fn check_software_cube_vertex() -> void ! rutile_check::test_failure {
-    rutile_check::status(software_cube_vertex_checks::exercise(), 0);
+fn check_software_cube_vertex() -> void ! test_failure {
+    check_status(software_cube_vertex_checks::exercise(), 0);
 }

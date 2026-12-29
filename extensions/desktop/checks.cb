@@ -48,6 +48,6 @@ namespace desktop_extension_checks {
 }
 
 #["test"]
-fn check_desktop_extension() -> void ! rutile_check::test_failure {
-    rutile_check::status(desktop_extension_checks::exercise(), 0);
+fn check_desktop_extension() -> void ! test_failure {
+    check_status(desktop_extension_checks::exercise(), 0);
 }

@@ -155,6 +155,6 @@ namespace software_clear_checks {
 }
 
 #["test"]
-fn check_software_clear() -> void ! rutile_check::test_failure {
-    rutile_check::status(software_clear_checks::exercise(), 0);
+fn check_software_clear() -> void ! test_failure {
+    check_status(software_clear_checks::exercise(), 0);
 }

@@ -84,7 +84,7 @@ namespace timeline_checks {
 }
 
 #["test"]
-fn check_timeline() -> void ! rutile_check::test_failure {
+fn check_timeline() -> void ! test_failure {
     rtvk::clear_error();
-    rutile_check::status(timeline_checks::exercise(), 0);
+    check_status(timeline_checks::exercise(), 0);
 }

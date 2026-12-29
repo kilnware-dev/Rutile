@@ -103,6 +103,6 @@ namespace presentation_features_checks {
 }
 
 #["test"]
-fn check_presentation_features() -> void ! rutile_check::test_failure {
-    rutile_check::status(presentation_features_checks::exercise(), 0);
+fn check_presentation_features() -> void ! test_failure {
+    check_status(presentation_features_checks::exercise(), 0);
 }

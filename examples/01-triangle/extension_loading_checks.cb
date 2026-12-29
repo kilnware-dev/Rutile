@@ -1,55 +1,70 @@
 include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
+include "tests/graphics.cb";
+include "tests/check_result.cb";
+
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
-
-include "tests/check_result.cb";
+import "tests/graphics.cb";
 import "tests/check_result.cb";
 
-namespace extension_loading_checks {
+fn swapchain_clear() -> bool {
+    return rtSwapchainCreate == nullptr && rtSwapchainDestroy == nullptr &&
+        rtSwapchainResize == nullptr && rtSwapchainAcquire == nullptr && rtSwapchainPresent == nullptr;
+}
 
-    fn swapchain_clear() -> bool {
-        return rtSwapchainCreate == nullptr && rtSwapchainDestroy == nullptr &&
-            rtSwapchainResize == nullptr && rtSwapchainAcquire == nullptr && rtSwapchainPresent == nullptr;
-    }
-
-    fn glfw_clear() -> bool {
-        return rtInit_EXT_GLFW == nullptr && rtSwapchainBindGLFW == nullptr;
-    }
-
-    fn exercise() -> i32 {
-        if (rt::rtLoad_EXT_SWAPCHAIN() || rt::rtLoad_EXT_GLFW()) return 1;
-        if (rt::LoadDevelopment("test_headless_backend") != rt_error::success) return 2;
-        if (!rt::Loaded() || rt::Version() != 42 || rt::GetProcAddress("rtSwapchainCreate") != nullptr) return 3;
-        if (rt::rtLoad_EXT_SWAPCHAIN() || rt::rtLoad_EXT_GLFW() || !swapchain_clear() || !glfw_clear()) return 4;
-        rt::Unload();
-        if (rt::LoadDevelopment("test_partial_swapchain_backend") != rt_error::success) return 5;
-        if (rt::GetProcAddress("rtSwapchainCreate") == nullptr || rt::GetProcAddress("rtSwapchainPresent") != nullptr) return 6;
-        if (rt::rtLoad_EXT_SWAPCHAIN() || !swapchain_clear() || rt::Version() != 42) return 7;
-        rt::Unload();
-        if (rt::LoadDevelopment("test_presentation_backend") != rt_error::success) return 8;
-        if (rt::rtLoad_EXT_GLFW() || !glfw_clear()) return 9;
-        if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_SWAPCHAIN() || swapchain_clear()) return 10;
-        if (!rt::rtLoad_EXT_GLFW() || !rt::rtLoad_EXT_GLFW() || glfw_clear()) return 11;
-        if (rt::rtUnload_EXT_SWAPCHAIN() || swapchain_clear()) return 12;
-        rt::rtUnload_EXT_GLFW();
-        rt::rtUnload_EXT_GLFW();
-        if (!glfw_clear() || !rt::rtUnload_EXT_SWAPCHAIN() || !swapchain_clear()) return 13;
-        if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_GLFW()) return 14;
-        rt::Unload();
-        if (rt::Loaded() || !swapchain_clear() || !glfw_clear()) return 15;
-        if (rt::LoadDevelopment("test_presentation_backend") != rt_error::success) return 16;
-        if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_GLFW()) return 17;
-        rt::Unload();
-        if (!swapchain_clear() || !glfw_clear()) return 18;
-        return 0;
-    }
-
+fn glfw_clear() -> bool {
+    return rtInit_EXT_GLFW == nullptr && rtSwapchainBindGLFW == nullptr;
 }
 
 #["test"]
-fn check_extension_loading() -> void ! rutile_check::test_failure {
-    rutile_check::status(extension_loading_checks::exercise(), 0);
+fn extensions_require_a_loaded_backend() -> void ! test_failure {
+    expect(!rt::rtLoad_EXT_SWAPCHAIN() && !rt::rtLoad_EXT_GLFW(), "Extensions loaded without a backend");
+}
+
+#["test"]
+fn headless_backend_needs_no_presentation() -> void ! test_failure {
+    backend_fixture backend;
+    @backend.load("test_headless_backend");
+    expect(rt::Loaded() && rt::Version() == 42, "Wrong headless provider");
+    expect(rt::GetProcAddress("rtSwapchainCreate") == nullptr, "Headless backend exposes swapchain");
+    expect(!rt::rtLoad_EXT_SWAPCHAIN() && !rt::rtLoad_EXT_GLFW(), "Headless backend loaded unavailable extensions");
+    expect(swapchain_clear() && glfw_clear(), "Unavailable extension left published functions");
+    @backend.finish();
+}
+
+#["test"]
+fn partial_swapchain_is_rejected() -> void ! test_failure {
+    backend_fixture backend;
+    @backend.load("test_partial_swapchain_backend");
+    expect(rt::GetProcAddress("rtSwapchainCreate") != nullptr &&
+        rt::GetProcAddress("rtSwapchainPresent") == nullptr, "Fixture is not a partial swapchain");
+    expect(!rt::rtLoad_EXT_SWAPCHAIN() && swapchain_clear(), "Partial ABI was published");
+    expect(rt::Version() == 42, "Core ABI invalidated by optional extension failure");
+    @backend.finish();
+}
+
+#["test"]
+fn extension_dependencies_and_unload() -> void ! test_failure {
+    backend_fixture backend;
+    @backend.load("test_presentation_backend");
+    expect(!rt::rtLoad_EXT_GLFW() && glfw_clear(), "GLFW loaded before swapchain");
+    expect(rt::rtLoad_EXT_SWAPCHAIN() && rt::rtLoad_EXT_SWAPCHAIN() && !swapchain_clear(), "Swapchain load is not idempotent");
+    expect(rt::rtLoad_EXT_GLFW() && rt::rtLoad_EXT_GLFW() && !glfw_clear(), "GLFW load is not idempotent");
+    expect(!rt::rtUnload_EXT_SWAPCHAIN() && !swapchain_clear(), "Swapchain unloaded while GLFW uses it");
+
+    rt::rtUnload_EXT_GLFW();
+    rt::rtUnload_EXT_GLFW();
+    expect(glfw_clear(), "GLFW unload is not idempotent");
+    expect(rt::rtUnload_EXT_SWAPCHAIN() && swapchain_clear(), "Swapchain could not unload after GLFW");
+
+    expect(rt::rtLoad_EXT_SWAPCHAIN() && rt::rtLoad_EXT_GLFW(), "Could not reload presentation");
+    @backend.finish();
+    expect(!rt::Loaded() && swapchain_clear() && glfw_clear(), "Unloading backend did not clear extensions");
+    @backend.load("test_presentation_backend");
+    expect(rt::rtLoad_EXT_SWAPCHAIN() && rt::rtLoad_EXT_GLFW(), "Could not load presentation after full unload");
+    @backend.finish();
+    expect(swapchain_clear() && glfw_clear(), "Repeated backend unload left stale functions");
 }

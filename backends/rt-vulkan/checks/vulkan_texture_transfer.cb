@@ -187,7 +187,7 @@ namespace vulkan_texture_transfer_checks {
 }
 
 #["test"]
-fn check_vulkan_texture_transfer() -> void ! rutile_check::test_failure {
+fn check_vulkan_texture_transfer() -> void ! test_failure {
     rtvk::clear_error();
-    rutile_check::status(vulkan_texture_transfer_checks::exercise(), 0);
+    check_status(vulkan_texture_transfer_checks::exercise(), 0);
 }

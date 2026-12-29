@@ -1,92 +1,39 @@
 include <rutile>;
 include <rutile_ext_swapchain>;
+include "tests/graphics.cb";
+include "tests/check_result.cb";
+
 import <rutile>;
 import <rutile_ext_swapchain>;
-
-include "tests/check_result.cb";
+import "tests/graphics.cb";
 import "tests/check_result.cb";
 
-namespace software_loader_checks {
-
-    fn ok() -> bool { return rt::Error() == rt_error::success; }
-
-    fn exercise() -> i32 {
-        if (rt::LoadDevelopment("rt_software") != rt_error::success) return 1;
-        if (!rt::Loaded() || rt::GetProcAddress("rtSwapchainCreate") != nullptr ||
-            rt::rtLoad_EXT_SWAPCHAIN() || rtSwapchainCreate != nullptr) return 2;
-        rt::Init(nullptr, 0);
-        if (!ok()) return 3;
-        rt::texture texture = rt::Texture::Create();
-        if (!ok() || texture == nullptr) return 4;
-        rt_extent_3d extent;
-        extent.width = 2;
-        extent.height = 2;
-        extent.depth = 1;
-        rt::Texture::SetStorage(texture, rt_texture_type::texture_2d, rt_format::rgba8_unorm, extent, 1);
-        if (!ok()) return 5;
-        rt::texture_view view = rt::TextureView::Create();
-        if (!ok() || view == nullptr) return 6;
-        rt_texture_subresource_range subresource;
-        subresource.aspects = rt_texture_aspect_flag::texture_aspect_color;
-        subresource.mip_count = 1;
-        subresource.layer_count = 1;
-        rt::TextureView::SetTexture(view, texture, subresource);
-        if (!ok()) return 7;
-        rt::framebuffer framebuffer = rt::Framebuffer::Create();
-        if (!ok() || framebuffer == nullptr) return 8;
-        rt::Framebuffer::SetColorView(framebuffer, view, nullptr);
-        if (!ok()) return 9;
-        rt::queue queue = rt::Queue::Create(rt_queue_capability::graphics);
-        if (!ok() || queue == nullptr) return 10;
-        rt::command_buffer commands = rt::CommandBuffer::Create();
-        if (!ok() || commands == nullptr) return 11;
-        rt::CommandBuffer::Begin(commands, rt_command_buffer_mode::command_buffer_primary);
-        if (!ok()) return 12;
-        rt::CommandBuffer::BeginRendering(commands, framebuffer);
-        if (!ok()) return 13;
-        rt::CommandBuffer::ClearColor(commands, nullptr, 0.25, 0.5, 1.0, 1.0);
-        if (!ok()) return 14;
-        rt::CommandBuffer::Clear(commands, rt_clear_flag::color);
-        if (!ok()) return 15;
-        rt::CommandBuffer::EndRendering(commands);
-        if (!ok()) return 16;
-        rt::CommandBuffer::End(commands);
-        if (!ok()) return 17;
-        rt_timepoint rendered = rt::Queue::Submit(queue, commands);
-        if (!ok() || rendered == (rt_timepoint)0) return 18;
-        rt::Queue::Wait(queue, rendered);
-        if (!ok()) return 19;
-        rt_texture_range whole;
-        whole.aspects = rt_texture_aspect_flag::texture_aspect_color;
-        whole.mip_count = 1;
-        whole.layer_count = 1;
-        whole.extent = extent;
-        u08[16] pixels;
-        rt::TextureView::Read(view, whole, &pixels[0], #sizeof(u08[16]));
-        if (!ok()) return 20;
-        for (usize index = 0; index < 16; index += 4)
-            if (pixels[index] != 64 || pixels[index + 1] != 128 ||
-                pixels[index + 2] != 255 || pixels[index + 3] != 255) return 21;
-        rt::CommandBuffer::Destroy(commands);
-        if (!ok()) return 22;
-        rt::Queue::Destroy(queue);
-        if (!ok()) return 23;
-        rt::Framebuffer::Destroy(framebuffer);
-        if (!ok()) return 24;
-        rt::TextureView::Destroy(view);
-        if (!ok()) return 25;
-        rt::Texture::Destroy(texture);
-        if (!ok()) return 26;
-        rt::Exit();
-        if (!ok()) return 27;
-        rt::Unload();
-        if (rt::Loaded() || rtSwapchainCreate != nullptr) return 28;
-        return 0;
-    }
-
+#["test"]
+fn software_backend_is_headless() -> void ! test_failure {
+    backend_fixture backend;
+    @backend.load("rt_software");
+    expect(rt::Loaded(), "Software backend was not loaded");
+    expect(rt::GetProcAddress("rtSwapchainCreate") == nullptr &&
+        !rt::rtLoad_EXT_SWAPCHAIN() && rtSwapchainCreate == nullptr, "Software backend exposed presentation");
+    @backend.finish();
+    expect(!rt::Loaded() && rtSwapchainCreate == nullptr, "Software backend unload leaked symbols");
 }
 
 #["test"]
-fn check_software_loader() -> void ! rutile_check::test_failure {
-    rutile_check::status(software_loader_checks::exercise(), 0);
+fn software_color_readback() -> void ! test_failure {
+    backend_fixture backend;
+    @backend.load("rt_software");
+    @backend.initialize();
+    {
+        surface_fixture surface;
+        @surface.initialize(2, 2, false);
+        surface.begin(0.25, 0.5, 1.0);
+        u08[16] pixels;
+        surface.read_pixels(&pixels[0], #sizeof(u08[16]));
+        for (usize index = 0; index < 16; index += 4) {
+            expect(pixels[index] == 64 && pixels[index + 1] == 128 &&
+                pixels[index + 2] == 255 && pixels[index + 3] == 255, "Software color clear did not reach readback");
+        }
+    }
+    @backend.finish();
 }

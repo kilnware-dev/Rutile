@@ -1,0 +1,91 @@
+include <clib>;
+include <rutile>;
+include <rutile_ext_swapchain>;
+include <rutile_ext_glfw>;
+include "examples/shared/backend.cb";
+
+import <clib>;
+import <rutile>;
+import <rutile_ext_swapchain>;
+import <rutile_ext_glfw>;
+import "examples/shared/backend.cb";
+
+meta const i32 glfw_client_api = 0x00022001;
+meta const i32 glfw_no_api = 0;
+
+// Owns the platform window and dynamically loaded presentation extensions.
+// Individual scenes own their drawing resources and retire them before finish.
+export class presentation_window {
+    mut GLFWwindow* window;
+    bool glfw_initialized;
+    bool backend_loaded;
+    bool backend_initialized;
+
+    delete fn presentation_window(presentation_window& other);
+    delete fn presentation_window(presentation_window$ other);
+
+    fn presentation_window() {}
+
+    fn initialize(mut this, char* backend, i32 width, i32 height, char* title) -> bool {
+        if (glfwInit() == 0) {
+            clib::puts("Failed to initialize GLFW");
+            return false;
+        }
+        this.glfw_initialized = true;
+
+        if (rt::LoadDevelopment(backend) != rt_error::success) {
+            clib::puts("Failed to load backend:");
+            clib::puts(backend);
+            return false;
+        }
+        this.backend_loaded = true;
+
+        char*[1] features;
+        features[0] = "RT_FEATURE_PRESENTATION";
+        rt::Init(&features[0], 1);
+        if (!render_ok()) {
+            return false;
+        }
+        this.backend_initialized = true;
+        if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_GLFW() || !rtInit_EXT_GLFW(&getGlfwProc)) {
+            clib::puts("Presentation extension unavailable");
+            return false;
+        }
+
+        glfwWindowHint(glfw_client_api, glfw_no_api);
+        this.window = glfwCreateWindow(width, height, title, nullptr, nullptr);
+        if (this.window == nullptr) {
+            clib::puts("Failed to create window");
+            return false;
+        }
+        return true;
+    }
+
+    fn finish(mut this) -> bool {
+        bool success = true;
+        if (this.backend_initialized) {
+            rt::Exit();
+            success = render_ok();
+            this.backend_initialized = false;
+        }
+        if (this.backend_loaded) {
+            rt::rtUnload_EXT_GLFW();
+            discard rt::rtUnload_EXT_SWAPCHAIN();
+            rt::Unload();
+            this.backend_loaded = false;
+        }
+        if (this.window != nullptr) {
+            glfwDestroyWindow(this.window);
+            this.window = nullptr;
+        }
+        if (this.glfw_initialized) {
+            glfwTerminate();
+            this.glfw_initialized = false;
+        }
+        return success;
+    }
+
+    fn ~presentation_window() {
+        discard @this.finish();
+    }
+}

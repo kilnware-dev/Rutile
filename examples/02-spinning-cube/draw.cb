@@ -5,6 +5,9 @@ include "mesh.cb";
 include "cube.rtsl";
 include "examples/shared/camera.cb";
 
+include "examples/shared/backend.cb";
+
+import <std::math>;
 import <clib>;
 import <std::bytes>;
 import <std::numbers>;
@@ -13,12 +16,7 @@ import <rutile>;
 import "mesh.cb";
 import "cube.rtsl";
 import "examples/shared/camera.cb";
-
-export fn render_ok() -> bool {
-    if (rt::Error() == rt_error::success) return true;
-    clib::puts(rt::ErrorMessage());
-    return false;
-}
+import "examples/shared/backend.cb";
 
 export class cube_draw {
     rt::program program;
@@ -93,10 +91,10 @@ export class cube_draw {
         return true;
     }
 
-    fn record(this, rt::command_buffer commands, example_matrix& scene) -> bool {
+    fn record(this, rt::command_buffer commands, std::math::mat4& scene) -> bool {
         rt::CommandBuffer::UseProgram(commands, this.program);
         if (!render_ok()) return false;
-        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.components[0], #sizeof(example_matrix));
+        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.columns[0].x, #sizeof(std::math::mat4));
         if (!render_ok()) return false;
         rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices, this.range);
         if (!render_ok()) return false;

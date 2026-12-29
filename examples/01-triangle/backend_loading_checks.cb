@@ -1,42 +1,44 @@
 include <std>;
 include <rutile>;
+include "tests/graphics.cb";
+include "tests/check_result.cb";
+
 import <std::lib>;
 import <rutile>;
-
-include "tests/check_result.cb";
+import "tests/graphics.cb";
 import "tests/check_result.cb";
 
-namespace backend_loading_checks {
-
-    fn exercise() -> i32 {
-        // Establish that the deliberately incomplete fixture exists and is
-        // loadable before testing rejection of its incomplete core ABI.
-        {
-            std::lib incomplete("test_incomplete_backend") ?? {
-                default: return 1;
-            };
-            void* entry = nullptr;
-            incomplete.get_address(@entry, "rtInit") ?? {
-                case void: yield;
-                default: return 2;
-            };
-        }
-
-        if (rt::LoadDevelopment("test_incomplete_backend") != rt_error::no_backend) { return 3; }
-        if (rt::Loaded() || rt::GetProcAddress("rtInit") != nullptr) { return 4; }
-
-        // Loading a complete backend must still work after an incomplete one.
-        if (rt::LoadDevelopment("rt_vulkan") != rt_error::success) { return 5; }
-        if (!rt::Loaded() || rt::GetProcAddress("rtInit") == nullptr) { return 6; }
-        if (rt::GetProcAddress("not_a_rutile_function") != nullptr) { return 7; }
-        rt::Unload();
-        if (rt::Loaded() || rt::GetProcAddress("rtInit") != nullptr) { return 8; }
-        return 0;
+#["test"]
+fn incomplete_backend_is_rejected() -> void ! test_failure {
+    // The DLL must exist and expose rtInit; failure to locate a fixture is not
+    // evidence that the ABI validation works.
+    {
+        std::lib incomplete("test_incomplete_backend") ?? {
+            default: raise test_failure();
+        };
+        void* entry = nullptr;
+        incomplete.get_address(@entry, "rtInit") ?? {
+            case void: yield;
+            default: raise test_failure();
+        };
+        expect(entry != nullptr, "Incomplete fixture did not expose rtInit");
     }
 
+    expect(rt::LoadDevelopment("test_incomplete_backend") == rt_error::no_backend, "Accepting an incomplete ABI");
+    expect(!rt::Loaded() && rt::GetProcAddress("rtInit") == nullptr, "Rejected ABI left published functions");
+
+    backend_fixture backend;
+    @backend.load("rt_vulkan");
+    expect(rt::Loaded() && rt::GetProcAddress("rtInit") != nullptr, "Could not recover from rejected backend");
+    @backend.finish();
 }
 
 #["test"]
-fn check_backend_loading() -> void ! rutile_check::test_failure {
-    rutile_check::status(backend_loading_checks::exercise(), 0);
+fn backend_symbol_lifetime() -> void ! test_failure {
+    backend_fixture backend;
+    @backend.load("rt_vulkan");
+    expect(rt::Loaded() && rt::GetProcAddress("rtInit") != nullptr, "Missing required symbol");
+    expect(rt::GetProcAddress("not_a_rutile_function") == nullptr, "Unknown symbol resolved");
+    @backend.finish();
+    expect(!rt::Loaded() && rt::GetProcAddress("rtInit") == nullptr, "Unloaded backend retained a function");
 }

@@ -1,0 +1,13 @@
+include <clib>;
+include <rutile>;
+
+import <clib>;
+import <rutile>;
+
+export fn render_ok() -> bool {
+    if (rt::Error() == rt_error::success) {
+        return true;
+    }
+    clib::puts(rt::ErrorMessage());
+    return false;
+}

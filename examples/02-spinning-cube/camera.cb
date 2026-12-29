@@ -1,18 +1,20 @@
+include <std>;
+import <std::math>;
 import "examples/shared/camera.cb";
 
 export fn initial_camera() -> example_camera {
     example_camera camera;
-    camera.position = make_vector(0.0, 0.0, 4.0);
+    camera.position = make_position(0.0, 0.0, 4.0);
     camera.yaw = -1.57079632679;
     return camera;
 }
 
-export fn scene_matrix(example_camera& camera, f32 aspect, f32 time) -> example_matrix {
-    example_matrix projection = perspective_matrix(aspect, 1.73205080757, 0.1, 100.0);
-    example_matrix view = view_matrix(camera);
-    example_matrix y_rotation = rotation_y(time);
-    example_matrix x_rotation = rotation_x(time);
-    example_matrix model = multiply(y_rotation, x_rotation);
-    example_matrix view_model = multiply(view, model);
+export fn scene_matrix(example_camera& camera, f32 aspect, f32 time) -> std::math::mat4 {
+    std::math::mat4 projection = perspective_matrix(aspect, 1.73205080757, 0.1, 100.0);
+    std::math::mat4 view = view_matrix(camera);
+    std::math::mat4 y_rotation = rotation_y(time);
+    std::math::mat4 x_rotation = rotation_x(time);
+    std::math::mat4 model = multiply(y_rotation, x_rotation);
+    std::math::mat4 view_model = multiply(view, model);
     return multiply(projection, view_model);
 }

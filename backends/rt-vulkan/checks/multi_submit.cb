@@ -390,6 +390,6 @@ namespace multi_submit_checks {
 }
 
 #["test"]
-fn check_multi_submit() -> void ! rutile_check::test_failure {
-    rutile_check::status(multi_submit_checks::exercise(), 0);
+fn check_multi_submit() -> void ! test_failure {
+    check_status(multi_submit_checks::exercise(), 0);
 }

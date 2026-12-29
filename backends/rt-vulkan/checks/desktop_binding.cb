@@ -166,6 +166,6 @@ namespace desktop_binding_checks {
 }
 
 #["test"]
-fn check_desktop_binding() -> void ! rutile_check::test_failure {
-    rutile_check::status(desktop_binding_checks::exercise(), 0);
+fn check_desktop_binding() -> void ! test_failure {
+    check_status(desktop_binding_checks::exercise(), 0);
 }

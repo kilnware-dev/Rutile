@@ -1,0 +1,64 @@
+include <std>;
+include "tests/check_result.cb";
+
+import <std::bytes>;
+import <std::bitfield>;
+import <std::error>;
+import <std::fs>;
+import <std::numbers>;
+import <std::string_view>;
+import <std::vector>;
+import "tests/check_result.cb";
+
+using ppm_file = std::fs::file<std::fs::mode::write | std::fs::mode::create | std::fs::mode::truncate>;
+
+fn write_exact(mut ppm_file& output, std::byte* bytes, usize count) ! test_failure {
+    usize offset = 0;
+    while (offset < count) {
+        usize written = @output.write(bytes + offset, count - offset) ?? {
+            case usize value: yield value;
+            default: raise test_failure();
+        };
+        expect(written != 0, "Image write made no progress");
+        offset += written;
+    }
+}
+
+fn write_text(mut ppm_file& output, std::string_view text) ! test_failure {
+    write_exact(@output, (std::byte*)text.data(), text.size());
+}
+
+fn write_dimension(mut ppm_file& output, usize value) ! test_failure {
+    // All supported native usize values fit within 32 decimal digits.
+    std::byte[32] digits;
+    usize index = 32;
+    while (true) {
+        digits[--index] = (std::byte)(48 + value % 10);
+        value /= 10;
+        if (value == 0) {
+            break;
+        }
+    }
+    write_exact(@output, &digits[index], 32 - index);
+}
+
+export fn save_rgb_image(std::string_view path, u08* pixels, usize width, usize height) ! test_failure {
+    ppm_file output(path) ?? {
+        default: raise test_failure();
+    };
+    write_text(@output, std::string_view("P6\n"));
+    write_dimension(@output, width);
+    write_text(@output, std::string_view(" "));
+    write_dimension(@output, height);
+    write_text(@output, std::string_view("\n255\n"));
+
+    std::vector<std::byte> row;
+    @row.resize(width * 3) ?? { case void: yield; default: raise test_failure(); };
+    for (usize y = 0; y < height; ++y) {
+        for (usize x = 0; x < width; ++x) {
+            std::bytes::copy(@row.data() + x * 3, pixels + (y * width + x) * 4, 3);
+        }
+        write_exact(@output, row.data(), row.size());
+    }
+    @output.close();
+}

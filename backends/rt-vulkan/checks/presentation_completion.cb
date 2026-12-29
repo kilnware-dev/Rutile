@@ -89,6 +89,6 @@ namespace presentation_completion_checks {
 }
 
 #["test"]
-fn check_presentation_completion() -> void ! rutile_check::test_failure {
-    rutile_check::status(presentation_completion_checks::exercise(), 0);
+fn check_presentation_completion() -> void ! test_failure {
+    check_status(presentation_completion_checks::exercise(), 0);
 }

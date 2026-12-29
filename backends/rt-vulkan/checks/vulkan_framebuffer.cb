@@ -181,7 +181,7 @@ namespace vulkan_framebuffer_checks {
 }
 
 #["test"]
-fn check_vulkan_framebuffer() -> void ! rutile_check::test_failure {
+fn check_vulkan_framebuffer() -> void ! test_failure {
     rtvk::clear_error();
-    rutile_check::status(vulkan_framebuffer_checks::exercise(), 0);
+    check_status(vulkan_framebuffer_checks::exercise(), 0);
 }

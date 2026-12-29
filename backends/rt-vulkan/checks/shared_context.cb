@@ -149,7 +149,7 @@ namespace shared_context_checks {
 }
 
 #["test"]
-fn check_shared_context() -> void ! rutile_check::test_failure {
+fn check_shared_context() -> void ! test_failure {
     rtvk::clear_error();
-    rutile_check::status(shared_context_checks::exercise(), 0);
+    check_status(shared_context_checks::exercise(), 0);
 }
