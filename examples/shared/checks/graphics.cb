@@ -12,30 +12,38 @@ fn report_test_failure(char* operation, failure_t& failure) {
     report_failure(failure);
 }
 
-export class backend_fixture {
+// One scope for every native backend integration suite. Cases own their own
+// rendering resources, but never load, initialize or unload the backend.
+export class backend_suite {
     bool loaded;
     bool initialized;
 
-    delete fn backend_fixture(backend_fixture& other);
-    delete fn backend_fixture(backend_fixture$ other);
+    delete fn backend_suite(backend_suite& other);
+    delete fn backend_suite(backend_suite$ other);
 
-    fn backend_fixture() {}
+    fn backend_suite() {}
 
-    fn load(mut this, char* library) ! test_failure {
-        expect(!rt::Loaded(), "A previous test leaked its backend");
-        rt::LoadDevelopment(library) ?? { case void: yield; default failure: report_test_failure("Could not load requested backend", failure); raise test_failure(); };
+    fn start(mut this, char* library) ! test_failure {
+        expect(!rt::Loaded(), "A previous suite leaked its backend");
+        rt::LoadDevelopment(library) ?? {
+            case void: yield;
+            default failure: report_test_failure("Could not load requested backend", failure); raise test_failure();
+        };
         this.loaded = true;
-    }
-
-    fn initialize(mut this) ! test_failure {
-        rt::Init(nullptr, 0) ?? { case void: yield; default failure: report_test_failure("Initialize backend without presentation", failure); raise test_failure(); };
+        rt::Init(nullptr, 0) ?? {
+            case void: yield;
+            default failure: report_test_failure("Initialize backend without presentation", failure); raise test_failure();
+        };
         this.initialized = true;
     }
 
     fn finish(mut this) ! test_failure {
         if (this.initialized) {
-            rt::Exit() ?? { case void: yield; default failure: report_test_failure("Exit backend with no live resources", failure); raise test_failure(); };
             this.initialized = false;
+            rt::Exit() ?? {
+                case void: yield;
+                default failure: report_test_failure("Exit backend with no live resources", failure); raise test_failure();
+            };
         }
         if (this.loaded) {
             rt::Unload();
@@ -43,9 +51,14 @@ export class backend_fixture {
         }
     }
 
-    fn ~backend_fixture() {
+    fn ~backend_suite() {
+        // If a case raises, its resource scopes unwind before the backend.
+        // Do not retry an explicit failed exit.
         if (this.initialized) {
-            rt::Exit() ?? { case void: yield; default failure: report_test_failure("Exit failed during cleanup", failure); yield; };
+            rt::Exit() ?? {
+                case void: yield;
+                default failure: report_test_failure("Exit failed during cleanup", failure); yield;
+            };
         }
         if (this.loaded) {
             rt::Unload();

@@ -175,10 +175,9 @@ fn capture_cube(bool rotated) -> void ! test_failure {
 
 #["test"]
 fn cube_vulkan_depth_and_lighting() -> void ! test_failure {
-    backend_fixture backend;
-    @backend.load("rt_vulkan");
+    backend_suite backend;
+    @backend.start("rt_vulkan");
     expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
-    @backend.initialize();
     capture_cube(false);
     capture_cube(true);
     @backend.finish();

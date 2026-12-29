@@ -167,9 +167,9 @@ fn check_clipped_software_cube() ! test_failure {
 
 #["test"]
 fn software_cube_rendering_and_clipping() -> void ! test_failure {
-    backend_fixture backend;
-    @backend.load("rt_software");
-    @backend.initialize();
+    backend_suite backend;
+    @backend.start("rt_software");
+    expect(rt::GetName() == "rt-software", "Wrong software backend");
     check_software_cube_frames();
     check_clipped_software_cube();
     @backend.finish();

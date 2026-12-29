@@ -31,21 +31,14 @@ fn near_channel(u08 actual, f32 expected) -> bool {
     return difference >= -2.0 && difference <= 2.0;
 }
 
-fn same_rgb(u08* left, u08* right) -> bool {
-    for (usize channel = 0; channel < 3; ++channel) {
-        if (!near_channel(left[channel], (f32)right[channel])) { return false; }
-    }
-    return true;
-}
-
-fn sky(u08* pixel) -> bool {
+fn sky(u08[3]& pixel) -> bool {
     return near_channel(pixel[0], 0.54 * 255.0) &&
         near_channel(pixel[1], 0.72 * 255.0) && near_channel(pixel[2], 0.94 * 255.0);
 }
 
-fn water_blend(u08* destination, u08* output) -> bool {
+fn water_blend(u08[3]& destination, u08[3]& output) -> bool {
     // Independent equation from the water shader and straight alpha blend state.
-    f32[3] color = {0.112, 0.458, 0.804};
+    f32[3] color = { 0.112, 0.458, 0.804 };
     for (usize channel = 0; channel < 3; ++channel) {
         f32 expected = color[channel] * 255.0 * 0.72 + (f32)destination[channel] * 0.28;
         if (!near_channel(output[channel], expected)) { return false; }
@@ -62,9 +55,15 @@ fn verify(u08* ground, u08* water, u08* scene) -> bool {
     usize green_faces = 0;
     for (usize offset = 0; offset < byte_count; offset += 4) {
         if (ground[offset + 3] != 255 || water[offset + 3] != 255 || scene[offset + 3] != 255) { return false; }
-        u08* terrain_pixel = ground + offset;
-        u08* water_pixel = water + offset;
-        u08* scene_pixel = scene + offset;
+        u08[3] terrain_pixel = { ground[offset], ground[offset + 1], ground[offset + 2] };
+        u08[3] water_pixel = { water[offset], water[offset + 1], water[offset + 2] };
+        u08[3] scene_pixel = { scene[offset], scene[offset + 1], scene[offset + 2] };
+        // Compare RGB only; above, alpha is checked independently. Two
+        // channel values may differ by up to two units from rounding.
+        bool unchanged_terrain =
+            near_channel(scene_pixel[0], (f32)terrain_pixel[0]) &&
+            near_channel(scene_pixel[1], (f32)terrain_pixel[1]) &&
+            near_channel(scene_pixel[2], (f32)terrain_pixel[2]);
         bool terrain_present = !sky(terrain_pixel);
         bool water_present = !sky(water_pixel);
         if (terrain_present) {
@@ -75,12 +74,12 @@ fn verify(u08* ground, u08* water, u08* scene) -> bool {
             ++clear_pixels;
             if (!sky(scene_pixel)) { return false; }
         } else if (!water_present) {
-            if (!same_rgb(terrain_pixel, scene_pixel)) { return false; }
+            if (!unchanged_terrain) { return false; }
         } else {
             // Water-only pass must produce the independently computed blended color.
-            u08[3] background = {138, 184, 240};
-            if (!water_blend(&background[0], water_pixel)) { return false; }
-            if (same_rgb(scene_pixel, terrain_pixel)) {
+            u08[3] background = { 138, 184, 240 };
+            if (!water_blend(background, water_pixel)) { return false; }
+            if (unchanged_terrain) {
                 if (!terrain_present) { return false; }
                 ++hidden_water;
             } else {
@@ -141,10 +140,9 @@ fn capture_voxel_scene() -> void ! test_failure {
 
 #["test"]
 fn terrain_and_water_depth_compositing() -> void ! test_failure {
-    backend_fixture backend;
-    @backend.load("rt_vulkan");
+    backend_suite backend;
+    @backend.start("rt_vulkan");
     expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
-    @backend.initialize();
     capture_voxel_scene();
     @backend.finish();
 }

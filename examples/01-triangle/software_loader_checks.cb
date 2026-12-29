@@ -6,16 +6,15 @@ import "check_result.cb";
 
 #["test"]
 fn software_backend_readback_and_capabilities() -> void ! test_failure {
-    backend_fixture backend;
-    @backend.load("rt_software");
-    expect(rt::Loaded(), "Software backend was not loaded");
+    backend_suite backend;
+    @backend.start("rt_software");
+    expect(rt::Loaded() && rt::GetName() == "rt-software", "Wrong software backend");
     expect(rt::GetProcAddress("rtSwapchainCreate") == nullptr && rtSwapchainCreate == nullptr,
         "Software backend exposed presentation");
     rt::rtLoad_EXT_SWAPCHAIN() ?? {
         case rt::extension_not_present: yield;
         default: clib::puts("Software backend exposed presentation"); raise test_failure();
     };
-    @backend.initialize();
     surface_fixture surface;
     @surface.initialize(2, 2, false);
     surface.begin(0.25, 0.5, 1.0);

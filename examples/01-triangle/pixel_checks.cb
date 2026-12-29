@@ -195,11 +195,10 @@ fn exercise_triangle(triangle_pixel_case scenario) -> void ! test_failure {
 
 #["test"]
 fn triangle_vulkan_rendering_and_resources() -> void ! test_failure {
-    backend_fixture backend;
-    @backend.load("rt_vulkan");
+    backend_suite backend;
+    @backend.start("rt_vulkan");
     verify_loaded_backend_symbols();
     expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
-    @backend.initialize();
     // The full winding case includes the initial interpolation and redraw assertions.
     exercise_triangle(triangle_pixel_case::winding);
     sampler_configuration();
