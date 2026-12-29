@@ -32,7 +32,7 @@ export class rt_diagnostic {
 }
 
 // A backend with a different version must not be used with these signatures.
-export const u64 rt_abi_version = 1;
+export meta const u64 rt_abi_version = 1;
 
 // Formats
 
