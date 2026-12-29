@@ -1,24 +1,11 @@
+import "api/result.cb";
 import "rutile.cb";
 import "vk/vulkan.cb";
-import <std::string>;
 import <std::string_view>;
 import <std::error>;
 
 export extern "C" fn rtSetOutput(rt_output output, mut void* user_data) -> void {
     rtvk::set_output(output, user_data);
-}
-
-export extern "C" fn rtError() -> rt_error {
-    return rtvk::error();
-}
-
-export extern "C" fn rtErrorMessage() -> char* {
-    std::string_view message = rtvk::error_message();
-    return message.data();
-}
-
-export extern "C" fn rtClearError() -> void {
-    rtvk::clear_error();
 }
 
 namespace rtvk {
@@ -63,8 +50,6 @@ namespace rtvk {
             : this.operation = operation, this.result = result {}
     }
 
-    thread_local rt_error current_error = rt_error::success;
-    thread_local std::string error_msg;
     rt_output output_callback = nullptr;
     mut void* output_data = nullptr;
 
@@ -73,86 +58,57 @@ namespace rtvk {
         output_data = user_data;
     }
 
-    export fn error() -> rt_error {
-        return current_error;
-    }
-
-    export fn error_message() -> std::string_view {
-        return std::string_view(error_msg);
-    }
-
-    export fn clear_error() -> void {
-        current_error = rt_error::success;
-        @error_msg.clear();
-    }
-
-    export fn set_error(rt_error code, std::string_view message, std::string_view operation) -> void {
-        current_error = code;
-        @error_msg.assign(message.data(), message.size()) ?? {
-            case void: yield;
-            default: return;
-        };
-
-        if (!operation.empty()) {
-            std::string_view separator(": ", 2);
-            @error_msg.append(separator.data(), separator.size()) ?? {
-                case void: yield;
-                default: return;
-            };
-            @error_msg.append(operation.data(), operation.size()) ?? {
-                case void: yield;
-                default: return;
-            };
-        }
-
+    // One explicit invocation record; diagnostic bytes are static.
+    export fn record_failure(rt_error code, std::string_view message, std::string_view operation,
+        mut rt_failure_info& rt_status) -> void {
+        rt_status = rt_failure_info(code, message, operation);
         if (output_callback != nullptr) {
-            std::string_view stored = error_message();
-            output_callback(stored.data(), output_data);
+            output_callback(message.data(), output_data);
         }
     }
 
-    export fn set_error(rt_error code, std::string_view message) -> void {
-        set_error(code, message, std::string_view());
+    export fn record_failure(rt_error code, std::string_view message, mut rt_failure_info& rt_status) -> void {
+        record_failure(code, message, std::string_view(), @rt_status);
     }
 
-    export fn set_error(rt_error code, char* message) -> void {
-        set_error(code, std::string_view(message));
+    export fn record_failure(rt_error code, char* message, mut rt_failure_info& rt_status) -> void {
+        record_failure(code, std::string_view(message), @rt_status);
     }
 
-    export fn report_error(loader_unavailable& failure) -> void {
-        set_error(rt_error::initialization_failed, "Vulkan loader unavailable");
+    export fn report_error(loader_unavailable& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::initialization_failed, "Vulkan loader unavailable", @rt_status);
     }
 
-    export fn report_error(instance_functions_unavailable& failure) -> void {
-        set_error(rt_error::initialization_failed, "Vulkan instance functions unavailable");
+    export fn report_error(instance_functions_unavailable& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::initialization_failed, "Vulkan instance functions unavailable", @rt_status);
     }
 
-    export fn report_error(device_functions_unavailable& failure) -> void {
-        set_error(rt_error::initialization_failed, "Vulkan device functions unavailable");
+    export fn report_error(device_functions_unavailable& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::initialization_failed, "Vulkan device functions unavailable", @rt_status);
     }
 
-    export fn report_error(no_physical_device& failure) -> void {
-        set_error(rt_error::initialization_failed, "No Vulkan physical device");
+    export fn report_error(no_physical_device& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::initialization_failed, "No Vulkan physical device", @rt_status);
     }
 
-    export fn report_error(required_graphics_features_unavailable& failure) -> void {
-        set_error(rt_error::unsupported_platform, "Vulkan 1.3, dynamic rendering and timeline semaphores are required");
+    export fn report_error(required_graphics_features_unavailable& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::unsupported_platform, "Vulkan 1.3, dynamic rendering and timeline semaphores are required", @rt_status);
     }
 
-    export fn report_error(swapchain_unavailable& failure) -> void {
-        set_error(rt_error::unsupported_platform, "Swapchain presentation requires VK_KHR_swapchain");
+    export fn report_error(swapchain_unavailable& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::unsupported_platform, "Swapchain presentation requires VK_KHR_swapchain", @rt_status);
     }
 
-    export fn report_error(no_present_queue& failure) -> void {
-        set_error(rt_error::unsupported_platform, "No suitable Vulkan graphics queue");
+    export fn report_error(no_present_queue& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::unsupported_platform, "No suitable Vulkan graphics queue", @rt_status);
     }
 
-    export fn report_error(std::allocation_failure& failure) -> void {
-        set_error(rt_error::out_of_host_memory, "Host allocation failed");
+    export fn report_error(std::allocation_failure& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::out_of_host_memory, "Host allocation failed", @rt_status);
     }
 
-    export fn report_error(std::overflow& failure) -> void {
-        set_error(rt_error::out_of_host_memory, "Resource count overflow");
+    export fn report_error(std::overflow& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::out_of_host_memory, "Resource count overflow", @rt_status);
     }
 
     export fn error_from_vk(vk::Result result) -> rt_error {
@@ -187,20 +143,20 @@ namespace rtvk {
         };
     }
 
-    export fn report_error(rtvk::device_lost& failure) -> void {
-        set_error(rt_error::device_lost, std::string_view("Vulkan device lost"), failure.operation);
+    export fn report_error(rtvk::device_lost& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::device_lost, std::string_view("Vulkan device lost"), failure.operation, @rt_status);
     }
 
-    export fn report_error(rtvk::out_of_host_memory& failure) -> void {
-        set_error(rt_error::out_of_host_memory, std::string_view("Vulkan host memory exhausted"), failure.operation);
+    export fn report_error(rtvk::out_of_host_memory& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::out_of_host_memory, std::string_view("Vulkan host memory exhausted"), failure.operation, @rt_status);
     }
 
-    export fn report_error(rtvk::out_of_device_memory& failure) -> void {
-        set_error(rt_error::out_of_device_memory, std::string_view("Vulkan device memory exhausted"), failure.operation);
+    export fn report_error(rtvk::out_of_device_memory& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::out_of_device_memory, std::string_view("Vulkan device memory exhausted"), failure.operation, @rt_status);
     }
 
-    export fn report_error(rtvk::surface_lost& failure) -> void {
-        set_error(rt_error::platform_failure, std::string_view("Vulkan surface lost"), failure.operation);
+    export fn report_error(rtvk::surface_lost& failure, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::platform_failure, std::string_view("Vulkan surface lost"), failure.operation, @rt_status);
     }
 
     fn vk_error_description(vk::Result result) -> std::string_view {
@@ -212,24 +168,24 @@ namespace rtvk {
         return std::string_view("Vulkan operation failed");
     }
 
-    export fn report_error(rtvk::vulkan_failure& failure) -> void {
+    export fn report_error(rtvk::vulkan_failure& failure, mut rt_failure_info& rt_status) -> void {
         std::string_view description = vk_error_description(failure.result);
-        set_error(error_from_vk(failure.result), description, failure.operation);
+        record_failure(error_from_vk(failure.result), description, failure.operation, @rt_status);
     }
 
-    // Legacy resource paths use a boolean; all Vulkan failures share the same
-    // typed classification and C ABI translation.
-    export fn vk_check(vk::Result result, std::string_view operation) -> bool {
+    // Native Vulkan success predicates write detailed failure into the
+    // invocation record, explicitly passed by the calling operation.
+    export fn vk_check(vk::Result result, std::string_view operation, mut rt_failure_info& rt_status) -> bool {
         check_result(result, operation) ?? {
             default failure: {
-                report_error(failure);
+                report_error(failure, @rt_status);
                 return false;
             }
         };
         return true;
     }
 
-    export fn vk_check(vk::Result result, char* operation) -> bool {
-        return vk_check(result, std::string_view(operation));
+    export fn vk_check(vk::Result result, char* operation, mut rt_failure_info& rt_status) -> bool {
+        return vk_check(result, std::string_view(operation), @rt_status);
     }
 }

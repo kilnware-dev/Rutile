@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "context/main.cb";
 import "error.cb";
 import "rutile.cb";
@@ -5,49 +7,70 @@ import "vk/vulkan.cb";
 import <clib>;
 import <std::string_view>;
 
-export extern "C" fn rtInit(char** features, usize feature_count) -> void {
+fn perform_rtInit(char** features, usize feature_count, mut rt_failure_info& rt_status) -> void {
     mut rtvk::context_flags flags;
     if (feature_count != 0 && features == nullptr) {
-        rtvk::set_error(rt_error::improper_usage, std::string_view("null features"));
+        rtvk::record_failure(rt_error::improper_usage, std::string_view("null features"), @rt_status);
         return;
     }
 
     std::string_view presentation("RT_FEATURE_PRESENTATION", 23);
     for (usize i = 0; i < feature_count; ++i) {
         if (features[i] == nullptr) {
-            rtvk::set_error(rt_error::unsupported_feature, std::string_view("null initialization feature"));
+            rtvk::record_failure(rt_error::unsupported_feature, std::string_view("null initialization feature"), @rt_status);
             return;
         }
 
         std::string_view feature(features[i], clib::strlen(features[i]));
         if (!feature.equals(presentation)) {
-            rtvk::set_error(rt_error::unsupported_feature, std::string_view("unsupported initialization feature"));
+            rtvk::record_failure(rt_error::unsupported_feature, std::string_view("unsupported initialization feature"), @rt_status);
             return;
         }
         flags.presentation = true;
     }
 
-    rtvk::init(flags);
+    rtvk::init(flags, @rt_status);
 }
 
-export extern "C" fn rtExit() -> void {
-    rtvk::exit();
+export extern "C" fn rtInit(char** features, usize feature_count, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtInit(features, feature_count, @rt_status);
+    return rt_status.publish(diagnostic);
 }
+
+
+fn perform_rtExit(mut rt_failure_info& rt_status) -> void {
+    rtvk::exit(@rt_status);
+}
+
+export extern "C" fn rtExit(mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtExit(@rt_status);
+    return rt_status.publish(diagnostic);
+}
+
 
 export extern "C" fn rtVersion() -> u64 {
-    return rtvk::version();
+    return rt_abi_version;
 }
 
-export extern "C" fn rtSettingSet(char* name, char* value) -> void {
+fn perform_rtSettingSet(char* name, char* value, mut rt_failure_info& rt_status) -> void {
     if (name == nullptr || value == nullptr) {
-        rtvk::set_error(rt_error::improper_usage, std::string_view("null setting name or value"));
+        rtvk::record_failure(rt_error::improper_usage, std::string_view("null setting name or value"), @rt_status);
         return;
     }
 
     std::string_view setting_name(name, clib::strlen(name));
     std::string_view setting_value(value, clib::strlen(value));
-    rtvk::setting_set(setting_name, setting_value);
+    rtvk::setting_set(setting_name, setting_value, @rt_status);
 }
+
+export extern "C" fn rtSettingSet(char* name, char* value, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSettingSet(name, value, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
 
 export extern "C" fn rtGetName() -> char* {
     std::string_view name = rtvk::backend_name();
@@ -61,9 +84,23 @@ namespace rtvk {
         return std::string_view("rt-vulkan");
     }
 
-    export fn setting_set(std::string_view& name, std::string_view& value) -> void {
-        set_error(rt_error::feature_not_supported, std::string_view("Settings not implemented"));
+    export fn setting_set(std::string_view& name, std::string_view& value, mut rt_failure_info& rt_status) -> void {
+        record_failure(rt_error::feature_not_supported, std::string_view("Settings not implemented"), @rt_status);
     }
 
     export fn format_to_vk(rt_format format) -> vk::Format;
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtExit(mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtExit(&rt_status.diagnostic);
+}
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtInit(char** features, usize feature_count, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtInit(features, feature_count, &rt_status.diagnostic);
+}
 }

@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "api/swapchain.cb";
 import "rutile.cb";
 import "context/main.cb";
@@ -7,27 +10,72 @@ import "resource/swapchain.cb";
 import "resource/swapchain_acquire.cb";
 import "resource/swapchain_present.cb";
 
-export extern "C" fn rtSwapchainCreate() -> rt_swapchain {
-    return rtvk::to_handle<rt_swapchain, rtvk::swapchain>(rtvk::swapchain_create(rtvk::get_current_context()));
+fn perform_rtSwapchainCreate(mut rt_failure_info& rt_status) -> rt_swapchain {
+    return rtvk::to_handle<rt_swapchain, rtvk::swapchain>(rtvk::swapchain_create(rtvk::get_current_context(), @rt_status));
 }
 
-export extern "C" fn rtSwapchainDestroy(rt_swapchain swapchain) -> void {
-    rtvk::swapchain_destroy(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain));
+export extern "C" fn rtSwapchainCreate(mut rt_swapchain* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_swapchain result = perform_rtSwapchainCreate(@rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) -> void {
+
+fn perform_rtSwapchainDestroy(rt_swapchain swapchain, mut rt_failure_info& rt_status) -> void {
+    rtvk::swapchain_destroy(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), @rt_status);
+}
+
+export extern "C" fn rtSwapchainDestroy(rt_swapchain swapchain, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSwapchainDestroy(swapchain, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height, mut rt_failure_info& rt_status) -> void {
     discard rtvk::swapchain_resize(
         rtvk::get_current_context(),
         rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain),
         width,
-        height
+        height,
+        @rt_status
     );
 }
 
-export extern "C" fn rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result {
-    return rtvk::swapchain_acquire(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain));
+export extern "C" fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSwapchainResize(swapchain, width, height, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) -> void {
-    rtvk::swapchain_present(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), rendered);
+
+fn perform_rtSwapchainAcquire(rt_swapchain swapchain, mut rt_failure_info& rt_status) -> rt_swapchain_acquire_result {
+    return rtvk::swapchain_acquire(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), @rt_status);
+}
+
+export extern "C" fn rtSwapchainAcquire(rt_swapchain swapchain, mut rt_swapchain_acquire_result* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_swapchain_acquire_result result = perform_rtSwapchainAcquire(swapchain, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered, mut rt_failure_info& rt_status) -> void {
+    rtvk::swapchain_present(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), rendered, @rt_status);
+}
+
+export extern "C" fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSwapchainPresent(swapchain, rendered, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtSwapchainDestroy(rt_swapchain swapchain, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtSwapchainDestroy(swapchain, &rt_status.diagnostic);
+}
 }

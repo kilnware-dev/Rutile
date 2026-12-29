@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -55,17 +58,17 @@ namespace retirement_checks {
         if (pool != nullptr) { pools_destroyed += 1; }
     }
 
-    fn exercise() -> i32 {
-        rtBufferDestroy(nullptr);
-        rtProgramDestroy(nullptr);
-        rtSamplerDestroy(nullptr);
-        rtTextureDestroy(nullptr);
-        rtTextureViewDestroy(nullptr);
-        rtFramebufferDestroy(nullptr);
-        rtCommandBufferDestroy(nullptr);
-        rtQueueDestroy(nullptr);
-        rtSwapchainDestroy(nullptr);
-        if (rtvk::error() != rt_error::success) { return 11; }
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
+        check_abi_rtBufferDestroy(nullptr, @rt_status);
+        check_abi_rtProgramDestroy(nullptr, @rt_status);
+        check_abi_rtSamplerDestroy(nullptr, @rt_status);
+        check_abi_rtTextureDestroy(nullptr, @rt_status);
+        check_abi_rtTextureViewDestroy(nullptr, @rt_status);
+        check_abi_rtFramebufferDestroy(nullptr, @rt_status);
+        check_abi_rtCommandBufferDestroy(nullptr, @rt_status);
+        check_abi_rtQueueDestroy(nullptr, @rt_status);
+        check_abi_rtSwapchainDestroy(nullptr, @rt_status);
+        if (rt_status.code != rt_error::success) { return 11; }
         // Only native dispatch is mocked. Actual Cinnabar ownership, IR and
         // context retirement code run, including dependent destructor cascades.
         rtvk::context_flags flags;
@@ -97,18 +100,18 @@ namespace retirement_checks {
         range.aspects = rt_texture_aspect_flag::texture_aspect_color;
         range.mip_count = 1;
         range.layer_count = 1;
-        if (!@view->set_texture(texture, range) || !@target->set_color_view(view)) { return 2; }
+        if (!@view->set_texture(texture, range, @rt_status) || !@target->set_color_view(view, @rt_status)) { return 2; }
         // A submission accepted before texture destruction holds a native
         // use through timeline 5. A second, unsubmitted recording also owns
         // the logical framebuffer shell, but cannot submit after invalidation.
         ctx.submitted = 5;
         @target->mark_used(5);
-        mut rtvk::command_buffer* commands = rtvk::command_buffer_create(&ctx);
+        mut rtvk::command_buffer* commands = rtvk::command_buffer_create(&ctx, @rt_status);
         if (commands == nullptr) { return 12; }
-        rtvk::command_buffer_begin(commands, rt_command_buffer_mode::command_buffer_primary);
-        rtvk::command_buffer_begin_rendering(commands, target);
-        rtvk::command_buffer_end_rendering(commands);
-        rtvk::command_buffer_end(commands);
+        rtvk::command_buffer_begin(commands, rt_command_buffer_mode::command_buffer_primary, @rt_status);
+        rtvk::command_buffer_begin_rendering(commands, target, @rt_status);
+        rtvk::command_buffer_end_rendering(commands, @rt_status);
+        rtvk::command_buffer_end(commands, @rt_status);
         if (!commands->ready || !target->recorded()) { return 13; }
 
         @texture->retire();
@@ -116,9 +119,9 @@ namespace retirement_checks {
             || texture->image == nullptr || view->valid() || view->native_handle() != nullptr
             || view->owned_texture() != nullptr || target->renderable()) { return 3; }
         rtvk::virtual_queue queue(@ctx);
-        if (rtvk::virtual_queue_submit(&ctx, &queue, commands) != (rt_timepoint)0
-            || rtvk::error() != rt_error::improper_usage) { return 14; }
-        rtvk::clear_error();
+        if (rtvk::virtual_queue_submit(&ctx, &queue, commands, @rt_status) != (rt_timepoint)0
+            || rt_status.code != rt_error::improper_usage) { return 14; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         counter = 4;
         @ctx.collect_retired();
         if (images_destroyed != 0 || views_destroyed != 0 || pools_destroyed != 0 || waits != 0) { return 4; }
@@ -130,29 +133,31 @@ namespace retirement_checks {
             || view->valid() || images_destroyed != 1 || views_destroyed != 1 || pools_destroyed != 0 || waits != 0) { return 5; }
         @view->retire();
         @target->retire();
-        rtvk::command_buffer_destroy(&ctx, commands);
+        rtvk::command_buffer_destroy(&ctx, commands, @rt_status);
         @ctx.collect_retired();
         if (ctx.live_texture_views != 0 || ctx.live_framebuffers != 0 ||
             images_destroyed != 1 || views_destroyed != 1 || pools_destroyed != 1) { return 6; }
 
-        mut rtvk::command_buffer* secondary = rtvk::command_buffer_create(&ctx);
-        mut rtvk::command_buffer* primary = rtvk::command_buffer_create(&ctx);
+        mut rtvk::command_buffer* secondary = rtvk::command_buffer_create(&ctx, @rt_status);
+        mut rtvk::command_buffer* primary = rtvk::command_buffer_create(&ctx, @rt_status);
         if (secondary == nullptr || primary == nullptr) { return 7; }
-        rtvk::command_buffer_begin(secondary, rt_command_buffer_mode::command_buffer_secondary);
-        rtvk::command_buffer_end(secondary);
-        rtvk::command_buffer_begin(primary, rt_command_buffer_mode::command_buffer_primary);
-        rtvk::command_buffer_execute(primary, secondary);
-        if (rtvk::error() != rt_error::success || !secondary->retained()) { return 8; }
-        rtvk::command_buffer_destroy(&ctx, secondary);
-        if (rtvk::error() != rt_error::success || ctx.live_command_buffers != 2) { return 9; }
-        rtvk::command_buffer_destroy(&ctx, primary);
-        if (rtvk::error() != rt_error::success || ctx.live_command_buffers != 0) { return 10; }
+        rtvk::command_buffer_begin(secondary, rt_command_buffer_mode::command_buffer_secondary, @rt_status);
+        rtvk::command_buffer_end(secondary, @rt_status);
+        rtvk::command_buffer_begin(primary, rt_command_buffer_mode::command_buffer_primary, @rt_status);
+        rtvk::command_buffer_execute(primary, secondary, @rt_status);
+        if (rt_status.code != rt_error::success || !secondary->retained()) { return 8; }
+        rtvk::command_buffer_destroy(&ctx, secondary, @rt_status);
+        if (rt_status.code != rt_error::success || ctx.live_command_buffers != 2) { return 9; }
+        rtvk::command_buffer_destroy(&ctx, primary, @rt_status);
+        if (rt_status.code != rt_error::success || ctx.live_command_buffers != 0) { return 10; }
         return 0;
     }
 }
 
 #["test"]
 fn check_resource_retirement() -> void ! test_failure {
-    rtvk::clear_error();
-    check_status(retirement_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+    check_status(retirement_checks::exercise(@rt_status), 0);
 }

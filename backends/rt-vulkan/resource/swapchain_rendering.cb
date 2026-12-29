@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -19,7 +22,7 @@ namespace rtvk {
         mut texture_view* color_view;
     }
 
-    export fn create_swapchain_image_view(mut context& ctx, mut swapchain_image& image) -> bool {
+    export fn create_swapchain_image_view(mut context& ctx, mut swapchain_image& image, mut rt_failure_info& rt_status) -> bool {
         vk::ImageViewCreateInfo view_info;
         view_info.image = image.image;
         view_info.viewType = vk::ImageViewType::e2D;
@@ -29,12 +32,12 @@ namespace rtvk {
         range.levelCount = 1;
         range.layerCount = 1;
         vk::ImageView view;
-        if (!vk_check(vk::vkCreateImageView(ctx.device, &view_info, nullptr, &view), "create swapchain image view")) {
+        if (!vk_check(vk::vkCreateImageView(ctx.device, &view_info, nullptr, &view), "create swapchain image view", @rt_status)) {
             return false;
         }
 
         image_base& base = image;
-        mut texture_view* borrowed = borrow_swapchain_view(@ctx, base, view);
+        mut texture_view* borrowed = borrow_swapchain_view(@ctx, base, view, @rt_status);
         if (borrowed == nullptr) {
             vk::vkDestroyImageView(ctx.device, view, nullptr);
             return false;
@@ -57,17 +60,17 @@ namespace rtvk {
             }
         }
 
-        fn set(mut this, context& ctx, u32 width, u32 height, mut texture_view* view) -> bool {
+        fn set(mut this, context& ctx, u32 width, u32 height, mut texture_view* view, mut rt_failure_info& rt_status) -> bool {
             if (view == this.view) { return true; }
             if (view != nullptr) {
                 if (!view->owned_by(&ctx) || view->retired() || !view->valid() || view->is_borrowed() || view->native_handle() == nullptr
                     || view->aspect() != (u32)vk::ImageAspectFlagBits::eDepth) {
-                    set_error(rt_error::improper_usage, "invalid swapchain depth texture view");
+                    record_failure(rt_error::improper_usage, "invalid swapchain depth texture view", @rt_status);
                     return false;
                 }
                 rt_extent_3d extent = view->extent();
                 if (extent.width != (usize)width || extent.height != (usize)height || extent.depth != 1) {
-                    set_error(rt_error::improper_usage, "depth view extent differs from framebuffer");
+                    record_failure(rt_error::improper_usage, "depth view extent differs from framebuffer", @rt_status);
                     return false;
                 }
                 @view->retain_attachment();

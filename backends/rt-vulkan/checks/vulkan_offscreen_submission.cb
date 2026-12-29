@@ -1,3 +1,5 @@
+import <std::string_view>;
+import "api/result.cb";
 
 import "api/constants.cb";
 import "context/main.cb";
@@ -117,17 +119,17 @@ namespace vulkan_offscreen_submission_checks {
         @texture.commit_access(vk::ImageLayout::eUndefined, (u32)vk::PipelineStageFlagBits::eTopOfPipe, 0, false);
     }
 
-    fn record_clear(mut rtvk::command_buffer& commands, mut rtvk::framebuffer* target) {
-        rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary);
-        rtvk::command_buffer_begin_rendering(@commands, target);
-        rtvk::command_buffer_clear_color(@commands, nullptr, 0.1, 0.2, 0.3, 1.0);
-        rtvk::command_buffer_clear_depth(@commands, 1.0);
-        rtvk::command_buffer_clear(@commands, (rt_clear_flag)((i32)rt_clear_flag::color | (i32)rt_clear_flag::depth));
-        rtvk::command_buffer_end_rendering(@commands);
-        rtvk::command_buffer_end(@commands);
+    fn record_clear(mut rtvk::command_buffer& commands, mut rtvk::framebuffer* target, mut rt_failure_info& rt_status) {
+        rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary, @rt_status);
+        rtvk::command_buffer_begin_rendering(@commands, target, @rt_status);
+        rtvk::command_buffer_clear_color(@commands, nullptr, 0.1, 0.2, 0.3, 1.0, @rt_status);
+        rtvk::command_buffer_clear_depth(@commands, 1.0, @rt_status);
+        rtvk::command_buffer_clear(@commands, (rt_clear_flag)((i32)rt_clear_flag::color | (i32)rt_clear_flag::depth), @rt_status);
+        rtvk::command_buffer_end_rendering(@commands, @rt_status);
+        rtvk::command_buffer_end(@commands, @rt_status);
     }
 
-    fn exercise(mut rtvk::context& ctx) -> i32 {
+    fn exercise(mut rtvk::context& ctx, mut rt_failure_info& rt_status) -> i32 {
         rtvk::texture color(@ctx);
         rtvk::texture depth(@ctx);
         mock_texture(@color, vk::Format::eR8G8B8A8Unorm, 3);
@@ -140,28 +142,28 @@ namespace vulkan_offscreen_submission_checks {
         color_range.layer_count = 1;
         rt_texture_subresource_range depth_range = color_range;
         depth_range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
-        if (!@color_view.set_texture(&color, color_range) || !@depth_view.set_texture(&depth, depth_range)) { return 1; }
-        mut rtvk::framebuffer* target = rtvk::framebuffer_create(&ctx);
-        if (target == nullptr || !@target->set_color_view(&color_view) || !@target->set_depth_view(&depth_view)) { return 2; }
+        if (!@color_view.set_texture(&color, color_range, @rt_status) || !@depth_view.set_texture(&depth, depth_range, @rt_status)) { return 1; }
+        mut rtvk::framebuffer* target = rtvk::framebuffer_create(&ctx, @rt_status);
+        if (target == nullptr || !@target->set_color_view(&color_view, @rt_status) || !@target->set_depth_view(&depth_view, @rt_status)) { return 2; }
         rtvk::virtual_queue queue(@ctx);
         rtvk::command_buffer commands(@ctx);
-        record_clear(@commands, target);
+        record_clear(@commands, target, @rt_status);
         if (!commands.ready || !target->recorded()) { return 3; }
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 0 || ctx.submitted != 0
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands, @rt_status) != 0 || ctx.submitted != 0
             || target->last_submission != 0 || color.contents_defined() || depth.contents_defined()
-            || !commands.ready || !valid || rtvk::error() != rt_error::out_of_host_memory) { return 4; }
-        rtvk::clear_error();
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 1 || ctx.submitted != 1
+            || !commands.ready || !valid || rt_status.code != rt_error::out_of_host_memory) { return 4; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands, @rt_status) != 1 || ctx.submitted != 1
             || target->last_submission != 1 || !color.contents_defined() || !depth.contents_defined()
             || color.committed_layout() != vk::ImageLayout::eColorAttachmentOptimal
             || depth.committed_layout() != vk::ImageLayout::eDepthStencilAttachmentOptimal || commands.ready) { return 5; }
-        rtvk::command_buffer_reset(@commands);
+        rtvk::command_buffer_reset(@commands, @rt_status);
         if (target->recorded()) { return 6; }
-        record_clear(@commands, target);
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 2 || ctx.submitted != 2
+        record_clear(@commands, target, @rt_status);
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands, @rt_status) != 2 || ctx.submitted != 2
             || waits != 1 || !valid || barriers != 6 || rendering_begins != 3 || rendering_ends != 3) { return 7; }
-        rtvk::command_buffer_reset(@commands);
-        rtvk::framebuffer_destroy(target);
+        rtvk::command_buffer_reset(@commands, @rt_status);
+        rtvk::framebuffer_destroy(target, @rt_status);
         @ctx.collect_retired(1);
         if (ctx.live_framebuffers != 1 || !color_view.attached() || waits != 1) { return 8; }
         @ctx.collect_retired(2);
@@ -169,7 +171,7 @@ namespace vulkan_offscreen_submission_checks {
         return 0;
     }
 
-    fn exercise() -> i32 {
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
         rtvk::context_flags flags;
         rtvk::context ctx(flags);
         ctx.timeline = (vk::Semaphore)(usize)7;
@@ -189,13 +191,15 @@ namespace vulkan_offscreen_submission_checks {
         vk::vkQueueSubmit = &check_vulkan_offscreen_submission_submit;
         vk::vkWaitSemaphores = &check_vulkan_offscreen_submission_wait_semaphore;
         vk::vkGetSemaphoreCounterValue = nullptr;
-        return exercise(@ctx);
+        return exercise(@ctx, @rt_status);
     }
 
 }
 
 #["test"]
 fn check_vulkan_offscreen_submission() -> void ! test_failure {
-    rtvk::clear_error();
-    check_status(vulkan_offscreen_submission_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+    check_status(vulkan_offscreen_submission_checks::exercise(@rt_status), 0);
 }

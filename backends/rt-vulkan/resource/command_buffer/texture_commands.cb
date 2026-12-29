@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "error.cb";
 import "platform/main.cb";
@@ -21,24 +23,25 @@ namespace rtvk {
         mut rtvk::texture* src,
         rt_texture_range& src_range,
         mut rtvk::texture* dst,
-        rt_texture_range& dst_range
+        rt_texture_range& dst_range,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording"), @rt_status);
             return;
         }
 
         if (src == nullptr || !src->owned_by(data.context_owner()) || src->retired()) {
-            set_error(rt_error::improper_usage, std::string_view("null src"));
+            record_failure(rt_error::improper_usage, std::string_view("null src"), @rt_status);
             return;
         }
 
         if (dst == nullptr || !dst->owned_by(data.context_owner()) || dst->retired()) {
-            set_error(rt_error::improper_usage, std::string_view("null dst"));
+            record_failure(rt_error::improper_usage, std::string_view("null dst"), @rt_status);
             return;
         }
 
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_copy, nullptr, 0);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_copy, nullptr, 0, @rt_status);
         if (record == nullptr) {
             return;
         }
@@ -89,40 +92,42 @@ namespace rtvk {
         mut rtvk::texture* src,
         rt_texture_range& src_range,
         mut rtvk::texture* dst,
-        rt_texture_range& dst_range
+        rt_texture_range& dst_range,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_texture_copy(@data, src, src_range, dst, dst_range);
+        command_buffer_texture_copy(@data, src, src_range, dst, dst_range, @rt_status);
     }
 
     export fn command_buffer_texture_data(
         mut rtvk::command_buffer& data,
         mut rtvk::texture* texture,
         rt_texture_range& range,
-        u08* bytes
+        u08* bytes,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording", 31));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording", 31), @rt_status);
             return;
         }
 
         if (texture == nullptr || !texture->owned_by(data.context_owner()) || texture->retired()) {
-            set_error(rt_error::improper_usage, std::string_view("null texture", 12));
+            record_failure(rt_error::improper_usage, std::string_view("null texture", 12), @rt_status);
             return;
         }
 
         if (bytes == nullptr) {
-            set_error(rt_error::improper_usage, "null texture data");
+            record_failure(rt_error::improper_usage, "null texture data", @rt_status);
             return;
         }
-        usize count = texture_upload_size(*texture, range);
+        usize count = texture_upload_size(*texture, range, @rt_status);
         if (count == 0) { return; }
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_data, bytes, count);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_data, bytes, count, @rt_status);
         if (record == nullptr) { return; }
         mut rtvk::ir_texture_data* payload = (mut rtvk::ir_texture_data*)command_payload(record);
         discard new rtvk::ir_texture_data() @ (payload);
@@ -150,15 +155,16 @@ namespace rtvk {
         mut rtvk::command_buffer* cb,
         mut rtvk::texture* texture,
         rt_texture_range& range,
-        u08* bytes
+        u08* bytes,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_texture_data(@data, texture, range, bytes);
+        command_buffer_texture_data(@data, texture, range, bytes, @rt_status);
     }
 
     export fn command_buffer_texture_copy_to_buffer(
@@ -166,24 +172,25 @@ namespace rtvk {
         mut rtvk::texture* src,
         rt_texture_range& src_range,
         mut rtvk::buffer* dst,
-        rt_buffer_range& dst_range
+        rt_buffer_range& dst_range,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording"), @rt_status);
             return;
         }
 
         if (src == nullptr || !src->owned_by(data.context_owner()) || src->retired()) {
-            set_error(rt_error::improper_usage, std::string_view("null src"));
+            record_failure(rt_error::improper_usage, std::string_view("null src"), @rt_status);
             return;
         }
 
         if (dst == nullptr || !dst->owned_by(data.context_owner()) || dst->retired()) {
-            set_error(rt_error::improper_usage, std::string_view("null dst"));
+            record_failure(rt_error::improper_usage, std::string_view("null dst"), @rt_status);
             return;
         }
 
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_copy_to_buffer, nullptr, 0);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_copy_to_buffer, nullptr, 0, @rt_status);
         if (record == nullptr) {
             return;
         }
@@ -221,15 +228,16 @@ namespace rtvk {
         mut rtvk::texture* src,
         rt_texture_range& src_range,
         mut rtvk::buffer* dst,
-        rt_buffer_range& dst_range
+        rt_buffer_range& dst_range,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_texture_copy_to_buffer(@data, src, src_range, dst, dst_range);
+        command_buffer_texture_copy_to_buffer(@data, src, src_range, dst, dst_range, @rt_status);
     }
 
     export fn command_buffer_texture_barrier(
@@ -237,19 +245,20 @@ namespace rtvk {
         mut rtvk::texture* texture,
         rt_texture_range& range,
         rt_access& src,
-        rt_access& dst
+        rt_access& dst,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording"), @rt_status);
             return;
         }
 
         if (texture == nullptr || !texture->owned_by(data.context_owner()) || texture->retired()) {
-            set_error(rt_error::improper_usage, std::string_view("null texture"));
+            record_failure(rt_error::improper_usage, std::string_view("null texture"), @rt_status);
             return;
         }
 
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_barrier, nullptr, 0);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::texture_barrier, nullptr, 0, @rt_status);
         if (record == nullptr) {
             return;
         }
@@ -288,15 +297,16 @@ namespace rtvk {
         mut rtvk::texture* texture,
         rt_texture_range& range,
         rt_access& src,
-        rt_access& dst
+        rt_access& dst,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_texture_barrier(@data, texture, range, src, dst);
+        command_buffer_texture_barrier(@data, texture, range, src, dst, @rt_status);
     }
 
 }

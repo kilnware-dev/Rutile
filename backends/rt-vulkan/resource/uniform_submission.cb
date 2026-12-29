@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -35,30 +38,30 @@ namespace rtvk {
         }
 
         fn prepare(mut this, mut context& ctx, vk::DescriptorSetLayout layout,
-                   u32 binding, u08* bytes, mut buffer* external, rt_buffer_range range) -> bool {
+                   u32 binding, u08* bytes, mut buffer* external, rt_buffer_range range, mut rt_failure_info& rt_status) -> bool {
             @this.release(ctx);
             if (layout == nullptr || range.size == 0 || (bytes == nullptr && external == nullptr)
                 || (bytes != nullptr && external != nullptr) || (external == nullptr && range.offset != 0)) {
-                set_error(rt_error::improper_usage, "invalid uniform submission");
+                record_failure(rt_error::improper_usage, "invalid uniform submission", @rt_status);
                 return false;
             }
             mut buffer* selected = external;
             if (selected == nullptr) {
                 this.upload = (mut buffer*)allocate_storage(#sizeof(buffer), #alignof(buffer));
                 if (this.upload == nullptr) {
-                    set_error(rt_error::out_of_host_memory, "uniform upload");
+                    record_failure(rt_error::out_of_host_memory, "uniform upload", @rt_status);
                     return false;
                 }
                 discard new buffer(@ctx) @ (this.upload);
                 selected = this.upload;
-                @selected->set_storage(rt_memory_type::host_memory, range.size);
-                if (error() != rt_error::success) { @this.release(ctx); return false; }
-                mut u08* mapped = @selected->map(range);
+                @selected->set_storage(rt_memory_type::host_memory, range.size, @rt_status);
+                if (rt_status.code != rt_error::success) { @this.release(ctx); return false; }
+                mut u08* mapped = @selected->map(range, @rt_status);
                 if (mapped == nullptr) { @this.release(ctx); return false; }
                 std::bytes::copy(mapped, bytes, range.size);
-                @selected->unmap();
+                @selected->unmap(@rt_status);
             }
-            vk::Buffer native = selected->uniform_buffer(range);
+            vk::Buffer native = selected->uniform_buffer(range, @rt_status);
             if (native == nullptr) { @this.release(ctx); return false; }
 
             vk::DescriptorPoolSize size;
@@ -69,7 +72,7 @@ namespace rtvk {
             pool_info.poolSizeCount = 1;
             pool_info.pPoolSizes = &size;
             vk::DescriptorPool pending_pool;
-            if (!vk_check(vk::vkCreateDescriptorPool(ctx.device, &pool_info, nullptr, &pending_pool), "create uniform descriptor pool")) {
+            if (!vk_check(vk::vkCreateDescriptorPool(ctx.device, &pool_info, nullptr, &pending_pool), "create uniform descriptor pool", @rt_status)) {
                 @this.release(ctx);
                 return false;
             }
@@ -79,7 +82,7 @@ namespace rtvk {
             alloc.descriptorSetCount = 1;
             alloc.pSetLayouts = &layout;
             vk::DescriptorSet pending_set;
-            if (!vk_check(vk::vkAllocateDescriptorSets(ctx.device, &alloc, &pending_set), "allocate uniform descriptor set")) {
+            if (!vk_check(vk::vkAllocateDescriptorSets(ctx.device, &alloc, &pending_set), "allocate uniform descriptor set", @rt_status)) {
                 @this.release(ctx);
                 return false;
             }
@@ -111,14 +114,14 @@ namespace rtvk {
         }
 
         fn prepare(mut this, mut context& ctx, vk::DescriptorSetLayout layout,
-            u32 binding, u08* bytes, mut buffer* external, rt_buffer_range range) -> vk::DescriptorSet {
+            u32 binding, u08* bytes, mut buffer* external, rt_buffer_range range, mut rt_failure_info& rt_status) -> vk::DescriptorSet {
             mut uniform_submission& entry = @this.entries.emplace_back() ?? {
                 case mut uniform_submission& value: yield @value;
                 default:
-                    set_error(rt_error::out_of_host_memory, "uniform submission batch");
+                    record_failure(rt_error::out_of_host_memory, "uniform submission batch", @rt_status);
                     return nullptr;
             };
-            if (!@entry.prepare(@ctx, layout, binding, bytes, external, range)) {
+            if (!@entry.prepare(@ctx, layout, binding, bytes, external, range, @rt_status)) {
                 @this.entries.pop_back();
                 return nullptr;
             }
@@ -129,7 +132,7 @@ namespace rtvk {
         std::vector<uniform_submission> entries;
     }
 
-    export fn create_uniform_layout(context& ctx, u32 binding) -> vk::DescriptorSetLayout {
+    export fn create_uniform_layout(context& ctx, u32 binding, mut rt_failure_info& rt_status) -> vk::DescriptorSetLayout {
         vk::DescriptorSetLayoutBinding entry;
         entry.binding = binding;
         entry.descriptorType = vk::DescriptorType::eUniformBuffer;
@@ -139,7 +142,7 @@ namespace rtvk {
         info.bindingCount = 1;
         info.pBindings = &entry;
         vk::DescriptorSetLayout result;
-        if (!vk_check(vk::vkCreateDescriptorSetLayout(ctx.device, &info, nullptr, &result), "create uniform descriptor layout")) {
+        if (!vk_check(vk::vkCreateDescriptorSetLayout(ctx.device, &info, nullptr, &result), "create uniform descriptor layout", @rt_status)) {
             return nullptr;
         }
         return result;

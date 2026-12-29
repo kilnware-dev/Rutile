@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "context/synchronization.cb";
@@ -29,37 +31,91 @@ import <std::limits>;
 
 import "vk/vulkan.cb";
 
-export extern "C" fn rtQueueCreate(rt_queue_capability capability) -> rt_queue {
-    return rtvk::to_handle<rt_queue, rtvk::virtual_queue>(rtvk::virtual_queue_create(rtvk::get_current_context(), capability));
+fn perform_rtQueueCreate(rt_queue_capability capability, mut rt_failure_info& rt_status) -> rt_queue {
+    return rtvk::to_handle<rt_queue, rtvk::virtual_queue>(rtvk::virtual_queue_create(rtvk::get_current_context(), capability, @rt_status));
 }
 
-export extern "C" fn rtQueueDestroy(rt_queue queue) -> void {
-    rtvk::virtual_queue_destroy(rtvk::get_current_context(), rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue));
+export extern "C" fn rtQueueCreate(rt_queue_capability capability, mut rt_queue* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_queue result = perform_rtQueueCreate(capability, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer) -> rt_timepoint {
+
+fn perform_rtQueueDestroy(rt_queue queue, mut rt_failure_info& rt_status) -> void {
+    rtvk::virtual_queue_destroy(rtvk::get_current_context(), rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue), @rt_status);
+}
+
+export extern "C" fn rtQueueDestroy(rt_queue queue, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtQueueDestroy(queue, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> rt_timepoint {
     return rtvk::virtual_queue_submit(
         rtvk::get_current_context(),
         rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue),
-        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer)
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        @rt_status
     );
 }
 
-export extern "C" fn rtTimepointReached(rt_timepoint timepoint) -> bool {
-    return rtvk::timepoint_reached_public(rtvk::get_current_context(), timepoint);
+export extern "C" fn rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer, mut rt_timepoint* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_timepoint result = perform_rtQueueSubmit(queue, command_buffer, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtTimepointWait(rt_timepoint timepoint) -> void {
-    rtvk::timepoint_wait_public(rtvk::get_current_context(), timepoint);
+
+fn perform_rtTimepointReached(rt_timepoint timepoint, mut rt_failure_info& rt_status) -> bool {
+    return rtvk::timepoint_reached_public(rtvk::get_current_context(), timepoint, @rt_status);
 }
 
-export extern "C" fn rtQueueWait(rt_queue queue, rt_timepoint timepoint) -> void {
-    rtvk::virtual_queue_wait(rtvk::get_current_context(), rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue), timepoint);
+export extern "C" fn rtTimepointReached(rt_timepoint timepoint, mut bool* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    bool result = perform_rtTimepointReached(timepoint, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtQueueFlush(rt_queue queue) -> rt_timepoint {
-    return rtvk::virtual_queue_flush(rtvk::get_current_context(), rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue));
+
+fn perform_rtTimepointWait(rt_timepoint timepoint, mut rt_failure_info& rt_status) -> void {
+    rtvk::timepoint_wait_public(rtvk::get_current_context(), timepoint, @rt_status);
 }
+
+export extern "C" fn rtTimepointWait(rt_timepoint timepoint, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTimepointWait(timepoint, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtQueueWait(rt_queue queue, rt_timepoint timepoint, mut rt_failure_info& rt_status) -> void {
+    rtvk::virtual_queue_wait(rtvk::get_current_context(), rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue), timepoint, @rt_status);
+}
+
+export extern "C" fn rtQueueWait(rt_queue queue, rt_timepoint timepoint, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtQueueWait(queue, timepoint, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtQueueFlush(rt_queue queue, mut rt_failure_info& rt_status) -> rt_timepoint {
+    return rtvk::virtual_queue_flush(rtvk::get_current_context(), rtvk::from_handle<rtvk::virtual_queue, rt_queue>(queue), @rt_status);
+}
+
+export extern "C" fn rtQueueFlush(rt_queue queue, mut rt_timepoint* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_timepoint result = perform_rtQueueFlush(queue, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
 
 namespace rtvk {
 
@@ -104,15 +160,17 @@ namespace rtvk {
 
     export fn virtual_queue_create(
         mut rtvk::context* ctx,
-        rt_queue_capability capability
+        rt_queue_capability capability,
+        mut rt_failure_info& rt_status
     ) -> mut rtvk::virtual_queue* {
-        clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         if (ctx == nullptr) {
-            set_error(rt_error::improper_usage, "no current context");
+            record_failure(rt_error::improper_usage, "no current context", @rt_status);
             return nullptr;
         }
         if (capability != rt_queue_capability::graphics) {
-            set_error(rt_error::feature_not_supported, std::string_view("only graphics queue supported"));
+            record_failure(rt_error::feature_not_supported, std::string_view("only graphics queue supported"), @rt_status);
             return nullptr;
         }
 
@@ -121,7 +179,7 @@ namespace rtvk {
             #alignof(rtvk::virtual_queue)
         );
         if (q == nullptr) {
-            set_error(rt_error::out_of_host_memory, std::string_view("queue"));
+            record_failure(rt_error::out_of_host_memory, std::string_view("queue"), @rt_status);
             return nullptr;
         }
 
@@ -130,11 +188,12 @@ namespace rtvk {
         return q;
     }
 
-    export fn virtual_queue_destroy(mut rtvk::context* ctx, mut rtvk::virtual_queue* queue) -> void {
-        clear_error();
+    export fn virtual_queue_destroy(mut rtvk::context* ctx, mut rtvk::virtual_queue* queue, mut rt_failure_info& rt_status) -> void {
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         if (queue == nullptr) { return; }
         if (ctx == nullptr || !queue->owned_by(ctx)) {
-            set_error(rt_error::improper_usage, "queue belongs to another context");
+            record_failure(rt_error::improper_usage, "queue belongs to another context", @rt_status);
             return;
         }
         discard $*queue;
@@ -144,15 +203,16 @@ namespace rtvk {
     export fn virtual_queue_submit(
         mut rtvk::context* ctx,
         mut rtvk::virtual_queue* queue,
-        mut rtvk::command_buffer* cb
+        mut rtvk::command_buffer* cb,
+        mut rt_failure_info& rt_status
     ) -> rt_timepoint {
-        if (error() != rt_error::success) {
+        if (rt_status.code != rt_error::success) {
             return (rt_timepoint)0;
         }
 
         if (ctx == nullptr || cb == nullptr || queue == nullptr ||
             !queue->owned_by(ctx) || !cb->owned_by(ctx) || cb->retired()) {
-            set_error(rt_error::improper_usage, std::string_view("invalid queue submission"));
+            record_failure(rt_error::improper_usage, std::string_view("invalid queue submission"), @rt_status);
             return (rt_timepoint)0;
         }
 
@@ -161,38 +221,41 @@ namespace rtvk {
         submission_guard lock(@c.queue_lock);
         mut rtvk::command_buffer& data = *cb;
         if (c.submission_value() == u64::max) {
-            set_error(rt_error::improper_usage, "queue timeline exhausted");
+            record_failure(rt_error::improper_usage, "queue timeline exhausted", @rt_status);
             return (rt_timepoint)0;
         }
         if (data.mode != rt_command_buffer_mode::command_buffer_primary) {
-            set_error(rt_error::improper_usage, "queue submission requires a primary command buffer");
+            record_failure(rt_error::improper_usage, "queue submission requires a primary command buffer", @rt_status);
             return (rt_timepoint)0;
         }
         if (!framebuffer_ready(ctx, data.target) || data.target_serial != framebuffer_serial(*data.target)) {
-            set_error(rt_error::improper_usage, "stale or invalid framebuffer target");
+            record_failure(rt_error::improper_usage, "stale or invalid framebuffer target", @rt_status);
             return (rt_timepoint)0;
         }
         mut swapchain* presentation = data.target->presentation_owner();
         if (presentation != nullptr && presentation->submitted
             && !queue->orders_after(presentation->last_submission)) {
-            set_error(rt_error::improper_usage, "wait for the previous rendering level before submitting");
+            record_failure(rt_error::improper_usage, "wait for the previous rendering level before submitting", @rt_status);
             return (rt_timepoint)0;
         }
 
         mut rtvk::lowered_command_buffer lowered;
         if (presentation != nullptr && presentation->submitted) {
-            lowered.transient = create_frame_submission(@c);
+            lowered.transient = create_frame_submission(@c, @rt_status);
             if (lowered.transient == nullptr) { return (rt_timepoint)0; }
         }
-        command_buffer_lower(@c, @data, @lowered);
-        if (error() != rt_error::success || lowered.command == nullptr) {
+        command_buffer_lower(@c, @data, @lowered, @rt_status);
+        if (rt_status.code != rt_error::success || lowered.command == nullptr) {
+            if (rt_status.code == rt_error::success) {
+                record_failure(rt_error::improper_usage, "command lowering produced no native command", @rt_status);
+            }
             destroy_frame_submissions(lowered.transient);
             return (rt_timepoint)0;
         }
 
         u64 next = c.submission_value() + 1;
         if (presentation == nullptr) {
-            return submit_offscreen(@c, @data, @*data.target, @lowered, next);
+            return submit_offscreen(@c, @data, @*data.target, @lowered, next, @rt_status);
         }
 
         mut rtvk::swapchain& s = *presentation;
@@ -221,7 +284,7 @@ namespace rtvk {
         submit.pCommandBuffers = &lowered.command;
         submit.signalSemaphoreCount = 1;
         submit.pSignalSemaphores = &c.timeline;
-        if (!vk_check(vk::vkQueueSubmit(c.queue, 1, &submit, nullptr), "queue submit")) {
+        if (!vk_check(vk::vkQueueSubmit(c.queue, 1, &submit, nullptr), "queue submit", @rt_status)) {
             destroy_frame_submissions(lowered.transient);
             return (rt_timepoint)0;
         }
@@ -245,31 +308,33 @@ namespace rtvk {
         return s.rendered;
     }
 
-    export fn timepoint_reached_public(mut rtvk::context* ctx, rt_timepoint timepoint) -> bool {
+    export fn timepoint_reached_public(mut rtvk::context* ctx, rt_timepoint timepoint, mut rt_failure_info& rt_status) -> bool {
         if (ctx == nullptr) {
+            record_failure(rt_error::improper_usage, "invalid context", @rt_status);
             return false;
         }
         rtvk::context& c = *ctx;
-        bool reached = c.reached((u64)timepoint);
+        bool reached = c.reached((u64)timepoint, @rt_status);
         @ctx->collect_retired();
         return reached;
     }
 
-    export fn timepoint_wait_public(mut rtvk::context* ctx, rt_timepoint timepoint) -> void {
+    export fn timepoint_wait_public(mut rtvk::context* ctx, rt_timepoint timepoint, mut rt_failure_info& rt_status) -> void {
         if (ctx == nullptr) {
-            set_error(rt_error::improper_usage, "invalid context");
+            record_failure(rt_error::improper_usage, "invalid context", @rt_status);
             return;
         }
-        if (ctx->wait_value((u64)timepoint)) { @ctx->collect_retired((u64)timepoint); }
+        if (ctx->wait_value((u64)timepoint, @rt_status)) { @ctx->collect_retired((u64)timepoint); }
     }
 
     export fn virtual_queue_wait(
         mut rtvk::context* ctx,
         mut rtvk::virtual_queue* queue,
-        rt_timepoint timepoint
+        rt_timepoint timepoint,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (ctx == nullptr || queue == nullptr || !queue->owned_by(ctx)) {
-            set_error(rt_error::improper_usage, "invalid queue");
+            record_failure(rt_error::improper_usage, "invalid queue", @rt_status);
             return;
         }
         // Every virtual queue currently maps to this one native queue. A GPU
@@ -278,7 +343,7 @@ namespace rtvk {
         u64 value = (u64)timepoint;
         if (value == 0) { return; }
         if (value > ctx->submission_value() || ctx->submission_value() == u64::max) {
-            set_error(rt_error::improper_usage, "unknown timepoint or exhausted queue timeline");
+            record_failure(rt_error::improper_usage, "unknown timepoint or exhausted queue timeline", @rt_status);
             return;
         }
         u64 next = ctx->submission_value() + 1;
@@ -295,15 +360,15 @@ namespace rtvk {
         submit.pWaitDstStageMask = &stage;
         submit.signalSemaphoreCount = 1;
         submit.pSignalSemaphores = &ctx->timeline;
-        if (vk_check(vk::vkQueueSubmit(ctx->queue, 1, &submit, nullptr), "queue timeline wait")) {
+        if (vk_check(vk::vkQueueSubmit(ctx->queue, 1, &submit, nullptr), "queue timeline wait", @rt_status)) {
             @queue->order_through(value);
             @ctx->publish_submission(next);
         }
     }
 
-    export fn virtual_queue_flush(mut rtvk::context* ctx, mut rtvk::virtual_queue* queue) -> rt_timepoint {
+    export fn virtual_queue_flush(mut rtvk::context* ctx, mut rtvk::virtual_queue* queue, mut rt_failure_info& rt_status) -> rt_timepoint {
         if (ctx == nullptr || queue == nullptr || !queue->owned_by(ctx)) {
-            set_error(rt_error::improper_usage, std::string_view("invalid queue"));
+            record_failure(rt_error::improper_usage, std::string_view("invalid queue"), @rt_status);
             return (rt_timepoint)0;
         }
         rtvk::context& c = *ctx;
@@ -416,4 +481,36 @@ namespace rtvk {
 
     export fn timepoint_reached(mut rtvk::context* ctx, rt_timepoint timepoint) -> bool;
 
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtQueueDestroy(rt_queue queue, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtQueueDestroy(queue, &rt_status.diagnostic);
+}
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtQueueFlush(rt_queue queue, mut rt_failure_info& rt_status) -> rt_timepoint {
+    rt_timepoint value;
+    rt_status.code = rtQueueFlush(queue, &value, &rt_status.diagnostic);
+    return value;
+}
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtQueueWait(rt_queue queue, rt_timepoint timepoint, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtQueueWait(queue, timepoint, &rt_status.diagnostic);
+}
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtQueueCreate(rt_queue_capability capability, mut rt_failure_info& rt_status) -> rt_queue {
+    rt_queue value;
+    rt_status.code = rtQueueCreate(capability, &value, &rt_status.diagnostic);
+    return value;
+}
 }

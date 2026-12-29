@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -23,423 +26,762 @@ import "rendering.cb";
 import "bindings.cb";
 import "draw.cb";
 
-export extern "C" fn rtCommandBufferCreate() -> rt_command_buffer {
-    return rtvk::to_handle<rt_command_buffer, rtvk::command_buffer>(rtvk::command_buffer_create(rtvk::get_current_context()));
+fn perform_rtCommandBufferCreate(mut rt_failure_info& rt_status) -> rt_command_buffer {
+    return rtvk::to_handle<rt_command_buffer, rtvk::command_buffer>(rtvk::command_buffer_create(rtvk::get_current_context(), @rt_status));
 }
 
-export extern "C" fn rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void {
+export extern "C" fn rtCommandBufferCreate(mut rt_command_buffer* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_command_buffer result = perform_rtCommandBufferCreate(@rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCommandBufferDestroy(rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> void {
     rtvk::command_buffer_destroy(
         rtvk::get_current_context(),
-        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer)
+        rtvk::from_handle<rtvk::command_buffer, rt_command_buffer>(command_buffer),
+        @rt_status
     );
 }
 
-export extern "C" fn rtCommandBufferReset(rt_command_buffer command_buffer) -> void {
-    rtvk::command_buffer_reset(rtvk::checked_command_buffer(command_buffer));
+export extern "C" fn rtCommandBufferDestroy(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCommandBufferDestroy(command_buffer, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtCommandBufferBegin(
+
+fn perform_rtCommandBufferReset(rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> void {
+    rtvk::command_buffer_reset(rtvk::checked_command_buffer(command_buffer, @rt_status), @rt_status);
+}
+
+export extern "C" fn rtCommandBufferReset(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCommandBufferReset(command_buffer, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCommandBufferBegin(
     rt_command_buffer command_buffer,
-    rt_command_buffer_mode mode
-) -> void {
-    rtvk::command_buffer_begin(rtvk::checked_command_buffer(command_buffer), mode);
+    rt_command_buffer_mode mode,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rtvk::command_buffer_begin(rtvk::checked_command_buffer(command_buffer, @rt_status), mode, @rt_status);
 }
 
-export extern "C" fn rtCommandBufferContinue(rt_command_buffer command_buffer) -> void {
-    rtvk::command_buffer_continue(rtvk::checked_command_buffer(command_buffer));
+export extern "C" fn rtCommandBufferBegin(rt_command_buffer command_buffer, rt_command_buffer_mode mode, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCommandBufferBegin(command_buffer, mode, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtCommandBufferContinueRendering(rt_command_buffer command_buffer) -> void {
-    rtvk::command_buffer_continue_rendering(rtvk::checked_command_buffer(command_buffer));
+
+fn perform_rtCommandBufferContinue(rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> void {
+    rtvk::command_buffer_continue(rtvk::checked_command_buffer(command_buffer, @rt_status), @rt_status);
 }
 
-export extern "C" fn rtCommandBufferEnd(rt_command_buffer command_buffer) -> void {
-    rtvk::command_buffer_end(rtvk::checked_command_buffer(command_buffer));
+export extern "C" fn rtCommandBufferContinue(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCommandBufferContinue(command_buffer, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary) -> void {
+
+fn perform_rtCommandBufferContinueRendering(rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> void {
+    rtvk::command_buffer_continue_rendering(rtvk::checked_command_buffer(command_buffer, @rt_status), @rt_status);
+}
+
+export extern "C" fn rtCommandBufferContinueRendering(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCommandBufferContinueRendering(command_buffer, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCommandBufferEnd(rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> void {
+    rtvk::command_buffer_end(rtvk::checked_command_buffer(command_buffer, @rt_status), @rt_status);
+}
+
+export extern "C" fn rtCommandBufferEnd(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCommandBufferEnd(command_buffer, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary, mut rt_failure_info& rt_status) -> void {
     rtvk::command_buffer_execute(
-        rtvk::checked_command_buffer(command_buffer),
-        (mut rtvk::command_buffer*)secondary
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
+        (mut rtvk::command_buffer*)secondary,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdBufferData(
+export extern "C" fn rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdExecute(command_buffer, secondary, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdBufferData(
     rt_command_buffer command_buffer,
     rt_buffer buffer,
     rt_buffer_range range,
-    u08* data
-) -> void {
+    u08* data,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_buffer_data(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::buffer*)buffer,
         range,
-        data
+        data,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdBufferCopy(
+export extern "C" fn rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdBufferData(command_buffer, buffer, range, data, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdBufferCopy(
     rt_command_buffer command_buffer,
     rt_buffer src,
     rt_buffer_range src_range,
     rt_buffer dst,
-    rt_buffer_range dst_range
-) -> void {
+    rt_buffer_range dst_range,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_buffer_copy(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::buffer*)src,
         src_range,
         (mut rtvk::buffer*)dst,
-        dst_range
+        dst_range,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdBufferCopyToTexture(
+export extern "C" fn rtCmdBufferCopy(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_buffer dst, rt_buffer_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdBufferCopy(command_buffer, src, src_range, dst, dst_range, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdBufferCopyToTexture(
     rt_command_buffer command_buffer,
     rt_buffer src,
     rt_buffer_range src_range,
     rt_texture dst,
-    rt_texture_range dst_range
-) -> void {
+    rt_texture_range dst_range,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_buffer_copy_to_texture(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::buffer*)src,
         src_range,
         (mut rtvk::texture*)dst,
-        dst_range
+        dst_range,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdBufferBarrier(
+export extern "C" fn rtCmdBufferCopyToTexture(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_texture dst, rt_texture_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdBufferCopyToTexture(command_buffer, src, src_range, dst, dst_range, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdBufferBarrier(
     rt_command_buffer command_buffer,
     rt_buffer buffer,
     rt_buffer_range range,
     rt_access src,
-    rt_access dst
-) -> void {
+    rt_access dst,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_buffer_barrier(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::buffer*)buffer,
         range,
         src,
-        dst
+        dst,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdTextureCopy(
+export extern "C" fn rtCmdBufferBarrier(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_access src, rt_access dst, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdBufferBarrier(command_buffer, buffer, range, src, dst, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdTextureCopy(
     rt_command_buffer command_buffer,
     rt_texture src,
     rt_texture_range src_range,
     rt_texture dst,
-    rt_texture_range dst_range
-) -> void {
+    rt_texture_range dst_range,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_texture_copy(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::texture*)src,
         src_range,
         (mut rtvk::texture*)dst,
-        dst_range
+        dst_range,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdTextureData(
+export extern "C" fn rtCmdTextureCopy(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_texture dst, rt_texture_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdTextureCopy(command_buffer, src, src_range, dst, dst_range, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdTextureData(
     rt_command_buffer command_buffer,
     rt_texture texture,
     rt_texture_range range,
-    u08* data
-) -> void {
+    u08* data,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_texture_data(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::texture*)texture,
         range,
-        data
+        data,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdTextureCopyToBuffer(
+export extern "C" fn rtCmdTextureData(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, u08* data, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdTextureData(command_buffer, texture, range, data, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdTextureCopyToBuffer(
     rt_command_buffer command_buffer,
     rt_texture src,
     rt_texture_range src_range,
     rt_buffer dst,
-    rt_buffer_range dst_range
-) -> void {
+    rt_buffer_range dst_range,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_texture_copy_to_buffer(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::texture*)src,
         src_range,
         (mut rtvk::buffer*)dst,
-        dst_range
+        dst_range,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdTextureBarrier(
+export extern "C" fn rtCmdTextureCopyToBuffer(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_buffer dst, rt_buffer_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdTextureCopyToBuffer(command_buffer, src, src_range, dst, dst_range, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdTextureBarrier(
     rt_command_buffer command_buffer,
     rt_texture texture,
     rt_texture_range range,
     rt_access src,
-    rt_access dst
-) -> void {
+    rt_access dst,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_texture_barrier(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::texture*)texture,
         range,
         src,
-        dst
+        dst,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdBeginRendering(
+export extern "C" fn rtCmdTextureBarrier(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, rt_access src, rt_access dst, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdTextureBarrier(command_buffer, texture, range, src, dst, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdBeginRendering(
     rt_command_buffer command_buffer,
-    rt_framebuffer framebuffer
-) -> void {
-    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    rt_framebuffer framebuffer,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer, @rt_status);
     if (target != nullptr) {
         rtvk::command_buffer_begin_rendering(
-        rtvk::checked_command_buffer(command_buffer), target
+        rtvk::checked_command_buffer(command_buffer, @rt_status), target,
+        @rt_status
     );
     }
 }
 
-export extern "C" fn rtCmdClearColor(
+export extern "C" fn rtCmdBeginRendering(rt_command_buffer command_buffer, rt_framebuffer framebuffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdBeginRendering(command_buffer, framebuffer, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdClearColor(
     rt_command_buffer command_buffer,
     rt_location location,
     f32 r,
     f32 g,
     f32 b,
-    f32 a
-) -> void {
-    rtvk::command_buffer_clear_color(rtvk::checked_command_buffer(command_buffer), location, r, g, b, a);
+    f32 a,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rtvk::command_buffer_clear_color(rtvk::checked_command_buffer(command_buffer, @rt_status), location, r, g, b, a, @rt_status);
 }
 
-export extern "C" fn rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth) -> void {
-    rtvk::command_buffer_clear_depth(rtvk::checked_command_buffer(command_buffer), depth);
+export extern "C" fn rtCmdClearColor(rt_command_buffer command_buffer, rt_location location, f32 r, f32 g, f32 b, f32 a, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdClearColor(command_buffer, location, r, g, b, a, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil) -> void {
-    rtvk::command_buffer_clear_stencil(rtvk::checked_command_buffer(command_buffer), stencil);
+
+fn perform_rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth, mut rt_failure_info& rt_status) -> void {
+    rtvk::command_buffer_clear_depth(rtvk::checked_command_buffer(command_buffer, @rt_status), depth, @rt_status);
 }
 
-export extern "C" fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void {
-    rtvk::command_buffer_clear(rtvk::checked_command_buffer(command_buffer), attachments);
+export extern "C" fn rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdClearDepth(command_buffer, depth, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtCmdSetViewport(
+
+fn perform_rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil, mut rt_failure_info& rt_status) -> void {
+    rtvk::command_buffer_clear_stencil(rtvk::checked_command_buffer(command_buffer, @rt_status), stencil, @rt_status);
+}
+
+export extern "C" fn rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdClearStencil(command_buffer, stencil, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments, mut rt_failure_info& rt_status) -> void {
+    rtvk::command_buffer_clear(rtvk::checked_command_buffer(command_buffer, @rt_status), attachments, @rt_status);
+}
+
+export extern "C" fn rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdClear(command_buffer, attachments, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdSetViewport(
     rt_command_buffer command_buffer,
     usize x,
     usize y,
     usize width,
     usize height,
     f32 min_depth,
-    f32 max_depth
-) -> void {
+    f32 max_depth,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_set_viewport(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         x,
         y,
         width,
         height,
         min_depth,
-        max_depth
+        max_depth,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdSetScissor(
+export extern "C" fn rtCmdSetViewport(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdSetViewport(command_buffer, x, y, width, height, min_depth, max_depth, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdSetScissor(
     rt_command_buffer command_buffer,
     usize x,
     usize y,
     usize width,
-    usize height
-) -> void {
-    rtvk::command_buffer_set_scissor(rtvk::checked_command_buffer(command_buffer), x, y, width, height);
+    usize height,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rtvk::command_buffer_set_scissor(rtvk::checked_command_buffer(command_buffer, @rt_status), x, y, width, height, @rt_status);
 }
 
-export extern "C" fn rtCmdEndRendering(rt_command_buffer command_buffer) -> void {
-    rtvk::command_buffer_end_rendering(rtvk::checked_command_buffer(command_buffer));
+export extern "C" fn rtCmdSetScissor(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdSetScissor(command_buffer, x, y, width, height, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program) -> void {
+
+fn perform_rtCmdEndRendering(rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> void {
+    rtvk::command_buffer_end_rendering(rtvk::checked_command_buffer(command_buffer, @rt_status), @rt_status);
+}
+
+export extern "C" fn rtCmdEndRendering(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdEndRendering(command_buffer, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program, mut rt_failure_info& rt_status) -> void {
     rtvk::command_buffer_use_program(
-        rtvk::checked_command_buffer(command_buffer),
-        (mut rtvk::program*)program
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
+        (mut rtvk::program*)program,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdSetUniformData(
+export extern "C" fn rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdUseProgram(command_buffer, program, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdSetUniformData(
     rt_command_buffer command_buffer,
     rt_location location,
     u08* data,
-    usize size
-) -> void {
+    usize size,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_program_data(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         location,
         data,
         size,
         rtvk::program_data_kind::uniform,
-        rtvk::command_opcode::uniform_data
+        rtvk::command_opcode::uniform_data,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdSetStorageData(
+export extern "C" fn rtCmdSetUniformData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdSetUniformData(command_buffer, location, data, size, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdSetStorageData(
     rt_command_buffer command_buffer,
     rt_location location,
     u08* data,
-    usize size
-) -> void {
+    usize size,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_program_data(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         location,
         data,
         size,
         rtvk::program_data_kind::storage,
-        rtvk::command_opcode::storage_data
+        rtvk::command_opcode::storage_data,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdBindBuffer(
+export extern "C" fn rtCmdSetStorageData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdSetStorageData(command_buffer, location, data, size, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdBindBuffer(
     rt_command_buffer command_buffer,
     rt_location location,
     rt_buffer buffer,
-    rt_buffer_range range
-) -> void {
+    rt_buffer_range range,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_bind_buffer(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         location,
         (mut rtvk::buffer*)buffer,
-        range
+        range,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdBindTexture(
+export extern "C" fn rtCmdBindBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdBindBuffer(command_buffer, location, buffer, range, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdBindTexture(
     rt_command_buffer command_buffer,
     rt_location location,
-    rt_texture_view texture_view
-) -> void {
+    rt_texture_view texture_view,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_bind_texture(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         location,
-        (mut rtvk::texture_view*)texture_view
+        (mut rtvk::texture_view*)texture_view,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdBindSampler(
+export extern "C" fn rtCmdBindTexture(rt_command_buffer command_buffer, rt_location location, rt_texture_view texture_view, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdBindTexture(command_buffer, location, texture_view, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdBindSampler(
     rt_command_buffer command_buffer,
     rt_location location,
-    rt_sampler sampler
-) -> void {
+    rt_sampler sampler,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_bind_sampler(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         location,
-        (mut rtvk::sampler*)sampler
+        (mut rtvk::sampler*)sampler,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdSetVertexBuffer(
+export extern "C" fn rtCmdBindSampler(rt_command_buffer command_buffer, rt_location location, rt_sampler sampler, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdBindSampler(command_buffer, location, sampler, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdSetVertexBuffer(
     rt_command_buffer command_buffer,
     rt_location location,
     rt_buffer buffer,
-    rt_buffer_range range
-) -> void {
+    rt_buffer_range range,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_vertex_buffer(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         location,
         (mut rtvk::buffer*)buffer,
-        range
+        range,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdSetIndexBuffer(
+export extern "C" fn rtCmdSetVertexBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdSetVertexBuffer(command_buffer, location, buffer, range, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdSetIndexBuffer(
     rt_command_buffer command_buffer,
     rt_buffer buffer,
     rt_buffer_range range,
-    rt_index_format format
-) -> void {
+    rt_index_format format,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_index_buffer(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         (mut rtvk::buffer*)buffer,
         range,
-        format
+        format,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdDraw(
-    rt_command_buffer command_buffer,
-    usize vertex_count,
-    usize first_vertex
-) -> void {
-    rtvk::command_buffer_draw(rtvk::checked_command_buffer(command_buffer), vertex_count, first_vertex);
+export extern "C" fn rtCmdSetIndexBuffer(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_index_format format, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdSetIndexBuffer(command_buffer, buffer, range, format, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtCmdDrawInstanced(
+
+fn perform_rtCmdDraw(
+    rt_command_buffer command_buffer,
+    usize vertex_count,
+    usize first_vertex,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rtvk::command_buffer_draw(rtvk::checked_command_buffer(command_buffer, @rt_status), vertex_count, first_vertex, @rt_status);
+}
+
+export extern "C" fn rtCmdDraw(rt_command_buffer command_buffer, usize vertex_count, usize first_vertex, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdDraw(command_buffer, vertex_count, first_vertex, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdDrawInstanced(
     rt_command_buffer command_buffer,
     usize vertex_count,
     usize instance_count,
     usize first_vertex,
-    usize first_instance
-) -> void {
+    usize first_instance,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_draw_instanced(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         vertex_count,
         instance_count,
         first_vertex,
-        first_instance
+        first_instance,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdDrawIndexed(
+export extern "C" fn rtCmdDrawInstanced(rt_command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdDrawInstanced(command_buffer, vertex_count, instance_count, first_vertex, first_instance, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdDrawIndexed(
     rt_command_buffer command_buffer,
     usize index_count,
     usize first_index,
-    ptrdiff vertex_offset
-) -> void {
+    ptrdiff vertex_offset,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_draw_indexed(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         index_count,
         first_index,
-        vertex_offset
+        vertex_offset,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdDrawIndexedInstanced(
+export extern "C" fn rtCmdDrawIndexed(rt_command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdDrawIndexed(command_buffer, index_count, first_index, vertex_offset, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdDrawIndexedInstanced(
     rt_command_buffer command_buffer,
     usize index_count,
     usize instance_count,
     usize first_index,
     ptrdiff vertex_offset,
-    usize first_instance
-) -> void {
+    usize first_instance,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_draw_indexed_instanced(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         index_count,
         instance_count,
         first_index,
         vertex_offset,
-        first_instance
+        first_instance,
+        @rt_status
     );
 }
 
-export extern "C" fn rtCmdDispatch(
+export extern "C" fn rtCmdDrawIndexedInstanced(rt_command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdDrawIndexedInstanced(command_buffer, index_count, instance_count, first_index, vertex_offset, first_instance, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtCmdDispatch(
     rt_command_buffer command_buffer,
     usize group_count_x,
     usize group_count_y,
-    usize group_count_z
-) -> void {
+    usize group_count_z,
+        mut rt_failure_info& rt_status
+    ) -> void {
     rtvk::command_buffer_dispatch(
-        rtvk::checked_command_buffer(command_buffer),
+        rtvk::checked_command_buffer(command_buffer, @rt_status),
         group_count_x,
         group_count_y,
-        group_count_z
+        group_count_z,
+        @rt_status
     );
 }
 
+export extern "C" fn rtCmdDispatch(rt_command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtCmdDispatch(command_buffer, group_count_x, group_count_y, group_count_z, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
 
 namespace rtvk {
-    fn checked_command_buffer(rt_command_buffer handle) -> mut command_buffer* {
+    fn checked_command_buffer(rt_command_buffer handle, mut rt_failure_info& rt_status) -> mut command_buffer* {
         mut command_buffer* resource = from_handle<command_buffer, rt_command_buffer>(handle);
         if (resource == nullptr || resource->retired() || !resource->owned_by(get_current_context())) {
-            set_error(rt_error::improper_usage, "invalid or retired command buffer");
+            record_failure(rt_error::improper_usage, "invalid or retired command buffer", @rt_status);
             return nullptr;
         }
         return resource;
     }
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtCommandBufferBegin(rt_command_buffer command_buffer, rt_command_buffer_mode mode, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtCommandBufferBegin(command_buffer, mode, &rt_status.diagnostic);
+}
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtCommandBufferDestroy(rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtCommandBufferDestroy(command_buffer, &rt_status.diagnostic);
+}
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtCommandBufferCreate(mut rt_failure_info& rt_status) -> rt_command_buffer {
+    rt_command_buffer value;
+    rt_status.code = rtCommandBufferCreate(&value, &rt_status.diagnostic);
+    return value;
+}
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtCommandBufferEnd(rt_command_buffer command_buffer, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtCommandBufferEnd(command_buffer, &rt_status.diagnostic);
+}
 }

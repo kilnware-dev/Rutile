@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "error.cb";
 import "resource/presentation_completion.cb";
 import "vk/vulkan.cb";
@@ -47,7 +50,7 @@ namespace presentation_completion_checks {
         return present_result;
     }
 
-    fn exercise() -> i32 {
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
         vk::vkCreateFence = &create_fence;
         vk::vkDestroyFence = &destroy_fence;
         vk::vkWaitForFences = &wait_fences;
@@ -57,28 +60,28 @@ namespace presentation_completion_checks {
         rtvk::presentation_completion completion;
         vk::PresentInfoKHR info;
         if (#sizeof(vk::SwapchainPresentFenceInfoKHR) != 32 || #alignof(vk::SwapchainPresentFenceInfoKHR) != 8) { return 1; }
-        if (!@completion.create(nullptr) || !@completion.prepare(nullptr) || waits != 0 || resets != 0) { return 2; }
+        if (!@completion.create(nullptr, @rt_status) || !@completion.prepare(nullptr, @rt_status) || waits != 0 || resets != 0) { return 2; }
 
         if (@completion.submit(nullptr, @info) != vk::Result::eSuccess || submissions != 1) { return 3; }
         wait_result = vk::Result::eErrorOutOfHostMemory;
-        if (@completion.prepare(nullptr) || waits != 1 || resets != 0) { return 4; }
+        if (@completion.prepare(nullptr, @rt_status) || waits != 1 || resets != 0) { return 4; }
         wait_result = vk::Result::eSuccess;
         reset_result = vk::Result::eErrorOutOfHostMemory;
-        if (@completion.prepare(nullptr) || waits != 2 || resets != 1) { return 5; }
+        if (@completion.prepare(nullptr, @rt_status) || waits != 2 || resets != 1) { return 5; }
         reset_result = vk::Result::eSuccess;
-        if (!@completion.prepare(nullptr) || waits != 2 || resets != 2) { return 6; }
+        if (!@completion.prepare(nullptr, @rt_status) || waits != 2 || resets != 2) { return 6; }
 
         // A rejected, out-of-date presentation still enqueues its semaphore
         // wait and must retain the fence until that operation completes.
         present_result = vk::Result::eErrorOutOfDateKHR;
-        if (@completion.submit(nullptr, @info) != present_result || !@completion.wait(nullptr) || waits != 3) { return 7; }
-        if (!@completion.prepare(nullptr) || waits != 3 || resets != 3) { return 8; }
+        if (@completion.submit(nullptr, @info) != present_result || !@completion.wait(nullptr, @rt_status) || waits != 3) { return 7; }
+        if (!@completion.prepare(nullptr, @rt_status) || waits != 3 || resets != 3) { return 8; }
 
         // Failure to enqueue leaves the fence untouched, so it must not be
         // waited or reset; such an unsignaled fence can never complete.
         present_result = vk::Result::eErrorOutOfDeviceMemory;
-        if (@completion.submit(nullptr, @info) != present_result || !@completion.wait(nullptr) || waits != 3) { return 9; }
-        if (!@completion.prepare(nullptr) || resets != 3) { return 10; }
+        if (@completion.submit(nullptr, @info) != present_result || !@completion.wait(nullptr, @rt_status) || waits != 3) { return 9; }
+        if (!@completion.prepare(nullptr, @rt_status) || resets != 3) { return 10; }
 
         @completion.release(nullptr);
         if (!valid || submissions != 3 || destroys != 1) { return 11; }
@@ -89,5 +92,7 @@ namespace presentation_completion_checks {
 
 #["test"]
 fn check_presentation_completion() -> void ! test_failure {
-    check_status(presentation_completion_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    check_status(presentation_completion_checks::exercise(@rt_status), 0);
 }

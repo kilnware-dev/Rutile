@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "error.cb";
 import "resource/resource.cb";
@@ -138,16 +140,17 @@ namespace rtvk {
         mut rtvk::command_buffer& data,
         rtvk::command_opcode opcode,
         u08* bytes,
-        usize size
+        usize size,
+        mut rt_failure_info& rt_status
     ) -> mut rtvk::command_header* {
         if (size != 0 && bytes == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command payload"));
+            record_failure(rt_error::improper_usage, std::string_view("null command payload"), @rt_status);
             return nullptr;
         }
 
         usize record_size = command_record_size(opcode);
         if (record_size == 0) {
-            set_error(rt_error::improper_usage, std::string_view("invalid command opcode"));
+            record_failure(rt_error::improper_usage, std::string_view("invalid command opcode"), @rt_status);
             return nullptr;
         }
 
@@ -156,7 +159,7 @@ namespace rtvk {
             #alignof(u64)
         );
         if (record == nullptr) {
-            set_error(rt_error::out_of_host_memory, std::string_view("command record"));
+            record_failure(rt_error::out_of_host_memory, std::string_view("command record"), @rt_status);
             return nullptr;
         }
 
@@ -170,7 +173,7 @@ namespace rtvk {
             if (record->owned_data == nullptr) {
                 discard $*record;
                 std::free(record);
-                set_error(rt_error::out_of_host_memory, std::string_view("command payload"));
+                record_failure(rt_error::out_of_host_memory, std::string_view("command payload"), @rt_status);
                 return nullptr;
             }
 

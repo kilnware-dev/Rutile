@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -25,20 +28,20 @@ import <std::error>;
 
 namespace rtvk {
 
-    export fn lower_graphics(mut context& ctx, mut command_buffer& data, mut lowered_command_buffer& lowered) {
+    export fn lower_graphics(mut context& ctx, mut command_buffer& data, mut lowered_command_buffer& lowered, mut rt_failure_info& rt_status) {
         graphics_target target;
-        if (!@target.resolve(&ctx, data.target, data.target_serial, lowered.transient)) { return; }
+        if (!@target.resolve(&ctx, data.target, data.target_serial, lowered.transient, @rt_status)) { return; }
         @target.transfers->release();
         @target.uniforms->release(ctx);
         graphics_pass pass;
         pass.depth_clear = 1.0;
-        if (!collect_graphics_pass(@ctx, data, @target, @pass)) {
+        if (!collect_graphics_pass(@ctx, data, @target, @pass, @rt_status)) {
             @target.transfers->release();
             return;
         }
         mut texture_view* depth_view = target.depth_view;
         if (depth_view != nullptr && !pass.depth_cleared && !target.preserve_depth) {
-            set_error(rt_error::feature_not_supported, "first use of a bound depth attachment requires a clear");
+            record_failure(rt_error::feature_not_supported, "first use of a bound depth attachment requires a clear", @rt_status);
             @target.transfers->release();
             return;
         }
@@ -49,19 +52,19 @@ namespace rtvk {
         @lowered.draws.resize(pass.draws.size()) ?? {
             case void: yield;
             default:
-                set_error(rt_error::out_of_host_memory, "graphics resource uses");
+                record_failure(rt_error::out_of_host_memory, "graphics resource uses", @rt_status);
                 return;
         };
         for (usize index = 0; index < pass.draws.size(); ++index) {
             mut graphics_draw& draw = @pass.draws.data()[index];
             mut program& shader = *draw.shader;
-            draw.native_vertices = draw.vertices->vertex_buffer(draw.vertex_range, shader.vertex_stride(), draw.first, draw.count);
+            draw.native_vertices = draw.vertices->vertex_buffer(draw.vertex_range, shader.vertex_stride(), draw.first, draw.count, @rt_status);
             if (draw.native_vertices == nullptr) { @target.uniforms->release(ctx); return; }
-            draw.pipeline = @shader.pipeline_for(target.color_format, depth_format);
+            draw.pipeline = @shader.pipeline_for(target.color_format, depth_format, @rt_status);
             if (draw.pipeline == nullptr) { @target.uniforms->release(ctx); return; }
             if (shader.uniform_byte_size() != 0) {
                 draw.descriptor = @target.uniforms->prepare(@ctx, shader.descriptor_layout(),
-                    shader.descriptor_binding(), draw.uniform_bytes, draw.uniform_buffer, draw.uniform_range);
+                    shader.descriptor_binding(), draw.uniform_bytes, draw.uniform_buffer, draw.uniform_range, @rt_status);
                 if (draw.descriptor == nullptr) { @target.uniforms->release(ctx); return; }
             }
             mut graphics_resource_use& use = @lowered.draws.data()[index];
@@ -70,13 +73,13 @@ namespace rtvk {
             use.uniform_buffer = draw.uniform_buffer;
         }
 
-        if (!vk_check(vk::vkResetCommandPool(ctx.device, target.pool, 0), "reset graphics command pool")) {
+        if (!vk_check(vk::vkResetCommandPool(ctx.device, target.pool, 0), "reset graphics command pool", @rt_status)) {
             @target.uniforms->release(ctx);
             return;
         }
         vk::CommandBufferBeginInfo begin;
         begin.flags = (u32)vk::CommandBufferUsageFlagBits::eOneTimeSubmit;
-        if (!vk_check(vk::vkBeginCommandBuffer(target.command, &begin), "begin graphics command buffer")) {
+        if (!vk_check(vk::vkBeginCommandBuffer(target.command, &begin), "begin graphics command buffer", @rt_status)) {
             @target.uniforms->release(ctx);
             return;
         }
@@ -200,7 +203,7 @@ namespace rtvk {
                 (u32)vk::PipelineStageFlagBits::eBottomOfPipe,
                 0, 0, nullptr, 0, nullptr, 1, &barrier);
         }
-        if (!vk_check(vk::vkEndCommandBuffer(target.command), "end graphics command buffer")) {
+        if (!vk_check(vk::vkEndCommandBuffer(target.command), "end graphics command buffer", @rt_status)) {
             @target.uniforms->release(ctx);
             return;
         }

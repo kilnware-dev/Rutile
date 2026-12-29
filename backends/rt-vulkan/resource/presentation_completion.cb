@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "error.cb";
 import "vk/vulkan.cb";
 
@@ -9,25 +12,25 @@ namespace rtvk {
     // In the legacy path a per-image semaphore is reused only after rendering
     // waits for acquisition of that same image.
     export class presentation_completion {
-        fn create(mut this, vk::Device device) -> bool {
+        fn create(mut this, vk::Device device, mut rt_failure_info& rt_status) -> bool {
             vk::FenceCreateInfo info;
-            return vk_check(vk::vkCreateFence(device, &info, nullptr, &this.fence), "create present fence");
+            return vk_check(vk::vkCreateFence(device, &info, nullptr, &this.fence), "create present fence", @rt_status);
         }
 
-        fn wait(mut this, vk::Device device) -> bool {
+        fn wait(mut this, vk::Device device, mut rt_failure_info& rt_status) -> bool {
             if (!this.pending) { return true; }
             vk::Result result = vk::vkWaitForFences(device, 1, &this.fence, 1, u64::max);
             if (result != vk::Result::eSuccess) {
-                return vk_check(result, "wait present fence");
+                return vk_check(result, "wait present fence", @rt_status);
             }
             this.pending = false;
             return true;
         }
 
-        fn prepare(mut this, vk::Device device) -> bool {
-            if (!@this.wait(device)) { return false; }
+        fn prepare(mut this, vk::Device device, mut rt_failure_info& rt_status) -> bool {
+            if (!@this.wait(device, @rt_status)) { return false; }
             if (!this.needs_reset) { return true; }
-            if (!vk_check(vk::vkResetFences(device, 1, &this.fence), "reset present fence")) { return false; }
+            if (!vk_check(vk::vkResetFences(device, 1, &this.fence), "reset present fence", @rt_status)) { return false; }
             this.needs_reset = false;
             return true;
         }

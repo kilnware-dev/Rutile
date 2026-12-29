@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -9,103 +12,160 @@ import "resource/swapchain_rendering.cb";
 import "resource/handles.cb";
 import <std::vector>;
 
-export extern "C" fn rtFramebufferCreate() -> rt_framebuffer {
-    rtvk::clear_error();
-    return rtvk::to_handle<rt_framebuffer, rtvk::framebuffer>(rtvk::framebuffer_create(rtvk::get_current_context()));
+fn perform_rtFramebufferCreate(mut rt_failure_info& rt_status) -> rt_framebuffer {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    return rtvk::to_handle<rt_framebuffer, rtvk::framebuffer>(rtvk::framebuffer_create(rtvk::get_current_context(), @rt_status));
 }
 
-export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {
-    rtvk::clear_error();
+export extern "C" fn rtFramebufferCreate(mut rt_framebuffer* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_framebuffer result = perform_rtFramebufferCreate(@rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtFramebufferDestroy(rt_framebuffer framebuffer, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
     if (framebuffer == nullptr) { return; }
-    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer);
-    if (target != nullptr) { rtvk::framebuffer_destroy(target); }
+    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer, @rt_status);
+    if (target != nullptr) { rtvk::framebuffer_destroy(target, @rt_status); }
 }
 
-export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view {
-    rtvk::clear_error();
-    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer);
+export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtFramebufferDestroy(framebuffer, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location, mut rt_failure_info& rt_status) -> rt_texture_view {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer, @rt_status);
     if (target == nullptr) { return nullptr; }
     if (location != nullptr) {
-        rtvk::set_error(rt_error::feature_not_supported, "only the default color attachment is supported");
+        rtvk::record_failure(rt_error::feature_not_supported, "only the default color attachment is supported", @rt_status);
         return nullptr;
     }
     mut rtvk::swapchain* presentation = target->presentation_owner();
     if (presentation == nullptr) {
         mut rtvk::texture_view* color = target->color_view();
         if (color != nullptr && !color->valid()) {
-            rtvk::set_error(rt_error::improper_usage, "framebuffer color attachment is invalidated");
+            rtvk::record_failure(rt_error::improper_usage, "framebuffer color attachment is invalidated", @rt_status);
             return nullptr;
         }
         return rtvk::to_handle<rt_texture_view, rtvk::texture_view>(color);
     }
     if (!presentation->acquired || (usize)presentation->index >= presentation->images.size()) {
-        rtvk::set_error(rt_error::improper_usage, "framebuffer has no acquired swapchain image");
+        rtvk::record_failure(rt_error::improper_usage, "framebuffer has no acquired swapchain image", @rt_status);
         return nullptr;
     }
     return rtvk::to_handle<rt_texture_view, rtvk::texture_view>(presentation->images.data()[(usize)presentation->index].color_view);
 }
 
-export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void {
-    rtvk::clear_error();
-    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer);
+export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location, mut rt_texture_view* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_texture_view result = perform_rtFramebufferColorView(framebuffer, location, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer, @rt_status);
     if (target == nullptr) { return; }
     if (location != nullptr) {
-        rtvk::set_error(rt_error::feature_not_supported, "only the default color attachment is supported");
+        rtvk::record_failure(rt_error::feature_not_supported, "only the default color attachment is supported", @rt_status);
         return;
     }
     if (target->presentation_owner() != nullptr) {
-        rtvk::set_error(rt_error::improper_usage, "swapchain owns the framebuffer color attachment");
+        rtvk::record_failure(rt_error::improper_usage, "swapchain owns the framebuffer color attachment", @rt_status);
         return;
     }
     mut rtvk::texture_view* color = nullptr;
     if (view != nullptr) {
-        color = rtvk::checked_texture_view(view);
+        color = rtvk::checked_texture_view(view, @rt_status);
         if (color == nullptr) { return; }
     }
-    discard @target->set_color_view(color);
+    discard @target->set_color_view(color, @rt_status);
 }
 
-export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
-    rtvk::clear_error();
-    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer);
+export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtFramebufferSetColorView(framebuffer, view, location, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer, @rt_status);
     if (target == nullptr) { return; }
     mut rtvk::texture_view* depth = nullptr;
     if (view != nullptr) {
-        depth = rtvk::checked_texture_view(view);
+        depth = rtvk::checked_texture_view(view, @rt_status);
         if (depth == nullptr) { return; }
     }
     mut rtvk::swapchain* presentation = target->presentation_owner();
     if (presentation == nullptr) {
-        discard @target->set_depth_view(depth);
+        discard @target->set_depth_view(depth, @rt_status);
         return;
     }
     if (!presentation->acquired) {
-        rtvk::set_error(rt_error::improper_usage, "framebuffer has no acquired swapchain image");
+        rtvk::record_failure(rt_error::improper_usage, "framebuffer has no acquired swapchain image", @rt_status);
         return;
     }
     if (depth != nullptr && presentation->submitted) {
-        rtvk::set_error(rt_error::improper_usage, "cannot attach depth after submission");
+        rtvk::record_failure(rt_error::improper_usage, "cannot attach depth after submission", @rt_status);
         return;
     }
-    discard @presentation->set_depth_view(depth);
+    discard @presentation->set_depth_view(depth, @rt_status);
 }
 
-export extern "C" fn rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
-    rtvk::clear_error();
-    if (rtvk::checked_framebuffer(framebuffer) != nullptr) {
-        rtvk::set_error(rt_error::feature_not_supported, "stencil attachments not supported");
+export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtFramebufferSetDepthView(framebuffer, view, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    if (rtvk::checked_framebuffer(framebuffer, @rt_status) != nullptr) {
+        rtvk::record_failure(rt_error::feature_not_supported, "stencil attachments not supported", @rt_status);
     }
 }
 
+export extern "C" fn rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtFramebufferSetStencilView(framebuffer, view, @rt_status);
+    return rt_status.publish(diagnostic);
+}
 
-fn checked_framebuffer_public(rt_framebuffer framebuffer) -> mut rtvk::framebuffer* {
-    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+
+
+fn checked_framebuffer_public(rt_framebuffer framebuffer, mut rt_failure_info& rt_status) -> mut rtvk::framebuffer* {
+    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer, @rt_status);
     if (target != nullptr) {
         mut rtvk::swapchain* owner = target->presentation_owner();
         if (owner != nullptr && owner->retired()) {
-            rtvk::set_error(rt_error::improper_usage, "retired swapchain framebuffer");
+            rtvk::record_failure(rt_error::improper_usage, "retired swapchain framebuffer", @rt_status);
             return nullptr;
         }
     }
     return target;
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtFramebufferDestroy(rt_framebuffer framebuffer, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtFramebufferDestroy(framebuffer, &rt_status.diagnostic);
+}
 }

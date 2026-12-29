@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "api/swapchain.cb";
 import "rutile.cb";
 import "context/main.cb";
@@ -15,20 +18,22 @@ namespace rtvk {
 
     export fn swapchain_acquire(
         mut context* ctx,
-        mut swapchain* resource
+        mut swapchain* resource,
+        mut rt_failure_info& rt_status
     ) -> rt_swapchain_acquire_result {
-        clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         mut rt_swapchain_acquire_result result;
         result.framebuffer = nullptr;
         result.timepoint = (rt_timepoint)0;
         if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
-            set_error(rt_error::improper_usage, "null swapchain");
+            record_failure(rt_error::improper_usage, "null swapchain", @rt_status);
             return result;
         }
         context& owner_context = *ctx;
         mut swapchain& target = *resource;
         if (target.acquired || target.surface == nullptr) {
-            set_error(rt_error::improper_usage, "swapchain not bound or already acquired");
+            record_failure(rt_error::improper_usage, "swapchain not bound or already acquired", @rt_status);
             return result;
         }
 
@@ -38,13 +43,13 @@ namespace rtvk {
 
         // The acquire semaphore, first command pool and all additional
         // submission pools may be reused/released only after precise frame completion.
-        if (!owner_context.wait_value(target.last_submission)) { return result; }
+        if (!owner_context.wait_value(target.last_submission, @rt_status)) { return result; }
         @target.uniforms.release(owner_context);
         @target.transfers.release();
         destroy_frame_submissions(target.transient_submissions);
         target.transient_submissions = nullptr;
         if (target.serial == u64::max) {
-            set_error(rt_error::improper_usage, "swapchain acquisition identity exhausted");
+            record_failure(rt_error::improper_usage, "swapchain acquisition identity exhausted", @rt_status);
             return result;
         }
 
@@ -55,7 +60,7 @@ namespace rtvk {
             return result;
         }
 
-        if (code != vk::Result::eSuboptimalKHR && !vk_check(code, "acquire swapchain image")) {
+        if (code != vk::Result::eSuboptimalKHR && !vk_check(code, "acquire swapchain image", @rt_status)) {
             return result;
         }
 

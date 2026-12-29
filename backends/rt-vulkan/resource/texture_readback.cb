@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "context/synchronization.cb";
@@ -19,20 +22,20 @@ namespace rtvk {
     // this initial implementation to owned RGBA8 images with defined content
     // and a committed submission state; never read WSI-owned images.
     export fn read_texture_rgba8(mut context& ctx, mut texture_view& view, rt_texture_range& range,
-        mut u08* data, usize data_size) -> bool {
+        mut u08* data, usize data_size, mut rt_failure_info& rt_status) -> bool {
         submission_guard readback(@ctx.readback_lock);
         mut usize size;
         {
             submission_guard submission(@ctx.queue_lock);
             if (!view.valid()) {
-                set_error(rt_error::improper_usage, "texture view is unbound or its texture was destroyed");
+                record_failure(rt_error::improper_usage, "texture view is unbound or its texture was destroyed", @rt_status);
                 return false;
             }
             mut texture* source = view.owned_texture();
             if (source == nullptr || !view.owned_by(&ctx) || view.format() != vk::Format::eR8G8B8A8Unorm
                 || !source->contents_defined() || source->committed_layout() == vk::ImageLayout::eUndefined
                 || source->committed_stage() == 0) {
-                set_error(rt_error::feature_not_supported, "readback requires defined owned RGBA8 texture");
+                record_failure(rt_error::feature_not_supported, "readback requires defined owned RGBA8 texture", @rt_status);
                 return false;
             }
             rt_extent_3d extent = view.extent();
@@ -43,31 +46,31 @@ namespace rtvk {
                 || range.offset.width > extent.width || range.extent.width > extent.width - range.offset.width
                 || range.offset.height > extent.height || range.extent.height > extent.height - range.offset.height
                 || range.extent.width > usize::max / 4 / range.extent.height) {
-                set_error(rt_error::improper_usage, "invalid RGBA8 readback range");
+                record_failure(rt_error::improper_usage, "invalid RGBA8 readback range", @rt_status);
                 return false;
             }
             size = range.extent.width * range.extent.height * 4;
             if (data == nullptr || data_size < size) {
-                set_error(rt_error::improper_usage, "invalid RGBA8 readback destination");
+                record_failure(rt_error::improper_usage, "invalid RGBA8 readback destination", @rt_status);
                 return false;
             }
 
             // A previous failed host wait might have left one native operation
             // in flight. Its handles remain context-owned until retirement.
             if (ctx.readback.value != 0) {
-                if (!ctx.wait_value(ctx.readback.value)) { return false; }
+                if (!ctx.wait_value(ctx.readback.value, @rt_status)) { return false; }
                 @ctx.readback.release(ctx.device);
             }
-            if (!source->wait_for_use()) { return false; }
+            if (!source->wait_for_use(@rt_status)) { return false; }
             if (ctx.submission_value() == u64::max) {
-                set_error(rt_error::improper_usage, "queue timeline exhausted");
+                record_failure(rt_error::improper_usage, "queue timeline exhausted", @rt_status);
                 return false;
             }
-            if (!prepare_readback(@ctx, size)) {
+            if (!prepare_readback(@ctx, size, @rt_status)) {
                 @ctx.readback.release(ctx.device);
                 return false;
             }
-            vk::CommandBuffer command = record_readback(@ctx, *source, range, size);
+            vk::CommandBuffer command = record_readback(@ctx, *source, range, size, @rt_status);
             if (command == nullptr) {
                 @ctx.readback.release(ctx.device);
                 return false;
@@ -83,7 +86,7 @@ namespace rtvk {
             submit.pCommandBuffers = &command;
             submit.signalSemaphoreCount = 1;
             submit.pSignalSemaphores = &ctx.timeline;
-            if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "submit texture readback")) {
+            if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "submit texture readback", @rt_status)) {
                 @ctx.readback.release(ctx.device);
                 return false;
             }
@@ -91,13 +94,13 @@ namespace rtvk {
             @source->mark_used(next);
             @ctx.publish_submission(next);
         }
-        if (!ctx.wait_value(ctx.readback.value)) {
+        if (!ctx.wait_value(ctx.readback.value, @rt_status)) {
             // Do not touch the destination or destroy in-flight storage.
             return false;
         }
 
         mut void* mapped;
-        if (!vk_check(vk::vkMapMemory(ctx.device, ctx.readback.memory, 0, (vk::DeviceSize)size, 0, &mapped), "map readback")) {
+        if (!vk_check(vk::vkMapMemory(ctx.device, ctx.readback.memory, 0, (vk::DeviceSize)size, 0, &mapped), "map readback", @rt_status)) {
             @ctx.readback.release(ctx.device);
             return false;
         }
@@ -107,14 +110,14 @@ namespace rtvk {
         return true;
     }
 
-    fn prepare_readback(mut context& ctx, usize size) -> bool {
+    fn prepare_readback(mut context& ctx, usize size, mut rt_failure_info& rt_status) -> bool {
         mut readback_state& state = ctx.readback;
         vk::BufferCreateInfo info;
         info.size = (vk::DeviceSize)size;
         info.usage = (u32)vk::BufferUsageFlagBits::eTransferDst;
         info.sharingMode = vk::SharingMode::eExclusive;
         vk::Buffer native;
-        if (!vk_check(vk::vkCreateBuffer(ctx.device, &info, nullptr, &native), "create readback buffer")) { return false; }
+        if (!vk_check(vk::vkCreateBuffer(ctx.device, &info, nullptr, &native), "create readback buffer", @rt_status)) { return false; }
         state.buffer = native;
 
         vk::MemoryRequirements requirements;
@@ -131,35 +134,35 @@ namespace rtvk {
             }
         }
         if (chosen == properties.memoryTypeCount) {
-            set_error(rt_error::feature_not_supported, "readback requires coherent host-visible memory");
+            record_failure(rt_error::feature_not_supported, "readback requires coherent host-visible memory", @rt_status);
             return false;
         }
         vk::MemoryAllocateInfo allocation;
         allocation.allocationSize = requirements.size;
         allocation.memoryTypeIndex = chosen;
         vk::DeviceMemory memory;
-        if (!vk_check(vk::vkAllocateMemory(ctx.device, &allocation, nullptr, &memory), "allocate readback memory")) { return false; }
+        if (!vk_check(vk::vkAllocateMemory(ctx.device, &allocation, nullptr, &memory), "allocate readback memory", @rt_status)) { return false; }
         state.memory = memory;
-        if (!vk_check(vk::vkBindBufferMemory(ctx.device, native, memory, 0), "bind readback storage")) { return false; }
+        if (!vk_check(vk::vkBindBufferMemory(ctx.device, native, memory, 0), "bind readback storage", @rt_status)) { return false; }
         vk::CommandPoolCreateInfo pool_info;
         pool_info.queueFamilyIndex = ctx.family;
         pool_info.flags = (u32)vk::CommandPoolCreateFlagBits::eTransient;
         vk::CommandPool pool;
-        if (!vk_check(vk::vkCreateCommandPool(ctx.device, &pool_info, nullptr, &pool), "create readback pool")) { return false; }
+        if (!vk_check(vk::vkCreateCommandPool(ctx.device, &pool_info, nullptr, &pool), "create readback pool", @rt_status)) { return false; }
         state.pool = pool;
         return true;
     }
 
-    fn record_readback(mut context& ctx, texture& source, rt_texture_range& range, usize size) -> vk::CommandBuffer {
+    fn record_readback(mut context& ctx, texture& source, rt_texture_range& range, usize size, mut rt_failure_info& rt_status) -> vk::CommandBuffer {
         vk::CommandBufferAllocateInfo allocation;
         allocation.commandPool = ctx.readback.pool;
         allocation.level = vk::CommandBufferLevel::ePrimary;
         allocation.commandBufferCount = 1;
         vk::CommandBuffer command;
-        if (!vk_check(vk::vkAllocateCommandBuffers(ctx.device, &allocation, &command), "allocate readback command")) { return nullptr; }
+        if (!vk_check(vk::vkAllocateCommandBuffers(ctx.device, &allocation, &command), "allocate readback command", @rt_status)) { return nullptr; }
         vk::CommandBufferBeginInfo begin;
         begin.flags = (u32)vk::CommandBufferUsageFlagBits::eOneTimeSubmit;
-        if (!vk_check(vk::vkBeginCommandBuffer(command, &begin), "begin readback")) { return nullptr; }
+        if (!vk_check(vk::vkBeginCommandBuffer(command, &begin), "begin readback", @rt_status)) { return nullptr; }
 
         vk::ImageMemoryBarrier image;
         image.oldLayout = source.committed_layout();
@@ -201,7 +204,7 @@ namespace rtvk {
         buffer.size = (vk::DeviceSize)size;
         vk::vkCmdPipelineBarrier(command, transfer, source.committed_stage() | (u32)vk::PipelineStageFlagBits::eHost,
             0, 0, nullptr, 1, &buffer, 1, &image);
-        if (!vk_check(vk::vkEndCommandBuffer(command), "end readback")) { return nullptr; }
+        if (!vk_check(vk::vkEndCommandBuffer(command), "end readback", @rt_status)) { return nullptr; }
         return command;
     }
 }

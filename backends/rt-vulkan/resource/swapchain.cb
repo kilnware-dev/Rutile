@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "api/swapchain.cb";
 import "resource/resource.cb";
 import "resource/retirement.cb";
@@ -69,10 +71,10 @@ namespace rtvk {
             }
         }
 
-        fn drain_unused_acquire(mut this) -> bool {
+        fn drain_unused_acquire(mut this, mut rt_failure_info& rt_status) -> bool {
             mut context& ctx = *this.owner;
             if (this.acquired && !this.submitted) {
-                if (!@ctx.drain_acquire(this.available, &this.last_submission)) { return false; }
+                if (!@ctx.drain_acquire(this.available, &this.last_submission, @rt_status)) { return false; }
                 this.acquired = false;
                 this.unusable = true;
             }
@@ -81,32 +83,32 @@ namespace rtvk {
 
         // Precise retirement for maintenance1: the rendering timeline and
         // presentation fences cover different lifetime dependencies.
-        fn retire_images(mut this) -> bool {
+        fn retire_images(mut this, mut rt_failure_info& rt_status) -> bool {
             context& ctx = *this.owner;
-            if (!@this.drain_unused_acquire()) { return false; }
-            if (!ctx.wait_value(this.last_submission) && error() != rt_error::device_lost) { return false; }
-            if (error() == rt_error::device_lost) { return true; }
+            if (!@this.drain_unused_acquire(@rt_status)) { return false; }
+            if (!ctx.wait_value(this.last_submission, @rt_status) && rt_status.code != rt_error::device_lost) { return false; }
+            if (rt_status.code == rt_error::device_lost) { return true; }
             for (usize index = 0; index < this.images.size(); ++index) {
                 mut swapchain_image& image = @this.images.data()[index];
-                if (!@image.present.wait(ctx.device) && error() != rt_error::device_lost) { return false; }
+                if (!@image.present.wait(ctx.device, @rt_status) && rt_status.code != rt_error::device_lost) { return false; }
             }
             return true;
         }
 
-        fn close_images(mut this) -> bool {
+        fn close_images(mut this, mut rt_failure_info& rt_status) -> bool {
             mut context& ctx = *this.owner;
             if (this.native_swapchain != nullptr && !ctx.present_features.fences()) {
-                if (!@this.drain_unused_acquire()) { return false; }
+                if (!@this.drain_unused_acquire(@rt_status)) { return false; }
                 // All native queue operations share this device's submission
                 // lock. Legacy WSI recreation/closure uses the conventional
                 // device-idle workaround: no wait-idle in normal rendering.
                 // This is a practical fallback, not a presentation-engine fence.
                 submission_guard pause(@ctx.queue_lock);
-                if (!vk_check(vk::vkDeviceWaitIdle(ctx.device), "retire legacy swapchain")) { return false; }
+                if (!vk_check(vk::vkDeviceWaitIdle(ctx.device), "retire legacy swapchain", @rt_status)) { return false; }
                 @this.release_images();
                 return true;
             }
-            if (!@this.retire_images()) { return false; }
+            if (!@this.retire_images(@rt_status)) { return false; }
             @this.release_images();
             return true;
         }
@@ -176,14 +178,14 @@ namespace rtvk {
             return this.depth.get();
         }
 
-        fn set_depth_view(mut this, mut texture_view* view) -> bool {
+        fn set_depth_view(mut this, mut texture_view* view, mut rt_failure_info& rt_status) -> bool {
             submission_guard submit(@this.owner->queue_lock);
-            return @this.depth.set(*this.owner, this.width, this.height, view);
+            return @this.depth.set(*this.owner, this.width, this.height, view, @rt_status);
         }
 
-        fn resize(mut this, u32 width, u32 height) -> bool {
+        fn resize(mut this, u32 width, u32 height, mut rt_failure_info& rt_status) -> bool {
             if (this.surface == nullptr || (this.acquired && !this.unusable)) {
-                set_error(rt_error::improper_usage, "bind surface and finish frame before resize");
+                record_failure(rt_error::improper_usage, "bind surface and finish frame before resize", @rt_status);
                 return false;
             }
             if (width == 0 || height == 0) {
@@ -191,9 +193,9 @@ namespace rtvk {
             }
             // Query first: failed surface queries leave the active generation untouched.
             vk::SwapchainCreateInfoKHR info;
-            if (!@this.configure_images(width, height, @info)) { return false; }
-            if (!@this.close_images()) { return false; }
-            bool built = @this.build_images(info);
+            if (!@this.configure_images(width, height, @info, @rt_status)) { return false; }
+            if (!@this.close_images(@rt_status)) { return false; }
+            bool built = @this.build_images(info, @rt_status);
             if (!built) {
                 @this.release_images();
                 return false;
@@ -202,30 +204,30 @@ namespace rtvk {
         }
 
       private:
-        fn configure_images(mut this, u32 width, u32 height, mut vk::SwapchainCreateInfoKHR& info) -> bool {
+        fn configure_images(mut this, u32 width, u32 height, mut vk::SwapchainCreateInfoKHR& info, mut rt_failure_info& rt_status) -> bool {
             mut context& ctx = *this.owner;
             if (width == 0 || height == 0) {
                 return false;
             }
 
             mut vk::SurfaceCapabilitiesKHR caps;
-            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx.physical, this.surface, &caps), "surface capabilities")) {
+            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceCapabilitiesKHR(ctx.physical, this.surface, &caps), "surface capabilities", @rt_status)) {
                 return false;
             }
 
             u32 required_usage = (u32)vk::ImageUsageFlagBits::eTransferDst | (u32)vk::ImageUsageFlagBits::eColorAttachment;
             if ((caps.supportedUsageFlags & required_usage) != required_usage) {
-                set_error(rt_error::feature_not_supported, "swapchain color attachment or transfer destination unsupported");
+                record_failure(rt_error::feature_not_supported, "swapchain color attachment or transfer destination unsupported", @rt_status);
                 return false;
             }
 
             mut u32 count = 0;
-            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(ctx.physical, this.surface, &count, nullptr), "surface formats")) {
+            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(ctx.physical, this.surface, &count, nullptr), "surface formats", @rt_status)) {
                 return false;
             }
 
             if (count == 0) {
-                set_error(rt_error::unsupported_platform, "no surface formats");
+                record_failure(rt_error::unsupported_platform, "no surface formats", @rt_status);
                 return false;
             }
 
@@ -233,13 +235,13 @@ namespace rtvk {
             @formats.resize((usize)count) ?? {
                 case void: yield;
                 case std::allocation_failure failure:
-                    report_error(failure);
+                    report_error(failure, @rt_status);
                     return false;
                 case std::overflow failure:
-                    report_error(failure);
+                    report_error(failure, @rt_status);
                     return false;
             };
-            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(ctx.physical, this.surface, &count, @formats.data()), "surface formats") || count == 0) {
+            if (!vk_check(vk::vkGetPhysicalDeviceSurfaceFormatsKHR(ctx.physical, this.surface, &count, @formats.data()), "surface formats", @rt_status) || count == 0) {
                 return false;
             }
 
@@ -295,7 +297,7 @@ namespace rtvk {
             }
 
             if ((caps.supportedCompositeAlpha & alpha) == 0) {
-                set_error(rt_error::unsupported_platform, "surface alpha mode");
+                record_failure(rt_error::unsupported_platform, "surface alpha mode", @rt_status);
                 return false;
             }
 
@@ -305,13 +307,13 @@ namespace rtvk {
             return true;
         }
 
-        fn build_images(mut this, vk::SwapchainCreateInfoKHR& info) -> bool {
+        fn build_images(mut this, vk::SwapchainCreateInfoKHR& info, mut rt_failure_info& rt_status) -> bool {
             mut context& ctx = *this.owner;
             vk::Extent2D& extent = info.imageExtent;
             vk::Format format = info.imageFormat;
             vk::SwapchainKHR native_swapchain;
             vk::Result created = vk::vkCreateSwapchainKHR(ctx.device, &info, nullptr, &native_swapchain);
-            if (!vk_check(created, "create swapchain")) {
+            if (!vk_check(created, "create swapchain", @rt_status)) {
                 return false;
             }
             this.native_swapchain = native_swapchain;
@@ -319,35 +321,35 @@ namespace rtvk {
             this.width = extent.width;
             this.height = extent.height;
             mut u32 image_count;
-            if (!vk_check(vk::vkGetSwapchainImagesKHR(ctx.device, this.native_swapchain, &image_count, nullptr), "swapchain images") || image_count == 0) {
+            if (!vk_check(vk::vkGetSwapchainImagesKHR(ctx.device, this.native_swapchain, &image_count, nullptr), "swapchain images", @rt_status) || image_count == 0) {
                 return false;
             }
             std::vector<vk::Image> native_images;
             @native_images.resize((usize)image_count) ?? {
                 case void: yield;
                 case std::allocation_failure failure:
-                    report_error(failure);
+                    report_error(failure, @rt_status);
                     return false;
                 case std::overflow failure:
-                    report_error(failure);
+                    report_error(failure, @rt_status);
                     return false;
             };
-            if (!vk_check(vk::vkGetSwapchainImagesKHR(ctx.device, this.native_swapchain, &image_count, @native_images.data()), "swapchain images")) {
+            if (!vk_check(vk::vkGetSwapchainImagesKHR(ctx.device, this.native_swapchain, &image_count, @native_images.data()), "swapchain images", @rt_status)) {
                 return false;
             }
             @this.images.resize((usize)image_count) ?? {
                 case void: yield;
                 case std::allocation_failure failure:
-                    report_error(failure);
+                    report_error(failure, @rt_status);
                     return false;
                 case std::overflow failure:
-                    report_error(failure);
+                    report_error(failure, @rt_status);
                     return false;
             };
 
             vk::SemaphoreCreateInfo semaphore_info;
             vk::Semaphore available;
-            if (!vk_check(vk::vkCreateSemaphore(ctx.device, &semaphore_info, nullptr, &available), "acquire semaphore")) {
+            if (!vk_check(vk::vkCreateSemaphore(ctx.device, &semaphore_info, nullptr, &available), "acquire semaphore", @rt_status)) {
                 return false;
             }
             this.available = available;
@@ -363,12 +365,12 @@ namespace rtvk {
                 image.mip_levels = 1;
                 image.presentable = true;
                 vk::Semaphore finished;
-                if (!vk_check(vk::vkCreateSemaphore(ctx.device, &semaphore_info, nullptr, &finished), "present semaphore")) {
+                if (!vk_check(vk::vkCreateSemaphore(ctx.device, &semaphore_info, nullptr, &finished), "present semaphore", @rt_status)) {
                     return false;
                 }
                 image.finished = finished;
-                if (ctx.present_features.fences() && !@image.present.create(ctx.device)) { return false; }
-                if (!create_swapchain_image_view(@ctx, @image)) {
+                if (ctx.present_features.fences() && !@image.present.create(ctx.device, @rt_status)) { return false; }
+                if (!create_swapchain_image_view(@ctx, @image, @rt_status)) {
                     return false;
                 }
             }
@@ -376,7 +378,7 @@ namespace rtvk {
             mut vk::CommandPoolCreateInfo pool;
             pool.queueFamilyIndex = ctx.family;
             vk::CommandPool native_pool;
-            if (!vk_check(vk::vkCreateCommandPool(ctx.device, &pool, nullptr, &native_pool), "command pool")) {
+            if (!vk_check(vk::vkCreateCommandPool(ctx.device, &pool, nullptr, &native_pool), "command pool", @rt_status)) {
                 return false;
             }
             this.pool = native_pool;
@@ -386,7 +388,7 @@ namespace rtvk {
             alloc.level = vk::CommandBufferLevel::ePrimary;
             alloc.commandBufferCount = 1;
             vk::CommandBuffer command;
-            if (!vk_check(vk::vkAllocateCommandBuffers(ctx.device, &alloc, &command), "command buffer")) {
+            if (!vk_check(vk::vkAllocateCommandBuffers(ctx.device, &alloc, &command), "command buffer", @rt_status)) {
                 return false;
             }
             this.command = command;
@@ -396,16 +398,17 @@ namespace rtvk {
         mut context* owner;
     }
 
-    export fn swapchain_create(mut context* ctx) -> mut swapchain* {
-        clear_error();
+    export fn swapchain_create(mut context* ctx, mut rt_failure_info& rt_status) -> mut swapchain* {
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         if (ctx == nullptr) {
-            set_error(rt_error::improper_usage, "initialize backend first");
+            record_failure(rt_error::improper_usage, "initialize backend first", @rt_status);
             return nullptr;
         }
 
         mut context& owner_context = *ctx;
         if (!owner_context.presentation) {
-            set_error(rt_error::improper_usage, "presentation was not enabled at rtInit");
+            record_failure(rt_error::improper_usage, "presentation was not enabled at rtInit", @rt_status);
             return nullptr;
         }
 
@@ -414,7 +417,7 @@ namespace rtvk {
             #alignof(swapchain)
         );
         if (resource == nullptr) {
-            set_error(rt_error::out_of_host_memory, "swapchain");
+            record_failure(rt_error::out_of_host_memory, "swapchain", @rt_status);
             return nullptr;
         }
 
@@ -422,14 +425,15 @@ namespace rtvk {
         return resource;
     }
 
-    export fn swapchain_destroy(mut context* ctx, mut swapchain* resource) -> void {
-        clear_error();
+    export fn swapchain_destroy(mut context* ctx, mut swapchain* resource, mut rt_failure_info& rt_status) -> void {
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         if (resource == nullptr) { return; }
         if (ctx == nullptr || !resource->owned_by(ctx) || resource->retired()) {
-            set_error(rt_error::improper_usage, "swapchain belongs to another context");
+            record_failure(rt_error::improper_usage, "swapchain belongs to another context", @rt_status);
             return;
         }
-        if (!@resource->close_images()) { return; }
+        if (!@resource->close_images(@rt_status)) { return; }
         @resource->retire();
     }
 
@@ -437,14 +441,16 @@ namespace rtvk {
         mut context* ctx,
         mut swapchain* resource,
         u32 width,
-        u32 height
+        u32 height,
+        mut rt_failure_info& rt_status
     ) -> bool {
-        clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
-            set_error(rt_error::improper_usage, "null swapchain");
+            record_failure(rt_error::improper_usage, "null swapchain", @rt_status);
             return false;
         }
-        return @resource->resize(width, height);
+        return @resource->resize(width, height, @rt_status);
     }
 
 }

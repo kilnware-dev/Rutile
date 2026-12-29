@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "context/synchronization.cb";
@@ -54,13 +57,13 @@ namespace rtvk {
         fn presentation_owner(this) -> mut swapchain* { return this.presentation; }
         fn owned_by(this, context* ctx) -> bool { return this.owner == ctx; }
 
-        fn prepare_storage(mut this) -> bool {
+        fn prepare_storage(mut this, mut rt_failure_info& rt_status) -> bool {
             context& ctx = *this.owner;
             vk::CommandPoolCreateInfo info;
             info.queueFamilyIndex = ctx.family;
             vk::CommandPool pending_pool;
             if (!vk_check(vk::vkCreateCommandPool(ctx.device, &info, nullptr, &pending_pool),
-                "create offscreen framebuffer command pool")) { return false; }
+                "create offscreen framebuffer command pool", @rt_status)) { return false; }
             this.pool = pending_pool;
 
             vk::CommandBufferAllocateInfo allocation;
@@ -69,7 +72,7 @@ namespace rtvk {
             allocation.commandBufferCount = 1;
             vk::CommandBuffer pending_command;
             if (!vk_check(vk::vkAllocateCommandBuffers(ctx.device, &allocation, &pending_command),
-                "allocate offscreen framebuffer command buffer")) { return false; }
+                "allocate offscreen framebuffer command buffer", @rt_status)) { return false; }
             this.command = pending_command;
             return true;
         }
@@ -97,7 +100,7 @@ namespace rtvk {
         }
         fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
-        fn wait_for_use(this) -> bool { return this.owner->wait_value(this.last_submission); }
+        fn wait_for_use(this, mut rt_failure_info& rt_status) -> bool { return this.owner->wait_value(this.last_submission, @rt_status); }
 
         // Called only after successful vkQueueSubmit. The lowering/queue
         // path commits the actual texture layout/access state separately.
@@ -122,12 +125,12 @@ namespace rtvk {
                 && (this.depth == nullptr || this.depth->valid()) && this.command != nullptr;
         }
 
-        fn set_color_view(mut this, mut texture_view* view) -> bool {
+        fn set_color_view(mut this, mut texture_view* view, mut rt_failure_info& rt_status) -> bool {
             submission_guard submit(@this.owner->queue_lock);
             if (view == this.color) { return true; }
             if (!this.valid_attachment(view, vk::Format::eR8G8B8A8Unorm,
-                (u32)vk::ImageAspectFlagBits::eColor, this.depth)) { return false; }
-            if (!this.can_change()) { return false; }
+                (u32)vk::ImageAspectFlagBits::eColor, this.depth, @rt_status)) { return false; }
+            if (!this.can_change(@rt_status)) { return false; }
             if (view != nullptr) { @view->retain_attachment(); }
             if (this.color != nullptr) { @this.color->release_attachment(); }
             this.color = view;
@@ -135,12 +138,12 @@ namespace rtvk {
             return true;
         }
 
-        fn set_depth_view(mut this, mut texture_view* view) -> bool {
+        fn set_depth_view(mut this, mut texture_view* view, mut rt_failure_info& rt_status) -> bool {
             submission_guard submit(@this.owner->queue_lock);
             if (view == this.depth) { return true; }
             if (!this.valid_attachment(view, vk::Format::eD32Sfloat,
-                (u32)vk::ImageAspectFlagBits::eDepth, this.color)) { return false; }
-            if (!this.can_change()) { return false; }
+                (u32)vk::ImageAspectFlagBits::eDepth, this.color, @rt_status)) { return false; }
+            if (!this.can_change(@rt_status)) { return false; }
             if (view != nullptr) { @view->retain_attachment(); }
             if (this.depth != nullptr) { @this.depth->release_attachment(); }
             this.depth = view;
@@ -156,41 +159,41 @@ namespace rtvk {
         u64 last_submission;
 
       private:
-        fn can_change(this) -> bool {
+        fn can_change(this, mut rt_failure_info& rt_status) -> bool {
             if (this.presentation != nullptr || this.recorded()) {
-                set_error(rt_error::improper_usage, "framebuffer is borrowed or retained by recorded commands");
+                record_failure(rt_error::improper_usage, "framebuffer is borrowed or retained by recorded commands", @rt_status);
                 return false;
             }
             if (this.serial == u64::max) {
-                set_error(rt_error::improper_usage, "framebuffer attachment identity exhausted");
+                record_failure(rt_error::improper_usage, "framebuffer attachment identity exhausted", @rt_status);
                 return false;
             }
-            return this.wait_for_use();
+            return this.wait_for_use(@rt_status);
         }
 
         fn valid_attachment(this, texture_view* view, vk::Format format,
-            vk::ImageAspectFlags aspect, texture_view* other) -> bool {
+            vk::ImageAspectFlags aspect, texture_view* other, mut rt_failure_info& rt_status) -> bool {
             if (view == nullptr) { return true; }
             if (!view->owned_by(this.owner) || view->retired() || !view->valid() || view->is_borrowed()
                 || view->native_handle() == nullptr || view->image_handle() == nullptr
                 || view->format() != format || view->aspect() != aspect) {
-                set_error(rt_error::improper_usage, "invalid offscreen framebuffer attachment view");
+                record_failure(rt_error::improper_usage, "invalid offscreen framebuffer attachment view", @rt_status);
                 return false;
             }
             rt_extent_3d extent = view->extent();
             if (extent.width == 0 || extent.height == 0 || extent.depth != 1) {
-                set_error(rt_error::improper_usage, "framebuffer attachment requires a nonempty 2D extent");
+                record_failure(rt_error::improper_usage, "framebuffer attachment requires a nonempty 2D extent", @rt_status);
                 return false;
             }
             if (other != nullptr) {
                 if (!other->valid()) {
-                    set_error(rt_error::improper_usage, "other framebuffer attachment is invalidated");
+                    record_failure(rt_error::improper_usage, "other framebuffer attachment is invalidated", @rt_status);
                     return false;
                 }
                 rt_extent_3d opposite = other->extent();
                 if (extent.width != opposite.width || extent.height != opposite.height
                     || extent.depth != opposite.depth) {
-                    set_error(rt_error::improper_usage, "framebuffer attachment extents differ");
+                    record_failure(rt_error::improper_usage, "framebuffer attachment extents differ", @rt_status);
                     return false;
                 }
             }
@@ -205,28 +208,28 @@ namespace rtvk {
         u64 recordings;
     }
 
-    export fn checked_framebuffer(rt_framebuffer handle) -> mut framebuffer* {
+    export fn checked_framebuffer(rt_framebuffer handle, mut rt_failure_info& rt_status) -> mut framebuffer* {
         mut framebuffer* result = from_handle<framebuffer, rt_framebuffer>(handle);
         mut context* ctx = get_current_context();
         if (result == nullptr || ctx == nullptr || !result->owned_by(ctx) || result->retired()) {
-            set_error(rt_error::improper_usage, "invalid framebuffer context");
+            record_failure(rt_error::improper_usage, "invalid framebuffer context", @rt_status);
             return nullptr;
         }
         return result;
     }
 
-    export fn framebuffer_create(mut context* ctx) -> mut framebuffer* {
+    export fn framebuffer_create(mut context* ctx, mut rt_failure_info& rt_status) -> mut framebuffer* {
         if (ctx == nullptr) {
-            set_error(rt_error::improper_usage, "initialize backend first");
+            record_failure(rt_error::improper_usage, "initialize backend first", @rt_status);
             return nullptr;
         }
         mut framebuffer* result = (mut framebuffer*)allocate_storage(#sizeof(framebuffer), #alignof(framebuffer));
         if (result == nullptr) {
-            set_error(rt_error::out_of_host_memory, "framebuffer");
+            record_failure(rt_error::out_of_host_memory, "framebuffer", @rt_status);
             return nullptr;
         }
         discard new framebuffer(@*ctx) @ (result);
-        if (!@result->prepare_storage()) {
+        if (!@result->prepare_storage(@rt_status)) {
             discard $*result;
             std::free(result);
             return nullptr;
@@ -234,9 +237,9 @@ namespace rtvk {
         return result;
     }
 
-    export fn framebuffer_destroy(mut framebuffer* resource) {
+    export fn framebuffer_destroy(mut framebuffer* resource, mut rt_failure_info& rt_status) {
         if (resource->presentation_owner() != nullptr) {
-            set_error(rt_error::improper_usage, "framebuffer is borrowed");
+            record_failure(rt_error::improper_usage, "framebuffer is borrowed", @rt_status);
             return;
         }
         @resource->retire();

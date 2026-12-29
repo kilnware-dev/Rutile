@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -19,12 +22,12 @@ namespace rtvk {
 
     // TextureData receives tightly packed host bytes. The public range defines
     // their size; validate the full arithmetic before copying caller memory.
-    export fn texture_upload_size(texture& image, rt_texture_range& range) -> usize {
+    export fn texture_upload_size(texture& image, rt_texture_range& range, mut rt_failure_info& rt_status) -> usize {
         if (image.image == nullptr || image.format != vk::Format::eR8G8B8A8Unorm
             || range.aspects != rt_texture_aspect_flag::texture_aspect_color
             || range.base_mip != 0 || range.mip_count != 1
             || range.base_layer != 0 || range.layer_count != 1) {
-            set_error(rt_error::feature_not_supported, "unsupported texture upload format or subresource");
+            record_failure(rt_error::feature_not_supported, "unsupported texture upload format or subresource", @rt_status);
             return 0;
         }
         rt_extent_3d& extent = range.extent;
@@ -34,7 +37,7 @@ namespace rtvk {
             || offset.width > (usize)image.width || extent.width > (usize)image.width - offset.width
             || offset.height > (usize)image.height || extent.height > (usize)image.height - offset.height
             || extent.width > usize::max / extent.height || extent.width * extent.height > usize::max / 4) {
-            set_error(rt_error::improper_usage, "invalid texture upload extent or byte count");
+            record_failure(rt_error::improper_usage, "invalid texture upload extent or byte count", @rt_status);
             return 0;
         }
         return extent.width * extent.height * 4;
@@ -58,7 +61,7 @@ namespace rtvk {
         bool defined;
     }
 
-    fn access_state(rt_access& requested, mut texture_access_state& result) -> bool {
+    fn access_state(rt_access& requested, mut texture_access_state& result, mut rt_failure_info& rt_status) -> bool {
         if (requested.stage == rt_stage_flag::stage_none && requested.type == rt_access_type::access_none) {
             result.layout = vk::ImageLayout::eUndefined;
             result.stage = (u32)vk::PipelineStageFlagBits::eTopOfPipe;
@@ -84,7 +87,7 @@ namespace rtvk {
             result.stage = (u32)vk::PipelineStageFlagBits::eEarlyFragmentTests | (u32)vk::PipelineStageFlagBits::eLateFragmentTests;
             result.access = (u32)vk::AccessFlagBits::eDepthStencilAttachmentRead | (u32)vk::AccessFlagBits::eDepthStencilAttachmentWrite;
         } else {
-            set_error(rt_error::feature_not_supported, "unsupported explicit texture access");
+            record_failure(rt_error::feature_not_supported, "unsupported explicit texture access", @rt_status);
             return false;
         }
         return true;
@@ -157,17 +160,17 @@ namespace rtvk {
         }
 
         fn append_barrier(mut this, context& ctx, mut texture& target, rt_texture_range& range,
-                          rt_access& source, rt_access& destination) -> bool {
+                          rt_access& source, rt_access& destination, mut rt_failure_info& rt_status) -> bool {
             if (!target.owned_by(&ctx) || target.retired() || !whole_texture_range(target, range)) {
-                set_error(rt_error::improper_usage, "texture barrier requires the entire owned subresource");
+                record_failure(rt_error::improper_usage, "texture barrier requires the entire owned subresource", @rt_status);
                 return false;
             }
 
             texture_access_state from;
             texture_access_state to;
-            if (!access_state(source, @from) || !access_state(destination, @to)) { return false; }
+            if (!access_state(source, @from, @rt_status) || !access_state(destination, @to, @rt_status)) { return false; }
             if (!format_allows_layout(target.format, from.layout) || !format_allows_layout(target.format, to.layout)) {
-                set_error(rt_error::feature_not_supported, "texture storage does not support requested access");
+                record_failure(rt_error::feature_not_supported, "texture storage does not support requested access", @rt_status);
                 return false;
             }
             texture_access_state actual = this.current_state(target);
@@ -176,7 +179,7 @@ namespace rtvk {
             if (from.layout != actual.layout || from.access != actual.access
                 || (from.layout != vk::ImageLayout::eUndefined && from.stage != actual.stage)
                 || to.layout == vk::ImageLayout::eUndefined) {
-                set_error(rt_error::improper_usage, "texture barrier source differs from committed access");
+                record_failure(rt_error::improper_usage, "texture barrier source differs from committed access", @rt_status);
                 return false;
             }
 
@@ -202,24 +205,24 @@ namespace rtvk {
             @this.operations.push_back($operation) ?? {
                 case void: yield;
                 default:
-                    set_error(rt_error::out_of_host_memory, "texture barrier storage");
+                    record_failure(rt_error::out_of_host_memory, "texture barrier storage", @rt_status);
                     return false;
             };
             return true;
         }
 
         fn append_upload(mut this, mut context& ctx, mut texture& target,
-                         rt_texture_range& range, u08* bytes) -> bool {
+                         rt_texture_range& range, u08* bytes, mut rt_failure_info& rt_status) -> bool {
             if (!target.owned_by(&ctx) || target.retired() || bytes == nullptr) {
-                set_error(rt_error::improper_usage, "invalid texture upload owner or data");
+                record_failure(rt_error::improper_usage, "invalid texture upload owner or data", @rt_status);
                 return false;
             }
-            usize count = texture_upload_size(target, range);
+            usize count = texture_upload_size(target, range, @rt_status);
             if (count == 0) { return false; }
             texture_access_state actual = this.current_state(target);
             if (actual.layout != vk::ImageLayout::eTransferDstOptimal
                 || actual.access != (u32)vk::AccessFlagBits::eTransferWrite) {
-                set_error(rt_error::improper_usage, "texture upload requires an explicit transfer-write barrier");
+                record_failure(rt_error::improper_usage, "texture upload requires an explicit transfer-write barrier", @rt_status);
                 return false;
             }
 
@@ -236,26 +239,26 @@ namespace rtvk {
                 }
             }
             if (!ordered) {
-                set_error(rt_error::improper_usage, "texture upload requires an intervening explicit barrier");
+                record_failure(rt_error::improper_usage, "texture upload requires an intervening explicit barrier", @rt_status);
                 return false;
             }
 
             mut buffer* staging = (mut buffer*)allocate_storage(#sizeof(buffer), #alignof(buffer));
             if (staging == nullptr) {
-                set_error(rt_error::out_of_host_memory, "texture upload staging");
+                record_failure(rt_error::out_of_host_memory, "texture upload staging", @rt_status);
                 return false;
             }
             discard new buffer(@ctx) @ (staging);
             std::unique<buffer> pending(staging);
-            @staging->set_storage(rt_memory_type::host_memory, count);
-            if (error() != rt_error::success) { return false; }
+            @staging->set_storage(rt_memory_type::host_memory, count, @rt_status);
+            if (rt_status.code != rt_error::success) { return false; }
             rt_buffer_range staging_range;
             staging_range.size = count;
-            mut u08* mapped = @staging->map(staging_range);
+            mut u08* mapped = @staging->map(staging_range, @rt_status);
             if (mapped == nullptr) { return false; }
             std::bytes::copy(mapped, bytes, count);
-            @staging->unmap();
-            vk::Buffer native = staging->transfer_buffer(staging_range);
+            @staging->unmap(@rt_status);
+            vk::Buffer native = staging->transfer_buffer(staging_range, @rt_status);
             if (native == nullptr) { return false; }
 
             texture_transfer_operation operation;
@@ -280,7 +283,7 @@ namespace rtvk {
             @this.operations.push_back($operation) ?? {
                 case void: yield;
                 default:
-                    set_error(rt_error::out_of_host_memory, "texture upload operation storage");
+                    record_failure(rt_error::out_of_host_memory, "texture upload operation storage", @rt_status);
                     return false;
             };
             discard @pending.release();

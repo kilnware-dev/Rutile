@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -12,65 +14,111 @@ import <std::memory>;
 
 import "vk/vulkan.cb";
 
-export extern "C" fn rtProgramCreate() -> rt_program {
-    rtvk::clear_error();
+fn perform_rtProgramCreate(mut rt_failure_info& rt_status) -> rt_program {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
     mut rtvk::context* ctx = rtvk::get_current_context();
     if (ctx == nullptr) {
-        rtvk::set_error(rt_error::improper_usage, "initialize backend first");
+        rtvk::record_failure(rt_error::improper_usage, "initialize backend first", @rt_status);
         return nullptr;
     }
     mut rtvk::program* resource = (mut rtvk::program*)rtvk::allocate_storage(#sizeof(rtvk::program), #alignof(rtvk::program));
-    if (resource == nullptr) { return nullptr; }
+    if (resource == nullptr) {
+        rtvk::record_failure(rt_error::out_of_host_memory, "program allocation", @rt_status);
+        return nullptr;
+    }
     discard new rtvk::program(@*ctx) @ (resource);
     return rtvk::to_handle<rt_program, rtvk::program>(resource);
 }
 
-export extern "C" fn rtProgramDestroy(rt_program program) -> void {
-    rtvk::clear_error();
+export extern "C" fn rtProgramCreate(mut rt_program* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_program result = perform_rtProgramCreate(@rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramDestroy(rt_program program, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
     if (program == nullptr) { return; }
-    mut rtvk::program* resource = rtvk::checked_program(program);
+    mut rtvk::program* resource = rtvk::checked_program(program, @rt_status);
     if (resource == nullptr) { return; }
     @resource->retire();
 }
 
-export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {
-    rtvk::clear_error();
-    mut rtvk::program* resource = rtvk::checked_program(program);
+export extern "C" fn rtProgramDestroy(rt_program program, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtProgramDestroy(program, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramSetLayout(rt_program program, rt_vertex_layout* layout, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::program* resource = rtvk::checked_program(program, @rt_status);
     if (resource != nullptr) {
-        discard @resource->set_layout(layout);
+        discard @resource->set_layout(layout, @rt_status);
     }
 }
 
-export extern "C" fn rtProgramSetSource(
+export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtProgramSetLayout(program, layout, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramSetSource(
     rt_program program,
     char* entry_point,
     u08* program_bytes,
-    usize program_byte_size
-) -> void {
-    rtvk::clear_error();
-    mut rtvk::program* resource = rtvk::checked_program(program);
+    usize program_byte_size,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::program* resource = rtvk::checked_program(program, @rt_status);
     if (resource == nullptr) { return; }
     if (entry_point == nullptr) {
-        rtvk::set_error(rt_error::improper_usage, std::string_view("null shader entry point"));
+        rtvk::record_failure(rt_error::improper_usage, std::string_view("null shader entry point"), @rt_status);
         return;
     }
-    discard @resource->set_source(std::string_view(entry_point), program_bytes, program_byte_size);
+    discard @resource->set_source(std::string_view(entry_point), program_bytes, program_byte_size, @rt_status);
 }
 
-export extern "C" fn rtProgramSetRasterState(
+export extern "C" fn rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtProgramSetSource(program, entry_point, program_bytes, program_byte_size, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramSetRasterState(
     rt_program program,
     rt_cull_mode cull_mode,
     rt_front_face front_face,
-    rt_fill_mode fill_mode
-) -> void {
-    rtvk::clear_error();
-    mut rtvk::program* resource = rtvk::checked_program(program);
+    rt_fill_mode fill_mode,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::program* resource = rtvk::checked_program(program, @rt_status);
     if (resource != nullptr) {
-        discard @resource->set_raster_state(cull_mode, front_face, fill_mode);
+        discard @resource->set_raster_state(cull_mode, front_face, fill_mode, @rt_status);
     }
 }
 
-export extern "C" fn rtProgramSetBlendState(
+export extern "C" fn rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtProgramSetRasterState(program, cull_mode, front_face, fill_mode, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramSetBlendState(
     rt_program program,
     bool enabled,
     rt_blend_factor src_color,
@@ -78,51 +126,94 @@ export extern "C" fn rtProgramSetBlendState(
     rt_blend_op color_op,
     rt_blend_factor src_alpha,
     rt_blend_factor dst_alpha,
-    rt_blend_op alpha_op
-) -> void {
-    rtvk::clear_error();
-    mut rtvk::program* resource = rtvk::checked_program(program);
+    rt_blend_op alpha_op,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::program* resource = rtvk::checked_program(program, @rt_status);
     if (resource == nullptr) { return; }
-    discard @resource->set_blend_state(enabled, src_color, dst_color, color_op, src_alpha, dst_alpha, alpha_op);
+    discard @resource->set_blend_state(enabled, src_color, dst_color, color_op, src_alpha, dst_alpha, alpha_op, @rt_status);
 }
 
-export extern "C" fn rtProgramFinalize(rt_program program) -> void {
-    rtvk::clear_error();
-    mut rtvk::program* resource = rtvk::checked_program(program);
+export extern "C" fn rtProgramSetBlendState(rt_program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtProgramSetBlendState(program, enabled, src_color, dst_color, color_op, src_alpha, dst_alpha, alpha_op, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramFinalize(rt_program program, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::program* resource = rtvk::checked_program(program, @rt_status);
     if (resource != nullptr) {
-        discard rtvk::link_program(@*resource);
+        discard rtvk::link_program(@*resource, @rt_status);
     }
 }
 
-export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location {
+export extern "C" fn rtProgramFinalize(rt_program program, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtProgramFinalize(program, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramUniformLocation(rt_program program, char* name, mut rt_failure_info& rt_status) -> rt_location {
     if (name == nullptr) {
-        rtvk::set_error(rt_error::improper_usage, std::string_view("null program location name"));
+        rtvk::record_failure(rt_error::improper_usage, std::string_view("null program location name"), @rt_status);
         return nullptr;
     }
-    rtvk::clear_error();
-    mut rtvk::program* resource = rtvk::checked_program(program);
+
+    mut rtvk::program* resource = rtvk::checked_program(program, @rt_status);
     if (resource == nullptr) { return nullptr; }
-    return resource->uniform_location(std::string_view(name));
+    return resource->uniform_location(std::string_view(name), @rt_status);
 }
 
-export extern "C" fn rtProgramInputLocation(
+export extern "C" fn rtProgramUniformLocation(rt_program program, char* name, mut rt_location* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_location result = perform_rtProgramUniformLocation(program, name, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramInputLocation(
     rt_program program,
     rt_vertex_attribute* attributes,
-    usize attribute_count
-) -> rt_location {
-    rtvk::clear_error();
-    mut rtvk::program* resource = rtvk::checked_program(program);
+    usize attribute_count,
+        mut rt_failure_info& rt_status
+    ) -> rt_location {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::program* resource = rtvk::checked_program(program, @rt_status);
     if (resource == nullptr) { return nullptr; }
-    return resource->input_location(attributes, attribute_count);
+    return resource->input_location(attributes, attribute_count, @rt_status);
 }
 
-export extern "C" fn rtProgramOutputLocation(rt_program program, char* name) -> rt_location {
+export extern "C" fn rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count, mut rt_location* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_location result = perform_rtProgramInputLocation(program, attributes, attribute_count, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtProgramOutputLocation(rt_program program, char* name, mut rt_failure_info& rt_status) -> rt_location {
     if (name == nullptr) {
-        rtvk::set_error(rt_error::improper_usage, std::string_view("null program location name"));
+        rtvk::record_failure(rt_error::improper_usage, std::string_view("null program location name"), @rt_status);
         return nullptr;
     }
-    return rtvk::program_output_location((mut rtvk::program*)program, std::string_view(name));
+    return rtvk::program_output_location((mut rtvk::program*)program, std::string_view(name), @rt_status);
 }
+
+export extern "C" fn rtProgramOutputLocation(rt_program program, char* name, mut rt_location* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_location result = perform_rtProgramOutputLocation(program, name, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
 
 namespace rtvk {
 
@@ -172,9 +263,10 @@ namespace rtvk {
         mut rtvk::program* program,
         std::string_view entry_point,
         u08* program_bytes,
-        usize program_byte_size
+        usize program_byte_size,
+        mut rt_failure_info& rt_status
     ) -> void {
-        set_error(rt_error::feature_not_supported, std::string_view("Program source compilation not implemented"));
+        record_failure(rt_error::feature_not_supported, std::string_view("Program source compilation not implemented"), @rt_status);
     }
 
     export fn program_raster_state(
@@ -199,12 +291,12 @@ namespace rtvk {
 
     export fn program_finalize(mut rtvk::context* ctx, mut rtvk::program* program) -> void;
 
-    export fn program_uniform_location(mut rtvk::program* program, std::string_view name) -> rt_location {
+    export fn program_uniform_location(mut rtvk::program* program, std::string_view name, mut rt_failure_info& rt_status) -> rt_location {
         if (program == nullptr) {
-            set_error(rt_error::improper_usage, "null program");
+            record_failure(rt_error::improper_usage, "null program", @rt_status);
             return nullptr;
         }
-        return program->uniform_location(name);
+        return program->uniform_location(name, @rt_status);
     }
 
     export fn program_input_location(
@@ -213,8 +305,8 @@ namespace rtvk {
         usize attribute_count
     ) -> rt_location;
 
-    export fn program_output_location(mut rtvk::program* program, std::string_view name) -> rt_location {
-        set_error(rt_error::feature_not_supported, std::string_view("Program output locations not implemented"));
+    export fn program_output_location(mut rtvk::program* program, std::string_view name, mut rt_failure_info& rt_status) -> rt_location {
+        record_failure(rt_error::feature_not_supported, std::string_view("Program output locations not implemented"), @rt_status);
         return nullptr;
     }
 
@@ -266,4 +358,11 @@ namespace rtvk {
 
     export fn program_finish(mut rtvk::program* resource) -> void;
 
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtProgramDestroy(rt_program program, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtProgramDestroy(program, &rt_status.diagnostic);
+}
 }

@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "api/swapchain.cb";
 import "rutile.cb";
 import "context/main.cb";
@@ -10,30 +13,39 @@ import "resource/swapchain.cb";
 
 import "vk/vulkan.cb";
 
-export extern "C" fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) -> void {
-    rtvk::swapchain_bind_glfw(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), window);
+fn perform_rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window, mut rt_failure_info& rt_status) -> void {
+    rtvk::swapchain_bind_glfw(rtvk::get_current_context(), rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain), window, @rt_status);
 }
+
+export extern "C" fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSwapchainBindGLFW(swapchain, window, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
 
 namespace rtvk {
 
     export fn swapchain_bind_glfw(
         mut context* ctx,
         mut swapchain* resource,
-        mut GLFWwindow* window
+        mut GLFWwindow* window,
+        mut rt_failure_info& rt_status
     ) -> void {
-        clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
-            set_error(rt_error::improper_usage, "null swapchain");
+            record_failure(rt_error::improper_usage, "null swapchain", @rt_status);
             return;
         }
 
         mut swapchain& target = *resource;
         if (target.surface != nullptr) {
-            set_error(rt_error::improper_usage, "swapchain already bound");
+            record_failure(rt_error::improper_usage, "swapchain already bound", @rt_status);
             return;
         }
 
-        target.surface = create_glfw_surface(*ctx, window);
+        target.surface = create_glfw_surface(*ctx, window, @rt_status);
         if (target.surface == nullptr) {
             return;
         }
@@ -41,9 +53,9 @@ namespace rtvk {
         mut context& owner_context = *ctx;
 
         mut vk::Bool32 supported;
-        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceSupportKHR(owner_context.physical, owner_context.family, target.surface, &supported), "surface support") || supported == 0) {
-            if (error() == rt_error::success) {
-                set_error(rt_error::unsupported_platform, "selected queue cannot present to this surface");
+        if (!vk_check(vk::vkGetPhysicalDeviceSurfaceSupportKHR(owner_context.physical, owner_context.family, target.surface, &supported), "surface support", @rt_status) || supported == 0) {
+            if (rt_status.code == rt_error::success) {
+                record_failure(rt_error::unsupported_platform, "selected queue cannot present to this surface", @rt_status);
             }
             vk::vkDestroySurfaceKHR(owner_context.instance(), target.surface, nullptr);
             target.surface = nullptr;
@@ -54,7 +66,7 @@ namespace rtvk {
         mut i32 height = 0;
         glfw_get_framebuffer_size(window, &width, &height);
         if (width > 0 && height > 0) {
-            discard swapchain_resize(ctx, resource, (u32)width, (u32)height);
+            discard swapchain_resize(ctx, resource, (u32)width, (u32)height, @rt_status);
         }
     }
 

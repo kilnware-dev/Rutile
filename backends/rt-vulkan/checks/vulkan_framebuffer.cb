@@ -1,3 +1,5 @@
+import <std::string_view>;
+import "api/result.cb";
 
 import "api/constants.cb";
 import "context/main.cb";
@@ -73,18 +75,18 @@ namespace vulkan_framebuffer_checks {
         texture.depth = 1;
     }
 
-    fn exercise(mut rtvk::context& ctx, mut rtvk::context& other) -> i32 {
+    fn exercise(mut rtvk::context& ctx, mut rtvk::context& other, mut rt_failure_info& rt_status) -> i32 {
         failure_step = 1;
-        if (rtvk::framebuffer_create(&ctx) != nullptr || ctx.live_framebuffers != 0
+        if (rtvk::framebuffer_create(&ctx, @rt_status) != nullptr || ctx.live_framebuffers != 0
             || pools_destroyed != 0 || invalid_pools_destroyed != 0) { return 1; }
-        rtvk::clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         failure_step = 2;
-        if (rtvk::framebuffer_create(&ctx) != nullptr || ctx.live_framebuffers != 0
+        if (rtvk::framebuffer_create(&ctx, @rt_status) != nullptr || ctx.live_framebuffers != 0
             || pools_destroyed != 1 || invalid_pools_destroyed != 0) { return 2; }
-        rtvk::clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         failure_step = 0;
 
-        mut rtvk::framebuffer* target = rtvk::framebuffer_create(&ctx);
+        mut rtvk::framebuffer* target = rtvk::framebuffer_create(&ctx, @rt_status);
         if (target == nullptr || !target->owned_by(&ctx) || target->owned_by(&other)
             || target->presentation_owner() != nullptr || target->renderable()
             || ctx.live_framebuffers != 1 || target->color_view() != nullptr) { return 3; }
@@ -108,33 +110,33 @@ namespace vulkan_framebuffer_checks {
         color_range.layer_count = 1;
         rt_texture_subresource_range depth_range = color_range;
         depth_range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
-        if (!@color_view.set_texture(&color, color_range) || !@depth_view.set_texture(&depth, depth_range)
-            || !@wrong_extent.set_texture(&too_wide, depth_range) || !@foreign_view.set_texture(&foreign, color_range)) { return 4; }
+        if (!@color_view.set_texture(&color, color_range, @rt_status) || !@depth_view.set_texture(&depth, depth_range, @rt_status)
+            || !@wrong_extent.set_texture(&too_wide, depth_range, @rt_status) || !@foreign_view.set_texture(&foreign, color_range, @rt_status)) { return 4; }
 
-        if (!@target->set_depth_view(&depth_view) || target->renderable()
-            || !@target->set_color_view(&color_view) || !target->renderable()
+        if (!@target->set_depth_view(&depth_view, @rt_status) || target->renderable()
+            || !@target->set_color_view(&color_view, @rt_status) || !target->renderable()
             || !color_view.attached() || !depth_view.attached() || target->color_view() != &color_view) { return 5; }
         rt_extent_3d extent = target->extent();
         if (extent.width != 64 || extent.height != 32 || extent.depth != 1) { return 6; }
-        if (@target->set_depth_view(&wrong_extent) || target->depth_view() != &depth_view
+        if (@target->set_depth_view(&wrong_extent, @rt_status) || target->depth_view() != &depth_view
             || wrong_extent.attached() || !depth_view.attached()) { return 7; }
-        rtvk::clear_error();
-        if (@target->set_color_view(&foreign_view) || foreign_view.attached() || target->color_view() != &color_view) { return 8; }
-        rtvk::clear_error();
-        if (@target->set_color_view(&depth_view) || target->color_view() != &color_view) { return 9; }
-        rtvk::clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if (@target->set_color_view(&foreign_view, @rt_status) || foreign_view.attached() || target->color_view() != &color_view) { return 8; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if (@target->set_color_view(&depth_view, @rt_status) || target->color_view() != &color_view) { return 9; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         rtvk::image_base& source = color;
         rtvk::texture_view borrowed(@ctx, source, color_view.native_handle());
-        if (@target->set_color_view(&borrowed) || borrowed.attached()) { return 10; }
-        rtvk::clear_error();
+        if (@target->set_color_view(&borrowed, @rt_status) || borrowed.attached()) { return 10; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
 
         @target->retain_recording();
-        if (@target->set_color_view(nullptr) || !color_view.attached()) { return 11; }
-        rtvk::clear_error();
+        if (@target->set_color_view(nullptr, @rt_status) || !color_view.attached()) { return 11; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         ctx.submitted = 5;
         @target->mark_used(5);
-        rtvk::framebuffer_destroy(target);
-        if (rtvk::error() != rt_error::success || ctx.live_framebuffers != 1 || !color_view.attached()) { return 12; }
+        rtvk::framebuffer_destroy(target, @rt_status);
+        if (rt_status.code != rt_error::success || ctx.live_framebuffers != 1 || !color_view.attached()) { return 12; }
         @target->release_recording();
         @ctx.collect_retired(4);
         if (ctx.live_framebuffers != 1 || !depth_view.attached() || timeline_waits != 0) { return 13; }
@@ -145,13 +147,13 @@ namespace vulkan_framebuffer_checks {
         rtvk::swapchain presentation(@ctx);
         if (presentation.frame.presentation_owner() != &presentation || !presentation.frame.owned_by(&ctx)
             || ctx.live_framebuffers != 0) { return 15; }
-        rtvk::framebuffer_destroy(&presentation.frame);
-        if (rtvk::error() != rt_error::improper_usage || ctx.live_swapchains != 1) { return 16; }
-        rtvk::clear_error();
+        rtvk::framebuffer_destroy(&presentation.frame, @rt_status);
+        if (rt_status.code != rt_error::improper_usage || ctx.live_swapchains != 1) { return 16; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         return 0;
     }
 
-    fn exercise() -> i32 {
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
         rtvk::context_flags flags;
         rtvk::context ctx(flags);
         rtvk::context other(flags);
@@ -167,7 +169,7 @@ namespace vulkan_framebuffer_checks {
         vk::vkDestroySwapchainKHR = &check_vulkan_framebuffer_destroy_swapchain;
         vk::vkDestroySurfaceKHR = &check_vulkan_framebuffer_destroy_surface;
         vk::vkWaitSemaphores = &check_vulkan_framebuffer_wait_semaphore;
-        i32 status = exercise(@ctx, @other);
+        i32 status = exercise(@ctx, @other, @rt_status);
         if (status != 0) { return status; }
         if (ctx.live_framebuffers != 0 || ctx.live_textures != 0 || ctx.live_texture_views != 0
             || other.live_textures != 0 || other.live_texture_views != 0 || ctx.live_swapchains != 0
@@ -179,6 +181,8 @@ namespace vulkan_framebuffer_checks {
 
 #["test"]
 fn check_vulkan_framebuffer() -> void ! test_failure {
-    rtvk::clear_error();
-    check_status(vulkan_framebuffer_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+    check_status(vulkan_framebuffer_checks::exercise(@rt_status), 0);
 }

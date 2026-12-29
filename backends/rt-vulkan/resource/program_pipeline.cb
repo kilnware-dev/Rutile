@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -6,9 +9,9 @@ import "vk/vulkan.cb";
 
 namespace rtvk {
 
-    export fn create_shader_module(context& ctx, u32* words, usize count) -> vk::ShaderModule {
+    export fn create_shader_module(context& ctx, u32* words, usize count, mut rt_failure_info& rt_status) -> vk::ShaderModule {
         if (words == nullptr || count < 5 || count > 0x3fffffff || words[0] != 0x07230203) {
-            set_error(rt_error::shader_compilation_failed, "invalid SPIR-V module");
+            record_failure(rt_error::shader_compilation_failed, "invalid SPIR-V module", @rt_status);
             return nullptr;
         }
 
@@ -16,7 +19,7 @@ namespace rtvk {
         info.codeSize = count * #sizeof(u32);
         info.pCode = words;
         vk::ShaderModule shader;
-        if (!vk_check(vk::vkCreateShaderModule(ctx.device, &info, nullptr, &shader), "create shader module")) {
+        if (!vk_check(vk::vkCreateShaderModule(ctx.device, &info, nullptr, &shader), "create shader module", @rt_status)) {
             return nullptr;
         }
         return shader;
@@ -81,7 +84,8 @@ namespace rtvk {
         u32 attribute_count,
         rt_cull_mode cull_mode,
         rt_front_face front_face,
-        vk::PipelineColorBlendAttachmentState& blend_state
+        vk::PipelineColorBlendAttachmentState& blend_state,
+        mut rt_failure_info& rt_status
     ) -> vk::Pipeline {
         vk::PipelineShaderStageCreateInfo[2] stages;
         stages[0].stage = vk::ShaderStageFlagBits::eVertex;
@@ -167,7 +171,7 @@ namespace rtvk {
         // vkCreateGraphicsPipelines specifies null for failed individual
         // pipelines, but successful outputs remain owned by the caller.
         vk::Pipeline pipeline;
-        if (!vk_check(vk::vkCreateGraphicsPipelines(ctx.device, nullptr, 1, &info, nullptr, &pipeline), "create graphics pipeline")) {
+        if (!vk_check(vk::vkCreateGraphicsPipelines(ctx.device, nullptr, 1, &info, nullptr, &pipeline), "create graphics pipeline", @rt_status)) {
             vk::vkDestroyPipeline(ctx.device, pipeline, nullptr);
             return nullptr;
         }

@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "context/synchronization.cb";
@@ -101,8 +104,8 @@ namespace rtvk {
         }
         fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
-        fn wait_for_use(this) -> bool {
-            return this.source == nullptr || this.source->wait_for_use();
+        fn wait_for_use(this, mut rt_failure_info& rt_status) -> bool {
+            return this.source == nullptr || this.source->wait_for_use(@rt_status);
         }
 
         fn mark_used(mut this, u64 value) {
@@ -113,19 +116,19 @@ namespace rtvk {
             }
         }
 
-        fn set_texture(mut this, mut texture* source, rt_texture_subresource_range& requested) -> bool {
+        fn set_texture(mut this, mut texture* source, rt_texture_subresource_range& requested, mut rt_failure_info& rt_status) -> bool {
             submission_guard submit(@this.owner->queue_lock);
             if (this.borrowed || this.attached() || this.recorded()) {
-                set_error(rt_error::improper_usage, "cannot change a borrowed, attached or recorded texture view");
+                record_failure(rt_error::improper_usage, "cannot change a borrowed, attached or recorded texture view", @rt_status);
                 return false;
             }
             if (source == nullptr) {
-                if (!this.wait_for_use()) { return false; }
+                if (!this.wait_for_use(@rt_status)) { return false; }
                 @this.release_texture();
                 return true;
             }
             if (!source->owned_by(this.owner) || source->retired() || source->image == nullptr) {
-                set_error(rt_error::improper_usage, "texture has no storage or belongs to another context");
+                record_failure(rt_error::improper_usage, "texture has no storage or belongs to another context", @rt_status);
                 return false;
             }
 
@@ -133,7 +136,7 @@ namespace rtvk {
             if (aspect == 0 || (u32)requested.aspects != aspect
                 || requested.base_mip != 0 || requested.mip_count != 1
                 || requested.base_layer != 0 || requested.layer_count != 1) {
-                set_error(rt_error::feature_not_supported, "unsupported texture view subresource range");
+                record_failure(rt_error::feature_not_supported, "unsupported texture view subresource range", @rt_status);
                 return false;
             }
 
@@ -150,17 +153,17 @@ namespace rtvk {
             mut texture_view_binding* binding = (mut texture_view_binding*)allocate_storage(
                 #sizeof(texture_view_binding), #alignof(texture_view_binding));
             if (binding == nullptr) {
-                set_error(rt_error::out_of_host_memory, "texture view binding");
+                record_failure(rt_error::out_of_host_memory, "texture view binding", @rt_status);
                 return false;
             }
             discard new texture_view_binding() @ (binding);
             vk::ImageView pending;
-            if (!vk_check(vk::vkCreateImageView(this.owner->device, &info, nullptr, &pending), "create texture view")) {
+            if (!vk_check(vk::vkCreateImageView(this.owner->device, &info, nullptr, &pending), "create texture view", @rt_status)) {
                 discard $*binding;
                 std::free(binding);
                 return false;
             }
-            if (!this.wait_for_use()) {
+            if (!this.wait_for_use(@rt_status)) {
                 vk::vkDestroyImageView(this.owner->device, pending, nullptr);
                 discard $*binding;
                 std::free(binding);
@@ -242,20 +245,20 @@ namespace rtvk {
         bool borrowed;
     }
 
-    export fn checked_texture_view(rt_texture_view handle) -> mut texture_view* {
+    export fn checked_texture_view(rt_texture_view handle, mut rt_failure_info& rt_status) -> mut texture_view* {
         mut texture_view* result = from_handle<texture_view, rt_texture_view>(handle);
         mut context* ctx = get_current_context();
         if (result == nullptr || ctx == nullptr || !result->owned_by(ctx) || result->retired()) {
-            set_error(rt_error::improper_usage, "invalid texture view context");
+            record_failure(rt_error::improper_usage, "invalid texture view context", @rt_status);
             return nullptr;
         }
         return result;
     }
 
-    export fn borrow_swapchain_view(mut context& ctx, image_base& source, vk::ImageView native) -> mut texture_view* {
+    export fn borrow_swapchain_view(mut context& ctx, image_base& source, vk::ImageView native, mut rt_failure_info& rt_status) -> mut texture_view* {
         mut texture_view* result = (mut texture_view*)allocate_storage(#sizeof(texture_view), #alignof(texture_view));
         if (result == nullptr) {
-            set_error(rt_error::out_of_host_memory, "swapchain color view handle");
+            record_failure(rt_error::out_of_host_memory, "swapchain color view handle", @rt_status);
             return nullptr;
         }
         discard new texture_view(@ctx, source, native) @ (result);

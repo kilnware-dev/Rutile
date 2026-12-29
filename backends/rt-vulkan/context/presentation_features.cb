@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "vk/vulkan.cb";
 import "error.cb";
 
@@ -17,7 +19,7 @@ namespace rtvk {
 
         fn fences(this) -> bool { return this.device_extension != nullptr; }
 
-        fn collect_instance_extensions(mut this, mut std::vector<char*>& extensions)
+        fn collect_instance_extensions(mut this, mut std::vector<char*>& extensions, mut rt_failure_info& rt_status)
             ! device_lost | out_of_host_memory | out_of_device_memory | surface_lost | vulkan_failure
             | std::allocation_failure | std::overflow {
             this.khr_surface = false;
@@ -67,7 +69,7 @@ namespace rtvk {
             }
         }
 
-        fn select_device(mut this, vk::PhysicalDevice physical)
+        fn select_device(mut this, vk::PhysicalDevice physical, mut rt_failure_info& rt_status)
             -> bool ! device_lost | out_of_host_memory | out_of_device_memory | surface_lost | vulkan_failure
             | std::allocation_failure | std::overflow {
             this.device_extension = nullptr;

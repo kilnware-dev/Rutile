@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -67,9 +70,9 @@ namespace rtvk {
         bool preserve_depth;
 
         fn resolve(mut this, context* ctx, mut framebuffer* target, u64 serial,
-            mut frame_submission_storage* transient) -> bool {
+            mut frame_submission_storage* transient, mut rt_failure_info& rt_status) -> bool {
             if (!framebuffer_ready(ctx, target) || framebuffer_serial(*target) != serial) {
-                set_error(rt_error::improper_usage, "stale or invalid framebuffer target");
+                record_failure(rt_error::improper_usage, "stale or invalid framebuffer target", @rt_status);
                 return false;
             }
             this.handle = target;
@@ -97,7 +100,7 @@ namespace rtvk {
                     this.transfers = &transient->transfers;
                 }
             } else {
-                if (!target->wait_for_use()) { return false; }
+                if (!target->wait_for_use(@rt_status)) { return false; }
                 this.color_view = target->color_view();
                 this.color_storage = this.color_view->owned_texture();
                 this.image = this.color_view->image_handle();
@@ -115,7 +118,7 @@ namespace rtvk {
             if (this.image == nullptr || this.color_native == nullptr || this.width == 0 || this.height == 0
                 || this.command == nullptr || (this.presentation == nullptr && this.color_storage == nullptr)
                 || (this.depth_view != nullptr && this.depth_view->owned_texture() == nullptr)) {
-                set_error(rt_error::improper_usage, "framebuffer has no renderable color attachment");
+                record_failure(rt_error::improper_usage, "framebuffer has no renderable color attachment", @rt_status);
                 return false;
             }
             return true;

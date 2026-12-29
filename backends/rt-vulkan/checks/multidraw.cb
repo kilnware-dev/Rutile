@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 
 
 import <std::string_view>;
@@ -243,8 +245,8 @@ namespace multidraw_checks {
     }
 
     fn initialize_program(mut rtvk::program& program, std::string_view artifact, bool blended,
-        mut rt_location& vertex, mut rt_location& uniform) -> bool {
-        if (!@program.set_source("main", (u08*)artifact.data(), artifact.size())) { return false; }
+        mut rt_location& vertex, mut rt_location& uniform, mut rt_failure_info& rt_status) -> bool {
+        if (!@program.set_source("main", (u08*)artifact.data(), artifact.size(), @rt_status)) { return false; }
         rt_vertex_attribute[3] attributes;
         attributes[0].name = "position";
         attributes[0].format = rt_format::rgb32_sfloat;
@@ -262,29 +264,29 @@ namespace multidraw_checks {
         rt_vertex_layout layout;
         layout.inputs = &input;
         layout.input_count = 1;
-        if (!@program.set_layout(&layout)) { return false; }
+        if (!@program.set_layout(&layout, @rt_status)) { return false; }
         if (blended && !@program.set_blend_state(true, rt_blend_factor::src_alpha, rt_blend_factor::one_minus_src_alpha,
-            rt_blend_op::add, rt_blend_factor::one, rt_blend_factor::one_minus_src_alpha, rt_blend_op::add)) { return false; }
-        if (!rtvk::link_program(@program)) { return false; }
-        vertex = program.input_location(&attributes[0], 3);
-        uniform = program.uniform_location("scene");
+            rt_blend_op::add, rt_blend_factor::one, rt_blend_factor::one_minus_src_alpha, rt_blend_op::add, @rt_status)) { return false; }
+        if (!rtvk::link_program(@program, @rt_status)) { return false; }
+        vertex = program.input_location(&attributes[0], 3, @rt_status);
+        uniform = program.uniform_location("scene", @rt_status);
         return vertex != nullptr && uniform != nullptr;
     }
 
     fn record_draw(mut rtvk::command_buffer& commands, mut rtvk::program& shader,
         mut rtvk::buffer& vertices, mut rtvk::buffer& uniform, rt_location input_location,
-        rt_location uniform_location, usize first) {
+        rt_location uniform_location, usize first, mut rt_failure_info& rt_status) {
         rt_buffer_range vertex_range;
         vertex_range.size = 216;
         rt_buffer_range uniform_range;
         uniform_range.size = 64;
-        rtvk::command_buffer_use_program(@commands, &shader);
-        rtvk::command_buffer_bind_buffer(@commands, uniform_location, &uniform, uniform_range);
-        rtvk::command_buffer_vertex_buffer(@commands, input_location, &vertices, vertex_range);
-        rtvk::command_buffer_draw(@commands, 3, first);
+        rtvk::command_buffer_use_program(@commands, &shader, @rt_status);
+        rtvk::command_buffer_bind_buffer(@commands, uniform_location, &uniform, uniform_range, @rt_status);
+        rtvk::command_buffer_vertex_buffer(@commands, input_location, &vertices, vertex_range, @rt_status);
+        rtvk::command_buffer_draw(@commands, 3, first, @rt_status);
     }
 
-    fn exercise() -> i32 {
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
         std::string_view artifact = cube_shader_fixture();
         rtvk::context_flags flags;
         rtvk::context ctx(flags);
@@ -295,17 +297,17 @@ namespace multidraw_checks {
         rt_location terrain_uniform;
         rt_location water_input;
         rt_location water_uniform;
-        if (!initialize_program(@terrain, artifact, false, @terrain_input, @terrain_uniform) ||
-            !initialize_program(@water, artifact, true, @water_input, @water_uniform)) { return 4; }
+        if (!initialize_program(@terrain, artifact, false, @terrain_input, @terrain_uniform, @rt_status) ||
+            !initialize_program(@water, artifact, true, @water_input, @water_uniform, @rt_status)) { return 4; }
         rtvk::buffer terrain_vertices(@ctx);
         rtvk::buffer terrain_transform(@ctx);
         rtvk::buffer water_vertices(@ctx);
         rtvk::buffer water_transform(@ctx);
-        @terrain_vertices.set_storage(rt_memory_type::host_memory, 216);
-        @terrain_transform.set_storage(rt_memory_type::host_memory, 64);
-        @water_vertices.set_storage(rt_memory_type::host_memory, 216);
-        @water_transform.set_storage(rt_memory_type::host_memory, 64);
-        if (rtvk::error() != rt_error::success || buffers != 4) { return 5; }
+        @terrain_vertices.set_storage(rt_memory_type::host_memory, 216, @rt_status);
+        @terrain_transform.set_storage(rt_memory_type::host_memory, 64, @rt_status);
+        @water_vertices.set_storage(rt_memory_type::host_memory, 216, @rt_status);
+        @water_transform.set_storage(rt_memory_type::host_memory, 64, @rt_status);
+        if (rt_status.code != rt_error::success || buffers != 4) { return 5; }
 
         rtvk::swapchain target(@ctx);
         target.acquired = true;
@@ -320,42 +322,42 @@ namespace multidraw_checks {
         image->format = vk::Format::eR8G8B8A8Unorm;
         rtvk::virtual_queue queue(@ctx);
         rtvk::command_buffer commands(@ctx);
-        rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary);
-        rtvk::command_buffer_begin_rendering(@commands, &target.frame);
-        rtvk::command_buffer_clear_color(@commands, nullptr, 0.0, 0.0, 0.0, 1.0);
-        rtvk::command_buffer_clear(@commands, rt_clear_flag::color);
-        rtvk::command_buffer_set_viewport(@commands, 0, 0, 64, 64, 0.0, 1.0);
-        rtvk::command_buffer_set_scissor(@commands, 0, 0, 64, 64);
-        record_draw(@commands, @terrain, @terrain_vertices, @terrain_transform, terrain_input, terrain_uniform, 0);
-        record_draw(@commands, @water, @water_vertices, @water_transform, water_input, water_uniform, 1);
-        rtvk::command_buffer_end_rendering(@commands);
-        rtvk::command_buffer_end(@commands);
+        rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary, @rt_status);
+        rtvk::command_buffer_begin_rendering(@commands, &target.frame, @rt_status);
+        rtvk::command_buffer_clear_color(@commands, nullptr, 0.0, 0.0, 0.0, 1.0, @rt_status);
+        rtvk::command_buffer_clear(@commands, rt_clear_flag::color, @rt_status);
+        rtvk::command_buffer_set_viewport(@commands, 0, 0, 64, 64, 0.0, 1.0, @rt_status);
+        rtvk::command_buffer_set_scissor(@commands, 0, 0, 64, 64, @rt_status);
+        record_draw(@commands, @terrain, @terrain_vertices, @terrain_transform, terrain_input, terrain_uniform, 0, @rt_status);
+        record_draw(@commands, @water, @water_vertices, @water_transform, water_input, water_uniform, 1, @rt_status);
+        rtvk::command_buffer_end_rendering(@commands, @rt_status);
+        rtvk::command_buffer_end(@commands, @rt_status);
         if (!terrain.recorded() || !water.recorded() || !terrain_vertices.recorded() ||
             !water_vertices.recorded() || !terrain_transform.recorded() || !water_transform.recorded()) { return 7; }
         // A second allocation failure rolls back the first set, before any native commands.
         fail_second_pool = true;
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 0 ||
-            rtvk::error() != rt_error::out_of_host_memory || native_begins != 0 || freed_pools != 1) { return 8; }
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands, @rt_status) != 0 ||
+            rt_status.code != rt_error::out_of_host_memory || native_begins != 0 || freed_pools != 1) { return 8; }
         fail_second_pool = false;
-        rtvk::clear_error();
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands) != 1 || !valid ||
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &commands, @rt_status) != 1 || !valid ||
             native_begins != 1 || render_begins != 1 || render_ends != 1 || draws != 2 ||
             submissions != 1 || freed_pools != 1 || pools != 3) { return 9; }
-        rtvk::command_buffer_reset(@commands);
+        rtvk::command_buffer_reset(@commands, @rt_status);
         if (terrain.recorded() || water.recorded() || terrain_vertices.recorded() ||
             water_vertices.recorded() || terrain_transform.recorded() || water_transform.recorded()) { return 10; }
         counter = 0;
-        if (!terrain.wait_for_use() || waited != 1) { return 11; }
+        if (!terrain.wait_for_use(@rt_status) || waited != 1) { return 11; }
         counter = 0;
-        if (!water.wait_for_use() || waited != 1) { return 12; }
+        if (!water.wait_for_use(@rt_status) || waited != 1) { return 12; }
         counter = 0;
-        if (!terrain_vertices.wait_for_use() || waited != 1) { return 13; }
+        if (!terrain_vertices.wait_for_use(@rt_status) || waited != 1) { return 13; }
         counter = 0;
-        if (!water_vertices.wait_for_use() || waited != 1) { return 14; }
+        if (!water_vertices.wait_for_use(@rt_status) || waited != 1) { return 14; }
         counter = 0;
-        if (!terrain_transform.wait_for_use() || waited != 1) { return 15; }
+        if (!terrain_transform.wait_for_use(@rt_status) || waited != 1) { return 15; }
         counter = 0;
-        if (!water_transform.wait_for_use() || waited != 1) { return 16; }
+        if (!water_transform.wait_for_use(@rt_status) || waited != 1) { return 16; }
         @target.uniforms.release(ctx);
         if (freed_pools != 3) { return 17; }
 
@@ -364,19 +366,19 @@ namespace multidraw_checks {
         target.submitted = false;
         target.serial += 1;
         rtvk::command_buffer invalid(@ctx);
-        rtvk::command_buffer_begin(@invalid, rt_command_buffer_mode::command_buffer_primary);
-        rtvk::command_buffer_begin_rendering(@invalid, &target.frame);
-        rtvk::command_buffer_clear(@invalid, rt_clear_flag::color);
-        rtvk::command_buffer_set_viewport(@invalid, 0, 0, 64, 64, 0.0, 1.0);
-        rtvk::command_buffer_set_scissor(@invalid, 0, 0, 64, 64);
-        record_draw(@invalid, @terrain, @terrain_vertices, @terrain_transform, terrain_input, terrain_uniform, 0);
-        rtvk::command_buffer_clear(@invalid, rt_clear_flag::color);
-        rtvk::command_buffer_end_rendering(@invalid);
-        rtvk::command_buffer_end(@invalid);
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &invalid) != 0 ||
-            rtvk::error() != rt_error::feature_not_supported || native_begins != 1 ||
+        rtvk::command_buffer_begin(@invalid, rt_command_buffer_mode::command_buffer_primary, @rt_status);
+        rtvk::command_buffer_begin_rendering(@invalid, &target.frame, @rt_status);
+        rtvk::command_buffer_clear(@invalid, rt_clear_flag::color, @rt_status);
+        rtvk::command_buffer_set_viewport(@invalid, 0, 0, 64, 64, 0.0, 1.0, @rt_status);
+        rtvk::command_buffer_set_scissor(@invalid, 0, 0, 64, 64, @rt_status);
+        record_draw(@invalid, @terrain, @terrain_vertices, @terrain_transform, terrain_input, terrain_uniform, 0, @rt_status);
+        rtvk::command_buffer_clear(@invalid, rt_clear_flag::color, @rt_status);
+        rtvk::command_buffer_end_rendering(@invalid, @rt_status);
+        rtvk::command_buffer_end(@invalid, @rt_status);
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &queue, &invalid, @rt_status) != 0 ||
+            rt_status.code != rt_error::feature_not_supported || native_begins != 1 ||
             pools != 3 || submissions != 1) { return 18; }
-        rtvk::command_buffer_reset(@invalid);
+        rtvk::command_buffer_reset(@invalid, @rt_status);
         return 0;
     }
 
@@ -384,6 +386,8 @@ namespace multidraw_checks {
 
 #["test"]
 fn check_multidraw() -> void ! test_failure {
-    rtvk::clear_error();
-    check_status(multidraw_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+    check_status(multidraw_checks::exercise(@rt_status), 0);
 }

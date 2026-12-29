@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -96,8 +98,8 @@ namespace rtvk {
             this.last_use = value;
         }
 
-        fn wait_for_use(this) -> bool {
-            return this.owner->wait_value(this.last_use);
+        fn wait_for_use(this, mut rt_failure_info& rt_status) -> bool {
+            return this.owner->wait_value(this.last_use, @rt_status);
         }
 
         fn release_pipeline(mut this) {
@@ -125,13 +127,13 @@ namespace rtvk {
             }
         }
 
-        fn set_source(mut this, std::string_view entry, u08* bytes, usize byte_count) -> bool {
+        fn set_source(mut this, std::string_view entry, u08* bytes, usize byte_count, mut rt_failure_info& rt_status) -> bool {
             if (this.recorded()) {
-                set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+                record_failure(rt_error::improper_usage, "program is retained by a recorded command buffer", @rt_status);
                 return false;
             }
             if (entry.empty() || bytes == nullptr || byte_count == 0) {
-                set_error(rt_error::improper_usage, "empty linked shader artifact or entry point");
+                record_failure(rt_error::improper_usage, "empty linked shader artifact or entry point", @rt_status);
                 return false;
             }
 
@@ -139,7 +141,7 @@ namespace rtvk {
             @pending_source.assign((char*)bytes, byte_count) ?? {
                 case void: yield;
                 default: {
-                    set_error(rt_error::out_of_host_memory, "shader source storage");
+                    record_failure(rt_error::out_of_host_memory, "shader source storage", @rt_status);
                     return false;
                 }
             };
@@ -147,12 +149,12 @@ namespace rtvk {
             @pending_entry.assign(entry.data(), entry.size()) ?? {
                 case void: yield;
                 default: {
-                    set_error(rt_error::out_of_host_memory, "shader entry storage");
+                    record_failure(rt_error::out_of_host_memory, "shader entry storage", @rt_status);
                     return false;
                 }
             };
 
-            if (!this.wait_for_use()) { return false; }
+            if (!this.wait_for_use(@rt_status)) { return false; }
             @this.release_link();
             this.artifact = $pending_source;
             this.entry = $pending_entry;
@@ -171,27 +173,27 @@ namespace rtvk {
             return this.native_layout != nullptr;
         }
 
-        fn set_layout(mut this, rt_vertex_layout* layout) -> bool {
+        fn set_layout(mut this, rt_vertex_layout* layout, mut rt_failure_info& rt_status) -> bool {
             if (this.recorded()) {
-                set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+                record_failure(rt_error::improper_usage, "program is retained by a recorded command buffer", @rt_status);
                 return false;
             }
             if (layout == nullptr || layout->inputs == nullptr || layout->input_count != 1) {
-                set_error(rt_error::feature_not_supported, "one vertex input binding is supported");
+                record_failure(rt_error::feature_not_supported, "one vertex input binding is supported", @rt_status);
                 return false;
             }
 
             rt_vertex_input& input = layout->inputs[0];
             if (input.rate != rt_vertex_rate::vertex || input.attributes == nullptr
                 || input.attribute_count == 0 || input.attribute_count > 16 || input.stride == 0 || input.stride > 2048) {
-                set_error(rt_error::feature_not_supported, "unsupported vertex input layout");
+                record_failure(rt_error::feature_not_supported, "unsupported vertex input layout", @rt_status);
                 return false;
             }
             std::vector<vertex_attribute> pending;
             @pending.resize(input.attribute_count) ?? {
                 case void: yield;
                 default: {
-                    set_error(rt_error::out_of_host_memory, "vertex input storage");
+                    record_failure(rt_error::out_of_host_memory, "vertex input storage", @rt_status);
                     return false;
                 }
             };
@@ -200,25 +202,25 @@ namespace rtvk {
                 rt_vertex_attribute& attr = input.attributes[index];
                 usize size = vertex_format_size(attr.format);
                 if (attr.name == nullptr || size == 0 || attr.offset > input.stride || size > input.stride - attr.offset) {
-                    set_error(rt_error::improper_usage, "invalid vertex attribute");
+                    record_failure(rt_error::improper_usage, "invalid vertex attribute", @rt_status);
                     return false;
                 }
                 std::string_view name(attr.name);
                 if (name.empty()) {
-                    set_error(rt_error::improper_usage, "empty vertex attribute name");
+                    record_failure(rt_error::improper_usage, "empty vertex attribute name", @rt_status);
                     return false;
                 }
                 for (usize previous = 0; previous < index; ++previous) {
                     std::string_view existing(stored[previous].name);
                     if (existing.equals(name)) {
-                        set_error(rt_error::improper_usage, "duplicate vertex attribute name");
+                        record_failure(rt_error::improper_usage, "duplicate vertex attribute name", @rt_status);
                         return false;
                     }
                 }
                 @stored[index].name.assign(name.data(), name.size()) ?? {
                     case void: yield;
                     default: {
-                        set_error(rt_error::out_of_host_memory, "vertex attribute name");
+                        record_failure(rt_error::out_of_host_memory, "vertex attribute name", @rt_status);
                         return false;
                     }
                 };
@@ -226,7 +228,7 @@ namespace rtvk {
                 stored[index].format = attr.format;
             }
 
-            if (!this.wait_for_use()) { return false; }
+            if (!this.wait_for_use(@rt_status)) { return false; }
             @this.release_link();
             this.attributes = $pending;
             this.stride = input.stride;
@@ -235,11 +237,11 @@ namespace rtvk {
 
         // Called by the linked IR adapter with actual stage-interface metadata.
         // Match names and formats; never infer locations from declaration order.
-        fn map_vertex_input(mut this, std::string_view name, u32 location, rt_format format) -> bool {
+        fn map_vertex_input(mut this, std::string_view name, u32 location, rt_format format, mut rt_failure_info& rt_status) -> bool {
             mut vertex_attribute* data = @this.attributes.data();
             for (usize index = 0; index < this.attributes.size(); ++index) {
                 if (data[index].mapped && data[index].location == location) {
-                    set_error(rt_error::shader_link_failed, "duplicate shader input location");
+                    record_failure(rt_error::shader_link_failed, "duplicate shader input location", @rt_status);
                     return false;
                 }
             }
@@ -247,7 +249,7 @@ namespace rtvk {
                 std::string_view stored(data[index].name);
                 if (stored.equals(name)) {
                     if (data[index].mapped || data[index].format != format) {
-                        set_error(rt_error::shader_link_failed, "shader vertex input format mismatch");
+                        record_failure(rt_error::shader_link_failed, "shader vertex input format mismatch", @rt_status);
                         return false;
                     }
                     data[index].mapped = true;
@@ -255,7 +257,7 @@ namespace rtvk {
                     return true;
                 }
             }
-            set_error(rt_error::shader_link_failed, "shader vertex input missing from layout");
+            record_failure(rt_error::shader_link_failed, "shader vertex input missing from layout", @rt_status);
             return false;
         }
 
@@ -271,23 +273,24 @@ namespace rtvk {
             u32* vertex_words,
             usize vertex_count,
             u32* fragment_words,
-            usize fragment_count
-        ) -> bool {
+            usize fragment_count,
+        mut rt_failure_info& rt_status
+    ) -> bool {
             if (this.native_layout != nullptr || this.attributes.empty()) {
-                set_error(rt_error::improper_usage, "program is already finalized or missing vertex layout");
+                record_failure(rt_error::improper_usage, "program is already finalized or missing vertex layout", @rt_status);
                 return false;
             }
             for (usize index = 0; index < this.attributes.size(); ++index) {
                 if (!this.attributes.data()[index].mapped) {
-                    set_error(rt_error::shader_link_failed, "vertex layout contains an unmapped attribute");
+                    record_failure(rt_error::shader_link_failed, "vertex layout contains an unmapped attribute", @rt_status);
                     return false;
                 }
             }
 
             context& ctx = *this.owner;
-            vk::ShaderModule vertex = create_shader_module(ctx, vertex_words, vertex_count);
+            vk::ShaderModule vertex = create_shader_module(ctx, vertex_words, vertex_count, @rt_status);
             if (vertex == nullptr) { return false; }
-            vk::ShaderModule fragment = create_shader_module(ctx, fragment_words, fragment_count);
+            vk::ShaderModule fragment = create_shader_module(ctx, fragment_words, fragment_count, @rt_status);
             if (fragment == nullptr) {
                 vk::vkDestroyShaderModule(ctx.device, vertex, nullptr);
                 return false;
@@ -295,7 +298,7 @@ namespace rtvk {
 
             vk::DescriptorSetLayout pending_uniform;
             if (this.uniform_size != 0) {
-                pending_uniform = create_uniform_layout(ctx, this.uniform_binding);
+                pending_uniform = create_uniform_layout(ctx, this.uniform_binding, @rt_status);
                 if (pending_uniform == nullptr) {
                     vk::vkDestroyShaderModule(ctx.device, fragment, nullptr);
                     vk::vkDestroyShaderModule(ctx.device, vertex, nullptr);
@@ -308,7 +311,7 @@ namespace rtvk {
                 info.pSetLayouts = &pending_uniform;
             }
             vk::PipelineLayout native_layout;
-            if (!vk_check(vk::vkCreatePipelineLayout(ctx.device, &info, nullptr, &native_layout), "create pipeline layout")) {
+            if (!vk_check(vk::vkCreatePipelineLayout(ctx.device, &info, nullptr, &native_layout), "create pipeline layout", @rt_status)) {
                 vk::vkDestroyDescriptorSetLayout(ctx.device, pending_uniform, nullptr);
                 vk::vkDestroyShaderModule(ctx.device, fragment, nullptr);
                 vk::vkDestroyShaderModule(ctx.device, vertex, nullptr);
@@ -326,15 +329,15 @@ namespace rtvk {
             this.uniform_size = 0;
         }
 
-        fn map_uniform(mut this, std::string_view name, u32 binding, usize size) -> bool {
+        fn map_uniform(mut this, std::string_view name, u32 binding, usize size, mut rt_failure_info& rt_status) -> bool {
             if (this.uniform_size != 0 || name.empty() || size == 0) {
-                set_error(rt_error::feature_not_supported, "one uniform binding is supported");
+                record_failure(rt_error::feature_not_supported, "one uniform binding is supported", @rt_status);
                 return false;
             }
             @this.uniform_name.assign(name.data(), name.size()) ?? {
                 case void: yield;
                 default: {
-                    set_error(rt_error::out_of_host_memory, "program uniform name");
+                    record_failure(rt_error::out_of_host_memory, "program uniform name", @rt_status);
                     return false;
                 }
             };
@@ -343,9 +346,9 @@ namespace rtvk {
             return true;
         }
 
-        fn uniform_location(this, std::string_view name) -> rt_location {
+        fn uniform_location(this, std::string_view name, mut rt_failure_info& rt_status) -> rt_location {
             if (!this.finalized() || this.uniform_size == 0 || !std::string_view(this.uniform_name).equals(name)) {
-                set_error(rt_error::improper_usage, "unknown program uniform");
+                record_failure(rt_error::improper_usage, "unknown program uniform", @rt_status);
                 return nullptr;
             }
             u32* token = &this.uniform_binding;
@@ -363,9 +366,9 @@ namespace rtvk {
         fn descriptor_binding(this) -> u32 { return this.uniform_binding; }
         fn pipeline_layout(this) -> vk::PipelineLayout { return this.native_layout; }
 
-        fn input_location(this, rt_vertex_attribute* attributes, usize count) -> rt_location {
+        fn input_location(this, rt_vertex_attribute* attributes, usize count, mut rt_failure_info& rt_status) -> rt_location {
             if (this.native_layout == nullptr || attributes == nullptr || count != this.attributes.size()) {
-                set_error(rt_error::improper_usage, "program input location requires finalized matching layout");
+                record_failure(rt_error::improper_usage, "program input location requires finalized matching layout", @rt_status);
                 return nullptr;
             }
             for (usize index = 0; index < count; ++index) {
@@ -373,7 +376,7 @@ namespace rtvk {
                 rt_vertex_attribute& supplied = attributes[index];
                 if (supplied.name == nullptr || supplied.offset != stored.offset || supplied.format != stored.format
                     || !std::string_view(stored.name).equals(std::string_view(supplied.name))) {
-                    set_error(rt_error::improper_usage, "program has no matching vertex input");
+                    record_failure(rt_error::improper_usage, "program has no matching vertex input", @rt_status);
                     return nullptr;
                 }
             }
@@ -390,18 +393,18 @@ namespace rtvk {
             return this.stride;
         }
 
-        fn set_raster_state(mut this, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> bool {
+        fn set_raster_state(mut this, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode, mut rt_failure_info& rt_status) -> bool {
             if (this.recorded()) {
-                set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+                record_failure(rt_error::improper_usage, "program is retained by a recorded command buffer", @rt_status);
                 return false;
             }
             if (fill_mode != rt_fill_mode::solid ||
                 (cull_mode != rt_cull_mode::none && cull_mode != rt_cull_mode::front && cull_mode != rt_cull_mode::back) ||
                 (front_face != rt_front_face::ccw && front_face != rt_front_face::cw)) {
-                set_error(rt_error::feature_not_supported, "unsupported raster state");
+                record_failure(rt_error::feature_not_supported, "unsupported raster state", @rt_status);
                 return false;
             }
-            if (!this.wait_for_use()) { return false; }
+            if (!this.wait_for_use(@rt_status)) { return false; }
             @this.release_pipeline();
             this.cull_mode = cull_mode;
             this.front_face = front_face;
@@ -409,25 +412,25 @@ namespace rtvk {
         }
 
         fn set_blend_state(mut this, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color,
-            rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> bool {
+            rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op, mut rt_failure_info& rt_status) -> bool {
             if (this.recorded()) {
-                set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
+                record_failure(rt_error::improper_usage, "program is retained by a recorded command buffer", @rt_status);
                 return false;
             }
             vk::PipelineColorBlendAttachmentState pending;
             if (!map_blend_state(enabled, src_color, dst_color, color_op, src_alpha, dst_alpha, alpha_op, @pending)) {
-                set_error(rt_error::improper_usage, "invalid blend state");
+                record_failure(rt_error::improper_usage, "invalid blend state", @rt_status);
                 return false;
             }
-            if (!this.wait_for_use()) { return false; }
+            if (!this.wait_for_use(@rt_status)) { return false; }
             @this.release_pipeline();
             this.blend_state = pending;
             return true;
         }
 
-        fn pipeline_for(mut this, vk::Format format, vk::Format depth_format) -> vk::Pipeline {
+        fn pipeline_for(mut this, vk::Format format, vk::Format depth_format, mut rt_failure_info& rt_status) -> vk::Pipeline {
             if (this.native_layout == nullptr || format == vk::Format::eUndefined) {
-                set_error(rt_error::improper_usage, "finalize the shader program before drawing");
+                record_failure(rt_error::improper_usage, "finalize the shader program before drawing", @rt_status);
                 return nullptr;
             }
             if (this.pipeline != nullptr && this.pipeline_format == format && this.pipeline_depth_format == depth_format) {
@@ -448,9 +451,9 @@ namespace rtvk {
             }
             vk::Pipeline pending = create_graphics_pipeline(*this.owner, format, depth_format, this.native_layout,
                 this.vertex_shader, this.entry.data(), this.fragment_shader, this.entry.data(),
-                binding, &native[0], (u32)this.attributes.size(), this.cull_mode, this.front_face, this.blend_state);
+                binding, &native[0], (u32)this.attributes.size(), this.cull_mode, this.front_face, this.blend_state, @rt_status);
             if (pending == nullptr) { return nullptr; }
-            if (!this.wait_for_use()) {
+            if (!this.wait_for_use(@rt_status)) {
                 vk::vkDestroyPipeline(this.owner->device, pending, nullptr);
                 return nullptr;
             }
@@ -486,11 +489,11 @@ namespace rtvk {
         vk::Format pipeline_depth_format;
     }
 
-    export fn checked_program(rt_program handle) -> mut program* {
+    export fn checked_program(rt_program handle, mut rt_failure_info& rt_status) -> mut program* {
         mut program* resource = from_handle<program, rt_program>(handle);
         mut context* ctx = get_current_context();
         if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
-            set_error(rt_error::improper_usage, "invalid shader program");
+            record_failure(rt_error::improper_usage, "invalid shader program", @rt_status);
             return nullptr;
         }
         return resource;

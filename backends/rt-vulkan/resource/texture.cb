@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "context/synchronization.cb";
@@ -15,143 +17,244 @@ import <std::string_view>;
 
 import "vk/vulkan.cb";
 
-export extern "C" fn rtTextureCreate() -> rt_texture {
-    rtvk::clear_error();
+fn perform_rtTextureCreate(mut rt_failure_info& rt_status) -> rt_texture {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
     mut rtvk::context* ctx = rtvk::get_current_context();
     if (ctx == nullptr) {
-        rtvk::set_error(rt_error::improper_usage, "initialize backend first");
+        rtvk::record_failure(rt_error::improper_usage, "initialize backend first", @rt_status);
         return nullptr;
     }
     mut rtvk::texture* resource = (mut rtvk::texture*)rtvk::allocate_storage(#sizeof(rtvk::texture), #alignof(rtvk::texture));
     if (resource == nullptr) {
-        rtvk::set_error(rt_error::out_of_host_memory, "texture allocation");
+        rtvk::record_failure(rt_error::out_of_host_memory, "texture allocation", @rt_status);
         return nullptr;
     }
     discard new rtvk::texture(@*ctx) @ (resource);
     return rtvk::to_handle<rt_texture, rtvk::texture>(resource);
 }
 
-export extern "C" fn rtTextureDestroy(rt_texture texture) -> void {
-    rtvk::clear_error();
+export extern "C" fn rtTextureCreate(mut rt_texture* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_texture result = perform_rtTextureCreate(@rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureDestroy(rt_texture texture, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
     if (texture == nullptr) { return; }
-    mut rtvk::texture* resource = rtvk::checked_texture(texture);
+    mut rtvk::texture* resource = rtvk::checked_texture(texture, @rt_status);
     if (resource == nullptr) { return; }
     @resource->retire();
 }
 
-export extern "C" fn rtTextureSetStorage(
+export extern "C" fn rtTextureDestroy(rt_texture texture, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureDestroy(texture, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureSetStorage(
     rt_texture texture,
     rt_texture_type type,
     rt_format format,
     rt_extent_3d extent,
-    usize mip_count
-) -> void {
-    rtvk::clear_error();
-    mut rtvk::texture* resource = rtvk::checked_texture(texture);
+    usize mip_count,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::texture* resource = rtvk::checked_texture(texture, @rt_status);
     if (resource != nullptr) {
-        discard @resource->set_storage(type, format, extent, mip_count);
+        discard @resource->set_storage(type, format, extent, mip_count, @rt_status);
     }
 }
 
-export extern "C" fn rtTextureViewCreate() -> rt_texture_view {
-    rtvk::clear_error();
+export extern "C" fn rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureSetStorage(texture, type, format, extent, mip_count, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureViewCreate(mut rt_failure_info& rt_status) -> rt_texture_view {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
     mut rtvk::context* ctx = rtvk::get_current_context();
     if (ctx == nullptr) {
-        rtvk::set_error(rt_error::improper_usage, "initialize backend first");
+        rtvk::record_failure(rt_error::improper_usage, "initialize backend first", @rt_status);
         return nullptr;
     }
     mut rtvk::texture_view* resource = (mut rtvk::texture_view*)rtvk::allocate_storage(#sizeof(rtvk::texture_view), #alignof(rtvk::texture_view));
     if (resource == nullptr) {
-        rtvk::set_error(rt_error::out_of_host_memory, "texture view allocation");
+        rtvk::record_failure(rt_error::out_of_host_memory, "texture view allocation", @rt_status);
         return nullptr;
     }
     discard new rtvk::texture_view(@*ctx) @ (resource);
     return rtvk::to_handle<rt_texture_view, rtvk::texture_view>(resource);
 }
 
-export extern "C" fn rtTextureViewDestroy(rt_texture_view view) -> void {
-    rtvk::clear_error();
+export extern "C" fn rtTextureViewCreate(mut rt_texture_view* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_texture_view result = perform_rtTextureViewCreate(@rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureViewDestroy(rt_texture_view view, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
     if (view == nullptr) { return; }
-    mut rtvk::texture_view* resource = rtvk::checked_texture_view(view);
+    mut rtvk::texture_view* resource = rtvk::checked_texture_view(view, @rt_status);
     if (resource == nullptr) { return; }
     if (resource->is_borrowed()) {
-        rtvk::set_error(rt_error::improper_usage, "cannot destroy a borrowed texture view");
+        rtvk::record_failure(rt_error::improper_usage, "cannot destroy a borrowed texture view", @rt_status);
         return;
     }
     @resource->retire();
 }
 
-export extern "C" fn rtTextureViewExtent(rt_texture_view view) -> rt_extent_3d {
-    rtvk::clear_error();
-    mut rtvk::texture_view* resource = rtvk::checked_texture_view(view);
+export extern "C" fn rtTextureViewDestroy(rt_texture_view view, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureViewDestroy(view, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureViewExtent(rt_texture_view view, mut rt_failure_info& rt_status) -> rt_extent_3d {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::texture_view* resource = rtvk::checked_texture_view(view, @rt_status);
     if (resource != nullptr) {
         mut rtvk::context* ctx = rtvk::get_current_context();
         rtvk::submission_guard lock(@ctx->texture_binding_lock);
         if (resource->valid()) { return resource->extent(); }
-        rtvk::set_error(rt_error::improper_usage, "texture view is unbound or its texture was destroyed");
+        rtvk::record_failure(rt_error::improper_usage, "texture view is unbound or its texture was destroyed", @rt_status);
     }
     rt_extent_3d empty;
     return empty;
 }
 
-export extern "C" fn rtTextureViewSetTexture(
+export extern "C" fn rtTextureViewExtent(rt_texture_view view, mut rt_extent_3d* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_extent_3d result = perform_rtTextureViewExtent(view, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureViewSetTexture(
     rt_texture_view view,
     rt_texture texture,
-    rt_texture_subresource_range range
-) -> void {
-    rtvk::clear_error();
-    mut rtvk::texture_view* resource = rtvk::checked_texture_view(view);
+    rt_texture_subresource_range range,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::texture_view* resource = rtvk::checked_texture_view(view, @rt_status);
     if (resource == nullptr) { return; }
     mut rtvk::texture* source = nullptr;
     if (texture != nullptr) {
-        source = rtvk::checked_texture(texture);
+        source = rtvk::checked_texture(texture, @rt_status);
         if (source == nullptr) { return; }
     }
-    discard @resource->set_texture(source, range);
+    discard @resource->set_texture(source, range, @rt_status);
 }
 
-export extern "C" fn rtTextureViewSetFilter(
+export extern "C" fn rtTextureViewSetTexture(rt_texture_view view, rt_texture texture, rt_texture_subresource_range range, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureViewSetTexture(view, texture, range, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureViewSetFilter(
     rt_texture_view texture_view,
     rt_filter mag_filter,
     rt_filter min_filter,
-    rt_mip_filter mip_filter
-) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetFilter not implemented"));
+    rt_mip_filter mip_filter,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rtvk::record_failure(rt_error::feature_not_supported, std::string_view("rtTextureViewSetFilter not implemented"), @rt_status);
 }
 
-export extern "C" fn rtTextureViewSetAddress(
+export extern "C" fn rtTextureViewSetFilter(rt_texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureViewSetFilter(texture_view, mag_filter, min_filter, mip_filter, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureViewSetAddress(
     rt_texture_view texture_view,
     rt_address_mode address_u,
     rt_address_mode address_v,
-    rt_address_mode address_w
-) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetAddress not implemented"));
+    rt_address_mode address_w,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rtvk::record_failure(rt_error::feature_not_supported, std::string_view("rtTextureViewSetAddress not implemented"), @rt_status);
 }
 
-export extern "C" fn rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetAnisotropy not implemented"));
+export extern "C" fn rtTextureViewSetAddress(rt_texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureViewSetAddress(texture_view, address_u, address_v, address_w, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtTextureViewSetLod(
+
+fn perform_rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy, mut rt_failure_info& rt_status) -> void {
+    rtvk::record_failure(rt_error::feature_not_supported, std::string_view("rtTextureViewSetAnisotropy not implemented"), @rt_status);
+}
+
+export extern "C" fn rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureViewSetAnisotropy(texture_view, max_anisotropy, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureViewSetLod(
     rt_texture_view texture_view,
     f32 min_lod,
     f32 max_lod,
-    f32 lod_bias
-) -> void {
-    rtvk::set_error(rt_error::feature_not_supported, std::string_view("rtTextureViewSetLod not implemented"));
+    f32 lod_bias,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rtvk::record_failure(rt_error::feature_not_supported, std::string_view("rtTextureViewSetLod not implemented"), @rt_status);
 }
 
-export extern "C" fn rtTextureViewRead(
+export extern "C" fn rtTextureViewSetLod(rt_texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureViewSetLod(texture_view, min_lod, max_lod, lod_bias, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtTextureViewRead(
     rt_texture_view texture_view,
     rt_texture_range range,
     mut u08* data,
-    usize data_size
-) -> void {
-    rtvk::clear_error();
-    mut rtvk::texture_view* view = rtvk::checked_texture_view(texture_view);
+    usize data_size,
+        mut rt_failure_info& rt_status
+    ) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::texture_view* view = rtvk::checked_texture_view(texture_view, @rt_status);
     if (view == nullptr) { return; }
-    discard rtvk::read_texture_rgba8(@*rtvk::get_current_context(), @*view, range, data, data_size);
+    discard rtvk::read_texture_rgba8(@*rtvk::get_current_context(), @*view, range, data, data_size, @rt_status);
 }
+
+export extern "C" fn rtTextureViewRead(rt_texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtTextureViewRead(texture_view, range, data, data_size, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
 
 namespace rtvk {
 
@@ -267,4 +370,18 @@ namespace rtvk {
 
     export fn texture_view_finish(mut rtvk::texture_view* resource) -> void;
 
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtTextureDestroy(rt_texture texture, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtTextureDestroy(texture, &rt_status.diagnostic);
+}
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtTextureViewDestroy(rt_texture_view view, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtTextureViewDestroy(view, &rt_status.diagnostic);
+}
 }

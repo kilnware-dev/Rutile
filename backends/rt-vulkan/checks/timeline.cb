@@ -1,3 +1,5 @@
+import <std::string_view>;
+import "api/result.cb";
 
 import "rutile.cb";
 import "api/constants.cb";
@@ -43,7 +45,7 @@ namespace timeline_checks {
         return vk::Result::eSuccess;
     }
 
-    fn exercise() -> i32 {
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
         rtvk::context_flags flags;
         rtvk::context ctx(flags);
         rtvk::virtual_queue queue(@ctx);
@@ -53,30 +55,30 @@ namespace timeline_checks {
 
         ctx.submitted = 4;
         counter = 1;
-        if (ctx.reached(4) || !ctx.reached(1) || !ctx.reached(0)) { return 1; }
-        if (!ctx.wait_value(4) || native_wait != 4 || !ctx.reached(4)) { return 2; }
-        if (ctx.wait_value(9) || rtvk::error() != rt_error::improper_usage) { return 3; }
-        rtvk::clear_error();
+        if (ctx.reached(4, @rt_status) || !ctx.reached(1, @rt_status) || !ctx.reached(0, @rt_status)) { return 1; }
+        if (!ctx.wait_value(4, @rt_status) || native_wait != 4 || !ctx.reached(4, @rt_status)) { return 2; }
+        if (ctx.wait_value(9, @rt_status) || rt_status.code != rt_error::improper_usage) { return 3; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
 
-        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)2);
-        if (submits != 1 || native_wait != 2 || native_signal != 5 || ctx.submitted != 5 || ctx.reached(5)) { return 4; }
+        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)2, @rt_status);
+        if (submits != 1 || native_wait != 2 || native_signal != 5 || ctx.submitted != 5 || ctx.reached(5, @rt_status)) { return 4; }
         fail_submit = true;
-        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)5);
-        if (submits != 2 || native_signal != 6 || ctx.submitted != 5 || rtvk::error() != rt_error::out_of_host_memory) { return 5; }
-        rtvk::clear_error();
+        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)5, @rt_status);
+        if (submits != 2 || native_signal != 6 || ctx.submitted != 5 || rt_status.code != rt_error::out_of_host_memory) { return 5; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         fail_submit = false;
-        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)5);
+        rtvk::virtual_queue_wait(&ctx, &queue, (rt_timepoint)5, @rt_status);
         if (submits != 3 || ctx.submitted != 6 || native_signal != 6) { return 6; }
-        if ((u64)rtvk::virtual_queue_flush(&ctx, &queue) != 6) { return 7; }
+        if ((u64)rtvk::virtual_queue_flush(&ctx, &queue, @rt_status) != 6) { return 7; }
 
         mut u64 last_submission = 4;
         fail_submit = true;
-        if (@ctx.drain_acquire((vk::Semaphore)(usize)45, &last_submission)
+        if (@ctx.drain_acquire((vk::Semaphore)(usize)45, &last_submission, @rt_status)
             || ctx.submission_value() != 6 || last_submission != 4
             || native_wait != 0 || native_signal != 7) { return 8; }
-        rtvk::clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         fail_submit = false;
-        if (!@ctx.drain_acquire((vk::Semaphore)(usize)45, &last_submission)
+        if (!@ctx.drain_acquire((vk::Semaphore)(usize)45, &last_submission, @rt_status)
             || ctx.submission_value() != 7 || last_submission != 7
             || native_wait != 0 || native_signal != 7) { return 9; }
         return 0;
@@ -86,6 +88,8 @@ namespace timeline_checks {
 
 #["test"]
 fn check_timeline() -> void ! test_failure {
-    rtvk::clear_error();
-    check_status(timeline_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+    check_status(timeline_checks::exercise(@rt_status), 0);
 }

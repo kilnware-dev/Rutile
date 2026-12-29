@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
@@ -5,9 +7,17 @@ import "error.cb";
 import "vk/vulkan.cb";
 export import "api/glfw.cb";
 
-export extern "C" fn rtInit_EXT_GLFW(get_proc resolver) -> bool {
-    return rtvk::init_glfw(resolver);
+fn perform_rtInit_EXT_GLFW(get_proc resolver, mut rt_failure_info& rt_status) -> bool {
+    return rtvk::init_glfw(resolver, @rt_status);
 }
+
+export extern "C" fn rtInit_EXT_GLFW(get_proc resolver, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    bool initialized = perform_rtInit_EXT_GLFW(resolver, @rt_status);
+    if (!initialized && rt_status.code == rt_error::success) { rt_status = rt_failure_info(rt_error::initialization_failed, std::string_view("GLFW initialization failed")); }
+    return rt_status.publish(diagnostic);
+}
+
 
 namespace rtvk {
 
@@ -24,12 +34,13 @@ namespace rtvk {
         mut i32* height
     ) -> void;
 
-    export fn init_glfw(get_proc resolver) -> bool {
-        clear_error();
+    export fn init_glfw(get_proc resolver, mut rt_failure_info& rt_status) -> bool {
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         create_surface = nullptr;
         framebuffer_size = nullptr;
         if (resolver == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null GLFW resolver"));
+            record_failure(rt_error::improper_usage, std::string_view("null GLFW resolver"), @rt_status);
             return false;
         }
 
@@ -38,21 +49,21 @@ namespace rtvk {
         if (create_surface == nullptr || framebuffer_size == nullptr) {
             create_surface = nullptr;
             framebuffer_size = nullptr;
-            set_error(rt_error::unsupported_platform, std::string_view("GLFW resolver missing required functions"));
+            record_failure(rt_error::unsupported_platform, std::string_view("GLFW resolver missing required functions"), @rt_status);
             return false;
         }
 
         return true;
     }
 
-    export fn create_glfw_surface(context& ctx, mut GLFWwindow* window) -> vk::SurfaceKHR {
+    export fn create_glfw_surface(context& ctx, mut GLFWwindow* window, mut rt_failure_info& rt_status) -> vk::SurfaceKHR {
         if (create_surface == nullptr || window == nullptr) {
-            set_error(rt_error::improper_usage, "initialize GLFW extension first");
+            record_failure(rt_error::improper_usage, "initialize GLFW extension first", @rt_status);
             return nullptr;
         }
 
         vk::SurfaceKHR surface;
-        if (!vk_check(create_surface(ctx.instance(), window, nullptr, &surface), "glfwCreateWindowSurface")) {
+        if (!vk_check(create_surface(ctx.instance(), window, nullptr, &surface), "glfwCreateWindowSurface", @rt_status)) {
             return nullptr;
         }
         return surface;

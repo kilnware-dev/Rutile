@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -9,41 +12,86 @@ import <std::atomic>;
 import <std::memory>;
 import <std::bytes>;
 
-export extern "C" fn rtBufferCreate() -> rt_buffer {
-    return rtvk::to_handle<rt_buffer, rtvk::buffer>(rtvk::buffer_create());
+fn perform_rtBufferCreate(mut rt_failure_info& rt_status) -> rt_buffer {
+    return rtvk::to_handle<rt_buffer, rtvk::buffer>(rtvk::buffer_create(@rt_status));
 }
 
-export extern "C" fn rtBufferDestroy(rt_buffer handle) -> void {
-    rtvk::clear_error();
-    rtvk::buffer_destroy(rtvk::from_handle<rtvk::buffer, rt_buffer>(handle));
+export extern "C" fn rtBufferCreate(mut rt_buffer* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_buffer result = perform_rtBufferCreate(@rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtBufferSetStorage(rt_buffer handle, rt_memory_type memory_type, usize size) -> void {
-    mut rtvk::buffer* resource = rtvk::checked_buffer(handle);
+
+fn perform_rtBufferDestroy(rt_buffer handle, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    rtvk::buffer_destroy(rtvk::from_handle<rtvk::buffer, rt_buffer>(handle), @rt_status);
+}
+
+export extern "C" fn rtBufferDestroy(rt_buffer handle, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtBufferDestroy(handle, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtBufferSetStorage(rt_buffer handle, rt_memory_type memory_type, usize size, mut rt_failure_info& rt_status) -> void {
+    mut rtvk::buffer* resource = rtvk::checked_buffer(handle, @rt_status);
     if (resource != nullptr) {
-        @resource->set_storage(memory_type, size);
+        @resource->set_storage(memory_type, size, @rt_status);
     }
 }
 
-export extern "C" fn rtBufferRead(rt_buffer handle, rt_buffer_range range, mut u08* data, usize data_size) -> void {
-    mut rtvk::buffer* resource = rtvk::checked_buffer(handle);
+export extern "C" fn rtBufferSetStorage(rt_buffer handle, rt_memory_type memory_type, usize size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtBufferSetStorage(handle, memory_type, size, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtBufferRead(rt_buffer handle, rt_buffer_range range, mut u08* data, usize data_size, mut rt_failure_info& rt_status) -> void {
+    mut rtvk::buffer* resource = rtvk::checked_buffer(handle, @rt_status);
     if (resource != nullptr) {
-        @resource->read(range, data, data_size);
+        @resource->read(range, data, data_size, @rt_status);
     }
 }
 
-export extern "C" fn rtBufferMap(rt_buffer handle, rt_buffer_range range) -> mut u08* {
-    mut rtvk::buffer* resource = rtvk::checked_buffer(handle);
+export extern "C" fn rtBufferRead(rt_buffer handle, rt_buffer_range range, mut u08* data, usize data_size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtBufferRead(handle, range, data, data_size, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtBufferMap(rt_buffer handle, rt_buffer_range range, mut rt_failure_info& rt_status) -> mut u08* {
+    mut rtvk::buffer* resource = rtvk::checked_buffer(handle, @rt_status);
     if (resource == nullptr) { return nullptr; }
-    return @resource->map(range);
+    return @resource->map(range, @rt_status);
 }
 
-export extern "C" fn rtBufferUnmap(rt_buffer handle) -> void {
-    mut rtvk::buffer* resource = rtvk::checked_buffer(handle);
+export extern "C" fn rtBufferMap(rt_buffer handle, rt_buffer_range range, mut u08** output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    mut u08* result = perform_rtBufferMap(handle, range, @rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtBufferUnmap(rt_buffer handle, mut rt_failure_info& rt_status) -> void {
+    mut rtvk::buffer* resource = rtvk::checked_buffer(handle, @rt_status);
     if (resource != nullptr) {
-        @resource->unmap();
+        @resource->unmap(@rt_status);
     }
 }
+
+export extern "C" fn rtBufferUnmap(rt_buffer handle, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtBufferUnmap(handle, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
 
 namespace rtvk {
     export fn finalize_retired_buffer(mut void* address) -> void;
@@ -73,7 +121,7 @@ namespace rtvk {
         mut u08* mapped;
     }
 
-    fn create_storage(mut context& ctx, mut buffer_storage& storage, rt_memory_type memory_type, usize size) -> bool {
+    fn create_storage(mut context& ctx, mut buffer_storage& storage, rt_memory_type memory_type, usize size, mut rt_failure_info& rt_status) -> bool {
         vk::BufferCreateInfo info;
         info.size = (vk::DeviceSize)size;
         info.usage = (u32)vk::BufferUsageFlagBits::eTransferSrc
@@ -85,7 +133,7 @@ namespace rtvk {
             | (u32)vk::BufferUsageFlagBits::eIndirectBuffer;
         info.sharingMode = vk::SharingMode::eExclusive;
         vk::Buffer native_buffer;
-        if (!vk_check(vk::vkCreateBuffer(ctx.device, &info, nullptr, &native_buffer), "create buffer")) {
+        if (!vk_check(vk::vkCreateBuffer(ctx.device, &info, nullptr, &native_buffer), "create buffer", @rt_status)) {
             return false;
         }
 
@@ -110,7 +158,7 @@ namespace rtvk {
             }
         }
         if (memory_index == properties.memoryTypeCount) {
-            set_error(rt_error::feature_not_supported, "no suitable Vulkan buffer memory type");
+            record_failure(rt_error::feature_not_supported, "no suitable Vulkan buffer memory type", @rt_status);
             return false;
         }
 
@@ -118,11 +166,11 @@ namespace rtvk {
         allocation.allocationSize = requirements.size;
         allocation.memoryTypeIndex = memory_index;
         vk::DeviceMemory memory;
-        if (!vk_check(vk::vkAllocateMemory(ctx.device, &allocation, nullptr, &memory), "allocate buffer memory")) {
+        if (!vk_check(vk::vkAllocateMemory(ctx.device, &allocation, nullptr, &memory), "allocate buffer memory", @rt_status)) {
             return false;
         }
         storage.memory = memory;
-        if (!vk_check(vk::vkBindBufferMemory(ctx.device, storage.native_buffer, storage.memory, 0), "bind buffer memory")) {
+        if (!vk_check(vk::vkBindBufferMemory(ctx.device, storage.native_buffer, storage.memory, 0), "bind buffer memory", @rt_status)) {
             return false;
         }
         storage.size = size;
@@ -179,41 +227,41 @@ namespace rtvk {
             this.last_use = value;
         }
 
-        fn wait_for_use(this) -> bool {
-            return this.owner->wait_value(this.last_use);
+        fn wait_for_use(this, mut rt_failure_info& rt_status) -> bool {
+            return this.owner->wait_value(this.last_use, @rt_status);
         }
 
-        fn set_storage(mut this, rt_memory_type memory_type, usize size) {
+        fn set_storage(mut this, rt_memory_type memory_type, usize size, mut rt_failure_info& rt_status) {
             if (size == 0 || (memory_type != rt_memory_type::host_memory && memory_type != rt_memory_type::device_memory)) {
-                set_error(rt_error::improper_usage, "invalid buffer storage");
+                record_failure(rt_error::improper_usage, "invalid buffer storage", @rt_status);
                 return;
             }
             buffer_storage* previous = this.storage.get();
             if (previous != nullptr && previous->mapped != nullptr) {
-                set_error(rt_error::improper_usage, "unmap buffer before replacing storage");
+                record_failure(rt_error::improper_usage, "unmap buffer before replacing storage", @rt_status);
                 return;
             }
 
             mut buffer_storage* address = (mut buffer_storage*)allocate_storage(#sizeof(buffer_storage), #alignof(buffer_storage));
             if (address == nullptr) {
-                set_error(rt_error::out_of_host_memory, "buffer storage");
+                record_failure(rt_error::out_of_host_memory, "buffer storage", @rt_status);
                 return;
             }
             discard new buffer_storage(@*this.owner) @ (address);
             std::unique<buffer_storage> pending(address);
-            if (!create_storage(@*this.owner, @*address, memory_type, size)) {
+            if (!create_storage(@*this.owner, @*address, memory_type, size, @rt_status)) {
                 return;
             }
             // The previous native allocation must outlive its submitted use.
-            if (!this.wait_for_use()) { return; }
+            if (!this.wait_for_use(@rt_status)) { return; }
             @this.storage.reset(@pending.release());
         }
 
-        fn uniform_buffer(this, rt_buffer_range& range) -> vk::Buffer {
+        fn uniform_buffer(this, rt_buffer_range& range, mut rt_failure_info& rt_status) -> vk::Buffer {
             buffer_storage* address = this.storage.get();
             if (address == nullptr || address->mapped != nullptr || range.size == 0
                 || range.offset > address->size || range.size > address->size - range.offset) {
-                set_error(rt_error::improper_usage, "invalid or mapped uniform buffer storage");
+                record_failure(rt_error::improper_usage, "invalid or mapped uniform buffer storage", @rt_status);
                 return nullptr;
             }
             vk::PhysicalDeviceProperties properties;
@@ -221,82 +269,82 @@ namespace rtvk {
             if (properties.limits.minUniformBufferOffsetAlignment == 0
                 || (vk::DeviceSize)range.offset % properties.limits.minUniformBufferOffsetAlignment != 0
                 || range.size > (usize)properties.limits.maxUniformBufferRange) {
-                set_error(rt_error::improper_usage, "invalid uniform buffer alignment or range");
+                record_failure(rt_error::improper_usage, "invalid uniform buffer alignment or range", @rt_status);
                 return nullptr;
             }
             return address->native_buffer;
         }
 
-        fn transfer_buffer(this, rt_buffer_range& range) -> vk::Buffer {
+        fn transfer_buffer(this, rt_buffer_range& range, mut rt_failure_info& rt_status) -> vk::Buffer {
             buffer_storage* address = this.storage.get();
             if (address == nullptr || address->mapped != nullptr || range.size == 0
                 || range.offset > address->size || range.size > address->size - range.offset) {
-                set_error(rt_error::improper_usage, "invalid or mapped transfer buffer storage");
+                record_failure(rt_error::improper_usage, "invalid or mapped transfer buffer storage", @rt_status);
                 return nullptr;
             }
             return address->native_buffer;
         }
 
-        fn vertex_buffer(this, rt_buffer_range& range, usize stride, usize first, usize count) -> vk::Buffer {
+        fn vertex_buffer(this, rt_buffer_range& range, usize stride, usize first, usize count, mut rt_failure_info& rt_status) -> vk::Buffer {
             buffer_storage* address = this.storage.get();
             if (address == nullptr || address->mapped != nullptr || stride == 0 || range.size == 0
                 || range.offset > address->size || range.size > address->size - range.offset) {
-                set_error(rt_error::improper_usage, "invalid or mapped vertex buffer storage");
+                record_failure(rt_error::improper_usage, "invalid or mapped vertex buffer storage", @rt_status);
                 return nullptr;
             }
             usize capacity = range.size / stride;
             if (first > capacity || count > capacity - first) {
-                set_error(rt_error::improper_usage, "draw exceeds vertex buffer range");
+                record_failure(rt_error::improper_usage, "draw exceeds vertex buffer range", @rt_status);
                 return nullptr;
             }
             return address->native_buffer;
         }
 
-        fn map(mut this, rt_buffer_range& range) -> mut u08* {
+        fn map(mut this, rt_buffer_range& range, mut rt_failure_info& rt_status) -> mut u08* {
             mut buffer_storage* address = @this.storage.get();
             if (address == nullptr) {
-                set_error(rt_error::improper_usage, "buffer has no storage");
+                record_failure(rt_error::improper_usage, "buffer has no storage", @rt_status);
                 return nullptr;
             }
             mut buffer_storage& storage = *address;
             if (storage.memory_type != rt_memory_type::host_memory) {
-                set_error(rt_error::feature_not_supported, "device buffer mapping requires a staging path");
+                record_failure(rt_error::feature_not_supported, "device buffer mapping requires a staging path", @rt_status);
                 return nullptr;
             }
             if (storage.mapped != nullptr || range.size == 0 || range.offset > storage.size || range.size > storage.size - range.offset) {
-                set_error(rt_error::improper_usage, "invalid buffer mapping range or state");
+                record_failure(rt_error::improper_usage, "invalid buffer mapping range or state", @rt_status);
                 return nullptr;
             }
-            if (!this.wait_for_use()) { return nullptr; }
+            if (!this.wait_for_use(@rt_status)) { return nullptr; }
             // Map from offset zero, avoiding native mapping-offset alignment restrictions.
             mut void* mapped;
-            if (!vk_check(vk::vkMapMemory(this.owner->device, storage.memory, 0, (vk::DeviceSize)storage.size, 0, &mapped), "map buffer memory")) {
+            if (!vk_check(vk::vkMapMemory(this.owner->device, storage.memory, 0, (vk::DeviceSize)storage.size, 0, &mapped), "map buffer memory", @rt_status)) {
                 return nullptr;
             }
             storage.mapped = (mut u08*)mapped;
             return storage.mapped + range.offset;
         }
 
-        fn unmap(mut this) {
+        fn unmap(mut this, mut rt_failure_info& rt_status) {
             mut buffer_storage* address = @this.storage.get();
             if (address == nullptr || address->mapped == nullptr) {
-                set_error(rt_error::improper_usage, "buffer is not mapped");
+                record_failure(rt_error::improper_usage, "buffer is not mapped", @rt_status);
                 return;
             }
             vk::vkUnmapMemory(this.owner->device, address->memory);
             address->mapped = nullptr;
         }
 
-        fn read(mut this, rt_buffer_range& range, mut u08* data, usize data_size) {
+        fn read(mut this, rt_buffer_range& range, mut u08* data, usize data_size, mut rt_failure_info& rt_status) {
             if (range.size > data_size || data == nullptr) {
-                set_error(rt_error::improper_usage, "invalid buffer read destination");
+                record_failure(rt_error::improper_usage, "invalid buffer read destination", @rt_status);
                 return;
             }
             if (range.size == 0) { return; }
-            mut u08* mapped = @this.map(range);
+            mut u08* mapped = @this.map(range, @rt_status);
             if (mapped == nullptr) { return; }
             std::bytes::copy(data, mapped, range.size);
-            @this.unmap();
+            @this.unmap(@rt_status);
         }
 
       private:
@@ -307,36 +355,36 @@ namespace rtvk {
         u64 recordings;
     }
 
-    export fn checked_buffer(rt_buffer handle) -> mut buffer* {
+    export fn checked_buffer(rt_buffer handle, mut rt_failure_info& rt_status) -> mut buffer* {
         mut buffer* resource = from_handle<buffer, rt_buffer>(handle);
         mut context* ctx = get_current_context();
         if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
-            set_error(rt_error::improper_usage, "invalid buffer or context");
+            record_failure(rt_error::improper_usage, "invalid buffer or context", @rt_status);
             return nullptr;
         }
         return resource;
     }
 
-    export fn buffer_create() -> mut buffer* {
+    export fn buffer_create(mut rt_failure_info& rt_status) -> mut buffer* {
         mut context* ctx = get_current_context();
         if (ctx == nullptr) {
-            set_error(rt_error::improper_usage, "initialize backend first");
+            record_failure(rt_error::improper_usage, "initialize backend first", @rt_status);
             return nullptr;
         }
         mut buffer* resource = (mut buffer*)allocate_storage(#sizeof(buffer), #alignof(buffer));
         if (resource == nullptr) {
-            set_error(rt_error::out_of_host_memory, "buffer");
+            record_failure(rt_error::out_of_host_memory, "buffer", @rt_status);
             return nullptr;
         }
         discard new buffer(@*ctx) @ (resource);
         return resource;
     }
 
-    export fn buffer_destroy(mut buffer* resource) {
+    export fn buffer_destroy(mut buffer* resource, mut rt_failure_info& rt_status) {
         if (resource == nullptr) { return; }
         mut context* ctx = get_current_context();
         if (ctx == nullptr || !resource->owned_by(ctx) || resource->retired()) {
-            set_error(rt_error::improper_usage, "invalid buffer context");
+            record_failure(rt_error::improper_usage, "invalid buffer context", @rt_status);
             return;
         }
         @resource->retire();
@@ -346,4 +394,11 @@ namespace rtvk {
 
 namespace rtvk {
     export fn finalize_retired_buffer(mut void* address) -> void { destroy_retired<buffer>(address); }
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtBufferDestroy(rt_buffer handle, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtBufferDestroy(handle, &rt_status.diagnostic);
+}
 }

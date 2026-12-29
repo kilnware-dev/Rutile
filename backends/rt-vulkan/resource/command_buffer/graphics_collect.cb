@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -51,51 +54,51 @@ namespace rtvk {
         bool ended;
     }
 
-    fn unsupported_graphics_record(char* message) -> bool {
-        set_error(rt_error::feature_not_supported, message);
+    fn unsupported_graphics_record(char* message, mut rt_failure_info& rt_status) -> bool {
+        record_failure(rt_error::feature_not_supported, message, @rt_status);
         return false;
     }
 
-    export fn collect_graphics_pass(mut context& ctx, command_buffer& data, mut graphics_target& target, mut graphics_pass& pass) -> bool {
+    export fn collect_graphics_pass(mut context& ctx, command_buffer& data, mut graphics_target& target, mut graphics_pass& pass, mut rt_failure_info& rt_status) -> bool {
         mut graphics_draw& draw = pass.current;
         if (data.mode != rt_command_buffer_mode::command_buffer_primary) {
-            return unsupported_graphics_record("secondary graphics command buffers are not supported");
+            return unsupported_graphics_record("secondary graphics command buffers are not supported", @rt_status);
         }
 
         mut command_header* record = data.first;
         while (record != nullptr) {
             if (pass.ended) {
-                return unsupported_graphics_record("commands after the supported rendering pass");
+                return unsupported_graphics_record("commands after the supported rendering pass", @rt_status);
             }
             command_opcode opcode = record->opcode;
             if (opcode == command_opcode::texture_barrier) {
                 if (pass.rendering) {
-                    return unsupported_graphics_record("texture barriers in this path must precede rendering");
+                    return unsupported_graphics_record("texture barriers in this path must precede rendering", @rt_status);
                 }
                 mut ir_texture_barrier* payload = (mut ir_texture_barrier*)command_payload(record);
                 if (payload->texture == nullptr ||
-                    !@target.transfers->append_barrier(ctx, @*payload->texture, payload->range, payload->src, payload->dst)) {
+                    !@target.transfers->append_barrier(ctx, @*payload->texture, payload->range, payload->src, payload->dst, @rt_status)) {
                     return false;
                 }
             } else if (opcode == command_opcode::texture_data) {
                 if (pass.rendering) {
-                    return unsupported_graphics_record("texture uploads in this path must precede rendering");
+                    return unsupported_graphics_record("texture uploads in this path must precede rendering", @rt_status);
                 }
                 mut ir_texture_data* payload = (mut ir_texture_data*)command_payload(record);
                 if (payload->texture == nullptr ||
-                    !@target.transfers->append_upload(@ctx, @*payload->texture, payload->range, payload->bytes)) {
+                    !@target.transfers->append_upload(@ctx, @*payload->texture, payload->range, payload->bytes, @rt_status)) {
                     return false;
                 }
             } else if (opcode == command_opcode::begin_rendering) {
                 ir_framebuffer* payload = (ir_framebuffer*)command_payload(record);
                 if (pass.rendering || payload->target != target.handle) {
-                    return unsupported_graphics_record("only one rendering pass is supported");
+                    return unsupported_graphics_record("only one rendering pass is supported", @rt_status);
                 }
                 pass.rendering = true;
             } else if (opcode == command_opcode::clear_color) {
                 ir_clear_color* payload = (ir_clear_color*)command_payload(record);
                 if (payload->location != nullptr || pass.cleared || !pass.draws.empty()) {
-                    return unsupported_graphics_record("one color clear before drawing is supported");
+                    return unsupported_graphics_record("one color clear before drawing is supported", @rt_status);
                 }
                 pass.clear.r = payload->r;
                 pass.clear.g = payload->g;
@@ -104,7 +107,7 @@ namespace rtvk {
             } else if (opcode == command_opcode::clear_depth) {
                 ir_clear_depth* payload = (ir_clear_depth*)command_payload(record);
                 if (pass.depth_cleared || !pass.draws.empty() || !(payload->depth >= 0.0 && payload->depth <= 1.0)) {
-                    return unsupported_graphics_record("invalid depth clear value or order");
+                    return unsupported_graphics_record("invalid depth clear value or order", @rt_status);
                 }
                 pass.depth_clear = payload->depth;
             } else if (opcode == command_opcode::clear) {
@@ -112,15 +115,15 @@ namespace rtvk {
                 i32 bits = (i32)payload->attachments;
                 i32 supported = (i32)rt_clear_flag::color | (i32)rt_clear_flag::depth;
                 if (!pass.rendering || !pass.draws.empty() || bits == 0 || (bits & supported) != bits) {
-                    return unsupported_graphics_record("only color and depth clears before drawing are supported");
+                    return unsupported_graphics_record("only color and depth clears before drawing are supported", @rt_status);
                 }
                 if ((bits & (i32)rt_clear_flag::color) != 0) {
-                    if (pass.cleared) { return unsupported_graphics_record("repeated color clear"); }
+                    if (pass.cleared) { return unsupported_graphics_record("repeated color clear", @rt_status); }
                     pass.cleared = true;
                 }
                 if ((bits & (i32)rt_clear_flag::depth) != 0) {
                     if (pass.depth_cleared || target.depth_view == nullptr) {
-                        return unsupported_graphics_record("depth clear requires one bound depth view");
+                        return unsupported_graphics_record("depth clear requires one bound depth view", @rt_status);
                     }
                     pass.depth_cleared = true;
                 }
@@ -130,7 +133,7 @@ namespace rtvk {
                     || payload->x > (usize)target.width || payload->width > (usize)target.width - payload->x
                     || payload->y > (usize)target.height || payload->height > (usize)target.height - payload->y
                     || !(payload->min_depth >= 0.0 && payload->max_depth <= 1.0 && payload->min_depth <= payload->max_depth)) {
-                    return unsupported_graphics_record("unsupported viewport");
+                    return unsupported_graphics_record("unsupported viewport", @rt_status);
                 }
                 draw.viewport.x = (f32)payload->x;
                 // Rutile's positive-Y clip convention uses a top-left framebuffer.
@@ -147,7 +150,7 @@ namespace rtvk {
                     || payload->x > (usize)i32::max || payload->y > (usize)i32::max
                     || payload->x > (usize)target.width || payload->width > (usize)target.width - payload->x
                     || payload->y > (usize)target.height || payload->height > (usize)target.height - payload->y) {
-                    return unsupported_graphics_record("unsupported scissor");
+                    return unsupported_graphics_record("unsupported scissor", @rt_status);
                 }
                 mut vk::Offset2D& offset = draw.scissor.offset;
                 offset.x = (i32)payload->x;
@@ -159,7 +162,7 @@ namespace rtvk {
             } else if (opcode == command_opcode::use_program) {
                 ir_program* payload = (ir_program*)command_payload(record);
                 if (!pass.rendering || payload->program == nullptr || !payload->program->owned_by(&ctx)) {
-                    return unsupported_graphics_record("invalid graphics program selection");
+                    return unsupported_graphics_record("invalid graphics program selection", @rt_status);
                 }
                 draw.shader = payload->program;
                 draw.vertices = nullptr;
@@ -170,7 +173,7 @@ namespace rtvk {
                 ir_vertex_buffer* payload = (ir_vertex_buffer*)command_payload(record);
                 if (!pass.rendering || draw.shader == nullptr || !draw.shader->accepts_input(payload->location)
                     || payload->buffer == nullptr || !payload->buffer->owned_by(&ctx)) {
-                    return unsupported_graphics_record("invalid graphics vertex binding");
+                    return unsupported_graphics_record("invalid graphics vertex binding", @rt_status);
                 }
                 draw.vertices = payload->buffer;
                 draw.input_location = payload->location;
@@ -181,7 +184,7 @@ namespace rtvk {
                 ir_program_data* payload = (ir_program_data*)command_payload(record);
                 if (!pass.rendering || draw.shader == nullptr || payload->bytes == nullptr
                     || !draw.shader->accepts_uniform(payload->location, payload->size)) {
-                    set_error(rt_error::improper_usage, "invalid uniform data location or size");
+                    record_failure(rt_error::improper_usage, "invalid uniform data location or size", @rt_status);
                     return false;
                 }
                 draw.uniform_bytes = payload->bytes;
@@ -194,7 +197,7 @@ namespace rtvk {
                 if (!pass.rendering || draw.shader == nullptr || payload->buffer == nullptr
                     || !payload->buffer->owned_by(&ctx)
                     || !draw.shader->accepts_uniform(payload->location, payload->range.size)) {
-                    set_error(rt_error::improper_usage, "invalid uniform buffer location or range");
+                    record_failure(rt_error::improper_usage, "invalid uniform buffer location or range", @rt_status);
                     return false;
                 }
                 draw.uniform_bytes = nullptr;
@@ -207,10 +210,10 @@ namespace rtvk {
                 if (!pass.rendering || (!pass.cleared && !target.preserve_color) || !pass.viewport_set || !pass.scissor_set
                     || draw.shader == nullptr || draw.vertices == nullptr || payload->count > (usize)u32::max
                     || payload->first > (usize)u32::max) {
-                    return unsupported_graphics_record("draw requires defined color, viewport, scissor, program and vertex buffer");
+                    return unsupported_graphics_record("draw requires defined color, viewport, scissor, program and vertex buffer", @rt_status);
                 }
                 if (draw.shader->uniform_byte_size() != 0 && draw.uniform_bytes == nullptr && draw.uniform_buffer == nullptr) {
-                    set_error(rt_error::improper_usage, "draw requires its uniform binding");
+                    record_failure(rt_error::improper_usage, "draw requires its uniform binding", @rt_status);
                     return false;
                 }
                 draw.first = payload->first;
@@ -218,22 +221,22 @@ namespace rtvk {
                 @pass.draws.push_back(draw) ?? {
                     case void: yield;
                     default:
-                        set_error(rt_error::out_of_host_memory, "graphics draw snapshots");
+                        record_failure(rt_error::out_of_host_memory, "graphics draw snapshots", @rt_status);
                         return false;
                 };
             } else if (opcode == command_opcode::end_rendering) {
                 if (!pass.rendering || (!pass.cleared && !target.preserve_color)) {
-                    return unsupported_graphics_record("first graphics rendering pass requires a color clear");
+                    return unsupported_graphics_record("first graphics rendering pass requires a color clear", @rt_status);
                 }
                 pass.rendering = false;
                 pass.ended = true;
             } else {
-                return unsupported_graphics_record("recorded command is not supported by the graphics path");
+                return unsupported_graphics_record("recorded command is not supported by the graphics path", @rt_status);
             }
             record = record->next;
         }
         if (!pass.ended || (!pass.cleared && !target.preserve_color)) {
-            return unsupported_graphics_record("incomplete graphics rendering pass");
+            return unsupported_graphics_record("incomplete graphics rendering pass", @rt_status);
         }
         return true;
     }

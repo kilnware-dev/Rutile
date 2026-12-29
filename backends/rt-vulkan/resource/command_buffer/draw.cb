@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "error.cb";
 import "platform/main.cb";
@@ -9,18 +11,18 @@ import "record_allocation.cb";
 
 namespace rtvk {
 
-    export fn command_buffer_draw(mut rtvk::command_buffer& data, usize count, usize first) -> void {
+    export fn command_buffer_draw(mut rtvk::command_buffer& data, usize count, usize first, mut rt_failure_info& rt_status) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording"), @rt_status);
             return;
         }
 
         if (!data.rendering && data.mode != rt_command_buffer_mode::command_buffer_secondary_rendering) {
-            set_error(rt_error::improper_usage, std::string_view("command requires rendering scope"));
+            record_failure(rt_error::improper_usage, std::string_view("command requires rendering scope"), @rt_status);
             return;
         }
 
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw, nullptr, 0);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw, nullptr, 0, @rt_status);
         if (record == nullptr) {
             return;
         }
@@ -32,14 +34,14 @@ namespace rtvk {
         data.requires_full_lowering = true;
     }
 
-    export fn command_buffer_draw(mut rtvk::command_buffer* cb, usize count, usize first) -> void {
+    export fn command_buffer_draw(mut rtvk::command_buffer* cb, usize count, usize first, mut rt_failure_info& rt_status) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_draw(@data, count, first);
+        command_buffer_draw(@data, count, first, @rt_status);
     }
 
     export fn command_buffer_draw_instanced(
@@ -47,19 +49,20 @@ namespace rtvk {
         usize count,
         usize instances,
         usize first,
-        usize first_instance
+        usize first_instance,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording"), @rt_status);
             return;
         }
 
         if (!data.rendering && data.mode != rt_command_buffer_mode::command_buffer_secondary_rendering) {
-            set_error(rt_error::improper_usage, std::string_view("command requires rendering scope"));
+            record_failure(rt_error::improper_usage, std::string_view("command requires rendering scope"), @rt_status);
             return;
         }
 
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_instanced, nullptr, 0);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_instanced, nullptr, 0, @rt_status);
         if (record == nullptr) {
             return;
         }
@@ -78,34 +81,36 @@ namespace rtvk {
         usize count,
         usize instances,
         usize first,
-        usize first_instance
+        usize first_instance,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_draw_instanced(@data, count, instances, first, first_instance);
+        command_buffer_draw_instanced(@data, count, instances, first, first_instance, @rt_status);
     }
 
     export fn command_buffer_draw_indexed(
         mut rtvk::command_buffer& data,
         usize count,
         usize first,
-        ptrdiff vertex_offset
+        ptrdiff vertex_offset,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording"), @rt_status);
             return;
         }
 
         if (!data.rendering && data.mode != rt_command_buffer_mode::command_buffer_secondary_rendering) {
-            set_error(rt_error::improper_usage, std::string_view("command requires rendering scope"));
+            record_failure(rt_error::improper_usage, std::string_view("command requires rendering scope"), @rt_status);
             return;
         }
 
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_indexed, nullptr, 0);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_indexed, nullptr, 0, @rt_status);
         if (record == nullptr) {
             return;
         }
@@ -122,15 +127,16 @@ namespace rtvk {
         mut rtvk::command_buffer* cb,
         usize count,
         usize first,
-        ptrdiff vertex_offset
+        ptrdiff vertex_offset,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_draw_indexed(@data, count, first, vertex_offset);
+        command_buffer_draw_indexed(@data, count, first, vertex_offset, @rt_status);
     }
 
     export fn command_buffer_draw_indexed_instanced(
@@ -139,19 +145,20 @@ namespace rtvk {
         usize instances,
         usize first,
         ptrdiff vertex_offset,
-        usize first_instance
+        usize first_instance,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording"), @rt_status);
             return;
         }
 
         if (!data.rendering && data.mode != rt_command_buffer_mode::command_buffer_secondary_rendering) {
-            set_error(rt_error::improper_usage, std::string_view("command requires rendering scope"));
+            record_failure(rt_error::improper_usage, std::string_view("command requires rendering scope"), @rt_status);
             return;
         }
 
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_indexed_instanced, nullptr, 0);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::draw_indexed_instanced, nullptr, 0, @rt_status);
         if (record == nullptr) {
             return;
         }
@@ -172,34 +179,36 @@ namespace rtvk {
         usize instances,
         usize first,
         ptrdiff vertex_offset,
-        usize first_instance
+        usize first_instance,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_draw_indexed_instanced(@data, count, instances, first, vertex_offset, first_instance);
+        command_buffer_draw_indexed_instanced(@data, count, instances, first, vertex_offset, first_instance, @rt_status);
     }
 
     export fn command_buffer_dispatch(
         mut rtvk::command_buffer& data,
         usize group_count_x,
         usize group_count_y,
-        usize group_count_z
+        usize group_count_z,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (!data.recording) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer is not recording"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer is not recording"), @rt_status);
             return;
         }
 
         if (data.rendering) {
-            set_error(rt_error::improper_usage, std::string_view("dispatch requires outside rendering"));
+            record_failure(rt_error::improper_usage, std::string_view("dispatch requires outside rendering"), @rt_status);
             return;
         }
 
-        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::dispatch, nullptr, 0);
+        mut rtvk::command_header* record = command_append(@data, rtvk::command_opcode::dispatch, nullptr, 0, @rt_status);
         if (record == nullptr) {
             return;
         }
@@ -216,15 +225,16 @@ namespace rtvk {
         mut rtvk::command_buffer* cb,
         usize group_count_x,
         usize group_count_y,
-        usize group_count_z
+        usize group_count_z,
+        mut rt_failure_info& rt_status
     ) -> void {
         if (cb == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("null command buffer"));
+            record_failure(rt_error::improper_usage, std::string_view("null command buffer"), @rt_status);
             return;
         }
 
         mut rtvk::command_buffer& data = *cb;
-        command_buffer_dispatch(@data, group_count_x, group_count_y, group_count_z);
+        command_buffer_dispatch(@data, group_count_x, group_count_y, group_count_z, @rt_status);
     }
 
 }

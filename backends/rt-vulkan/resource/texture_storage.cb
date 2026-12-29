@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "context/synchronization.cb";
@@ -61,17 +64,17 @@ namespace rtvk {
         vk::DeviceMemory memory;
     }
 
-    fn create_image(context& ctx, mut pending_image& pending, vk::Format format, vk::ImageUsageFlags usage, rt_extent_3d& extent) -> bool {
+    fn create_image(context& ctx, mut pending_image& pending, vk::Format format, vk::ImageUsageFlags usage, rt_extent_3d& extent, mut rt_failure_info& rt_status) -> bool {
         vk::ImageFormatProperties supported;
         if (!vk_check(vk::vkGetPhysicalDeviceImageFormatProperties(ctx.physical, format,
-            vk::ImageType::e2D, vk::ImageTiling::eOptimal, usage, 0, &supported), "query texture format")) {
+            vk::ImageType::e2D, vk::ImageTiling::eOptimal, usage, 0, &supported), "query texture format", @rt_status)) {
             return false;
         }
         vk::Extent3D& limit = supported.maxExtent;
         if (extent.width > (usize)limit.width || extent.height > (usize)limit.height
             || extent.depth > (usize)limit.depth || supported.maxMipLevels == 0
             || supported.maxArrayLayers == 0 || (supported.sampleCounts & (u32)vk::SampleCountFlagBits::e1) == 0) {
-            set_error(rt_error::feature_not_supported, "texture extent exceeds native format limits");
+            record_failure(rt_error::feature_not_supported, "texture extent exceeds native format limits", @rt_status);
             return false;
         }
 
@@ -91,7 +94,7 @@ namespace rtvk {
         info.initialLayout = vk::ImageLayout::eUndefined;
 
         vk::Image image;
-        if (!vk_check(vk::vkCreateImage(ctx.device, &info, nullptr, &image), "create texture image")) {
+        if (!vk_check(vk::vkCreateImage(ctx.device, &info, nullptr, &image), "create texture image", @rt_status)) {
             return false;
         }
         pending.image = image;
@@ -111,7 +114,7 @@ namespace rtvk {
             }
         }
         if (memory_index == properties.memoryTypeCount) {
-            set_error(rt_error::feature_not_supported, "no suitable texture device memory");
+            record_failure(rt_error::feature_not_supported, "no suitable texture device memory", @rt_status);
             return false;
         }
 
@@ -119,11 +122,11 @@ namespace rtvk {
         allocation.allocationSize = requirements.size;
         allocation.memoryTypeIndex = memory_index;
         vk::DeviceMemory memory;
-        if (!vk_check(vk::vkAllocateMemory(ctx.device, &allocation, nullptr, &memory), "allocate texture device memory")) {
+        if (!vk_check(vk::vkAllocateMemory(ctx.device, &allocation, nullptr, &memory), "allocate texture device memory", @rt_status)) {
             return false;
         }
         pending.memory = memory;
-        return vk_check(vk::vkBindImageMemory(ctx.device, image, memory, 0), "bind texture image memory");
+        return vk_check(vk::vkBindImageMemory(ctx.device, image, memory, 0), "bind texture image memory", @rt_status);
     }
 
     export class texture;
@@ -158,7 +161,7 @@ namespace rtvk {
 
         fn owned_by(this, context* ctx) -> bool { return this.owner == ctx; }
 
-        fn wait_for_use(this) -> bool { return this.owner->wait_value(this.last_use); }
+        fn wait_for_use(this, mut rt_failure_info& rt_status) -> bool { return this.owner->wait_value(this.last_use, @rt_status); }
 
         fn mark_used(mut this, u64 value) { this.last_use = value; }
 
@@ -259,29 +262,29 @@ namespace rtvk {
 
         fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
-        fn set_storage(mut this, rt_texture_type type, rt_format format, rt_extent_3d& extent, usize mip_count) -> bool {
+        fn set_storage(mut this, rt_texture_type type, rt_format format, rt_extent_3d& extent, usize mip_count, mut rt_failure_info& rt_status) -> bool {
             if (this.viewed() || this.recorded()) {
-                set_error(rt_error::improper_usage, "texture storage is retained by a view or recording");
+                record_failure(rt_error::improper_usage, "texture storage is retained by a view or recording", @rt_status);
                 return false;
             }
             if (type != rt_texture_type::texture_2d || mip_count != 1 || extent.depth != 1
                 || extent.width == 0 || extent.height == 0
                 || extent.width > (usize)u32::max || extent.height > (usize)u32::max) {
-                set_error(rt_error::feature_not_supported, "only nonempty 2D single-mip texture storage is supported");
+                record_failure(rt_error::feature_not_supported, "only nonempty 2D single-mip texture storage is supported", @rt_status);
                 return false;
             }
 
             vk::Format native = texture_native_format(format);
             if (native == vk::Format::eUndefined) {
-                set_error(rt_error::feature_not_supported, "texture format not supported");
+                record_failure(rt_error::feature_not_supported, "texture format not supported", @rt_status);
                 return false;
             }
 
             pending_image pending(*this.owner);
-            if (!create_image(*this.owner, @pending, native, image_usage(format), extent)) {
+            if (!create_image(*this.owner, @pending, native, image_usage(format), extent, @rt_status)) {
                 return false;
             }
-            if (!this.wait_for_use()) { return false; }
+            if (!this.wait_for_use(@rt_status)) { return false; }
             @this.release_storage();
             this.image = pending.image;
             this.memory = pending.memory;
@@ -321,11 +324,11 @@ namespace rtvk {
         bool defined;
     }
 
-    export fn checked_texture(rt_texture handle) -> mut texture* {
+    export fn checked_texture(rt_texture handle, mut rt_failure_info& rt_status) -> mut texture* {
         mut texture* result = from_handle<texture, rt_texture>(handle);
         mut context* ctx = get_current_context();
         if (result == nullptr || ctx == nullptr || !result->owned_by(ctx) || result->retired()) {
-            set_error(rt_error::improper_usage, "invalid texture context");
+            record_failure(rt_error::improper_usage, "invalid texture context", @rt_status);
             return nullptr;
         }
         return result;

@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import <windows>;
 
 import "api/swapchain.cb";
@@ -10,45 +13,53 @@ import "resource/handles.cb";
 import "resource/swapchain.cb";
 import "vk/vulkan.cb";
 
-export extern "C" fn rtSwapchainBindDesktop(rt_swapchain swapchain,
-    win32::HWND window, u32 width, u32 height) -> void {
+fn perform_rtSwapchainBindDesktop(rt_swapchain swapchain,
+    win32::HWND window, u32 width, u32 height, mut rt_failure_info& rt_status) -> void {
     // std::desktop registers and creates the window using the executable's
     // module instance. A window borrowed from elsewhere is not supported.
     rtvk::swapchain_bind_desktop(rtvk::get_current_context(),
         rtvk::from_handle<rtvk::swapchain, rt_swapchain>(swapchain),
-        win32::GetModuleHandleW(nullptr), window, width, height);
+        win32::GetModuleHandleW(nullptr), window, width, height, @rt_status);
 }
+
+export extern "C" fn rtSwapchainBindDesktop(rt_swapchain swapchain, win32::HWND window, u32 width, u32 height, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSwapchainBindDesktop(swapchain, window, width, height, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
 
 namespace rtvk {
 
     export fn swapchain_bind_desktop(mut context* ctx, mut swapchain* resource,
-        win32::HINSTANCE window_instance, win32::HWND window, u32 width, u32 height) {
-        clear_error();
+        win32::HINSTANCE window_instance, win32::HWND window, u32 width, u32 height, mut rt_failure_info& rt_status) {
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
-            set_error(rt_error::improper_usage, "invalid swapchain");
+            record_failure(rt_error::improper_usage, "invalid swapchain", @rt_status);
             return;
         }
         if (!ctx->presentation) {
-            set_error(rt_error::improper_usage, "presentation was not enabled at rtInit");
+            record_failure(rt_error::improper_usage, "presentation was not enabled at rtInit", @rt_status);
             return;
         }
 
         mut swapchain& target = *resource;
         if (target.surface != nullptr) {
-            set_error(rt_error::improper_usage, "swapchain already bound");
+            record_failure(rt_error::improper_usage, "swapchain already bound", @rt_status);
             return;
         }
 
-        vk::SurfaceKHR surface = create_desktop_surface(ctx->instance(), window_instance, window);
+        vk::SurfaceKHR surface = create_desktop_surface(ctx->instance(), window_instance, window, @rt_status);
         if (surface == nullptr) {
             return;
         }
 
         mut vk::Bool32 supported;
         if (!vk_check(vk::vkGetPhysicalDeviceSurfaceSupportKHR(ctx->physical, ctx->family,
-            surface, &supported), "desktop surface support") || supported == 0) {
-            if (error() == rt_error::success) {
-                set_error(rt_error::unsupported_platform, "selected queue cannot present to desktop surface");
+            surface, &supported), "desktop surface support", @rt_status) || supported == 0) {
+            if (rt_status.code == rt_error::success) {
+                record_failure(rt_error::unsupported_platform, "selected queue cannot present to desktop surface", @rt_status);
             }
             vk::vkDestroySurfaceKHR(ctx->instance(), surface, nullptr);
             return;
@@ -60,7 +71,7 @@ namespace rtvk {
         if (width == 0 || height == 0) {
             return;
         }
-        if (!@target.resize(width, height)) {
+        if (!@target.resize(width, height, @rt_status)) {
             vk::vkDestroySurfaceKHR(ctx->instance(), surface, nullptr);
             target.surface = nullptr;
         }

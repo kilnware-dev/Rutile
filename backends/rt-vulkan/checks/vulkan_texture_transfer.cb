@@ -1,3 +1,5 @@
+import <std::string_view>;
+import "api/result.cb";
 
 import "api/constants.cb";
 import "context/main.cb";
@@ -95,7 +97,7 @@ namespace vulkan_texture_transfer_checks {
         copies += 1;
     }
 
-    fn exercise(mut rtvk::context& ctx) -> i32 {
+    fn exercise(mut rtvk::context& ctx, mut rt_failure_info& rt_status) -> i32 {
         rtvk::texture target(@ctx);
         target.image = (vk::Image)3;
         target.format = vk::Format::eR8G8B8A8Unorm;
@@ -125,15 +127,15 @@ namespace vulkan_texture_transfer_checks {
         for (usize index = 0; index < 16; ++index) { bytes[index] = (u08)(index + 1); }
 
         rtvk::texture_transfer_batch batch;
-        if (@batch.append_upload(@ctx, @target, range, &bytes[0])) { return 1; }
-        rtvk::clear_error();
-        if (@batch.append_barrier(ctx, @target, range, sample, transfer)) { return 2; }
-        rtvk::clear_error();
-        if (!@batch.append_barrier(ctx, @target, range, unused, transfer)
-            || !@batch.append_upload(@ctx, @target, range, &bytes[0])) { return 3; }
-        if (@batch.append_upload(@ctx, @target, range, &bytes[0])) { return 9; }
-        rtvk::clear_error();
-        if (!@batch.append_barrier(ctx, @target, range, transfer, sample)) { return 3; }
+        if (@batch.append_upload(@ctx, @target, range, &bytes[0], @rt_status)) { return 1; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if (@batch.append_barrier(ctx, @target, range, sample, transfer, @rt_status)) { return 2; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if (!@batch.append_barrier(ctx, @target, range, unused, transfer, @rt_status)
+            || !@batch.append_upload(@ctx, @target, range, &bytes[0], @rt_status)) { return 3; }
+        if (@batch.append_upload(@ctx, @target, range, &bytes[0], @rt_status)) { return 9; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if (!@batch.append_barrier(ctx, @target, range, transfer, sample, @rt_status)) { return 3; }
         rtvk::texture depth(@ctx);
         depth.image = (vk::Image)4;
         depth.format = vk::Format::eD32Sfloat;
@@ -149,8 +151,8 @@ namespace vulkan_texture_transfer_checks {
         depth_range.extent.width = 2;
         depth_range.extent.height = 2;
         depth_range.extent.depth = 1;
-        if (@batch.append_barrier(ctx, @depth, depth_range, unused, transfer)) { return 10; }
-        rtvk::clear_error();
+        if (@batch.append_barrier(ctx, @depth, depth_range, unused, transfer, @rt_status)) { return 10; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         if (!batch.can_sample(target) || target.contents_defined() || target.committed_layout() != vk::ImageLayout::eUndefined) { return 4; }
         if (barriers != 0 || copies != 0) { return 5; }
         batch.encode(nullptr);
@@ -165,7 +167,7 @@ namespace vulkan_texture_transfer_checks {
         return 0;
     }
 
-    fn exercise() -> i32 {
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
         rtvk::context_flags flags;
         rtvk::context ctx(flags);
         vk::vkCreateBuffer = &check_vulkan_texture_transfer_create_buffer;
@@ -180,13 +182,15 @@ namespace vulkan_texture_transfer_checks {
         vk::vkDestroyImage = &check_vulkan_texture_transfer_destroy_image;
         vk::vkCmdPipelineBarrier = &check_vulkan_texture_transfer_barrier;
         vk::vkCmdCopyBufferToImage = &check_vulkan_texture_transfer_copy;
-        return exercise(@ctx);
+        return exercise(@ctx, @rt_status);
     }
 
 }
 
 #["test"]
 fn check_vulkan_texture_transfer() -> void ! test_failure {
-    rtvk::clear_error();
-    check_status(vulkan_texture_transfer_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+    check_status(vulkan_texture_transfer_checks::exercise(@rt_status), 0);
 }

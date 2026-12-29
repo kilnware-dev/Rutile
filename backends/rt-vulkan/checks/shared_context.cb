@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "core.cb";
 import "error.cb";
@@ -21,31 +24,33 @@ namespace shared_context_checks {
     mut u64 last_signal;
 
     fn exercise_handles() {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
         if (rtvk::get_current_context() != expected_context) {
             discard std::atomic::fetch_add<u32>(@failures, 1);
             return;
         }
 
         for (u32 iteration = 0; iteration < 64; ++iteration) {
-            rt_queue queue = rtQueueCreate(rt_queue_capability::graphics);
-            rt_command_buffer commands = rtCommandBufferCreate();
+            rt_queue queue = check_abi_rtQueueCreate(rt_queue_capability::graphics, @rt_status);
+            rt_command_buffer commands = check_abi_rtCommandBufferCreate(@rt_status);
 
             if (queue == nullptr || commands == nullptr) {
                 discard std::atomic::fetch_add<u32>(@failures, 1);
             } else {
-                rtCommandBufferBegin(commands, rt_command_buffer_mode::command_buffer_primary);
-                rtCommandBufferEnd(commands);
-                if (rtError() != rt_error::success) {
+                check_abi_rtCommandBufferBegin(commands, rt_command_buffer_mode::command_buffer_primary, @rt_status);
+                check_abi_rtCommandBufferEnd(commands, @rt_status);
+                if (rt_status.code != rt_error::success) {
                     discard std::atomic::fetch_add<u32>(@failures, 1);
                 }
             }
 
-            rtCommandBufferDestroy(commands);
-            rtQueueDestroy(queue);
+            check_abi_rtCommandBufferDestroy(commands, @rt_status);
+            check_abi_rtQueueDestroy(queue, @rt_status);
         }
 
         // Worker diagnostics must not overwrite the caller's diagnostic.
-        rtvk::set_error(rt_error::improper_usage, "worker-local diagnostic");
+        rtvk::record_failure(rt_error::improper_usage, "worker-local diagnostic", @rt_status);
     }
 
     extern "system" fn observe_submit(vk::Queue queue, u32 count,
@@ -74,74 +79,76 @@ namespace shared_context_checks {
     }
 
     fn exercise_submit() {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
         for (u32 iteration = 0; iteration < 128; ++iteration) {
-            rtQueueWait(native_queue, (rt_timepoint)1);
-            if (rtError() != rt_error::success) {
+            check_abi_rtQueueWait(native_queue, (rt_timepoint)1, @rt_status);
+            if (rt_status.code != rt_error::success) {
                 discard std::atomic::fetch_add<u32>(@failures, 1);
             }
         }
     }
 
-    fn record_workers() ! var {
+    fn record_workers(mut rt_failure_info& rt_status) ! var {
         std::thread first([](std::stop_token token) { exercise_handles(); });
         std::thread second([](std::stop_token token) { exercise_handles(); });
         @first.join();
         @second.join();
     }
 
-    fn submit_workers() ! var {
+    fn submit_workers(mut rt_failure_info& rt_status) ! var {
         std::thread first([](std::stop_token token) { exercise_submit(); });
         std::thread second([](std::stop_token token) { exercise_submit(); });
         @first.join();
         @second.join();
     }
 
-    fn exercise() -> i32 {
-        rtInit(nullptr, 0);
-        if (rtError() != rt_error::success) { return 1; }
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
+        check_abi_rtInit(nullptr, 0, @rt_status);
+        if (rt_status.code != rt_error::success) { return 1; }
         expected_context = rtvk::get_current_context();
 
         failures = 0;
-        record_workers() ?? {
+        record_workers(@rt_status) ?? {
             case void: yield;
             default:
-                rtExit();
+                check_abi_rtExit(@rt_status);
                 return 100;
         };
 
-        if (failures != 0 || rtError() != rt_error::success
+        if (failures != 0 || rt_status.code != rt_error::success
             || expected_context->live_queues != 0 || expected_context->live_command_buffers != 0) {
-            rtExit();
+            check_abi_rtExit(@rt_status);
             return 2;
         }
 
         // Mock the native slot only after successful real initialization,
         // restore it before teardown regardless of the assertions.
-        native_queue = rtQueueCreate(rt_queue_capability::graphics);
-        if (native_queue == nullptr) { rtExit(); return 3; }
+        native_queue = check_abi_rtQueueCreate(rt_queue_capability::graphics, @rt_status);
+        if (native_queue == nullptr) { check_abi_rtExit(@rt_status); return 3; }
         vk::PFN_QueueSubmit original_submit = vk::vkQueueSubmit;
         expected_context->submitted = 1;
         last_signal = 1;
         inside_submit = 0;
         vk::vkQueueSubmit = &observe_submit;
 
-        bool workers_finished = submit_workers() ?? {
+        bool workers_finished = submit_workers(@rt_status) ?? {
             case void: yield true;
             default: yield false;
         };
 
         bool valid = workers_finished && failures == 0 && last_signal == 257
             && expected_context->submission_value() == 257
-            && (u64)rtQueueFlush(native_queue) == 257;
+            && (u64)check_abi_rtQueueFlush(native_queue, @rt_status) == 257;
         vk::vkQueueSubmit = original_submit;
         // The mock has not submitted real GPU work; restore its actual
         // signal value before destroying the native timeline.
         expected_context->submitted = 0;
-        rtQueueDestroy(native_queue);
+        check_abi_rtQueueDestroy(native_queue, @rt_status);
         native_queue = nullptr;
-        rtExit();
+        check_abi_rtExit(@rt_status);
         expected_context = nullptr;
-        if (!valid || rtError() != rt_error::success) { return 4; }
+        if (!valid || rt_status.code != rt_error::success) { return 4; }
         return 0;
     }
 
@@ -149,6 +156,8 @@ namespace shared_context_checks {
 
 #["test"]
 fn check_shared_context() -> void ! test_failure {
-    rtvk::clear_error();
-    check_status(shared_context_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+    check_status(shared_context_checks::exercise(@rt_status), 0);
 }

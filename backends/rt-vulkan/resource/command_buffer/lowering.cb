@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -24,28 +26,29 @@ namespace rtvk {
     export fn command_buffer_lower(
         mut rtvk::context& c,
         mut rtvk::command_buffer& data,
-        mut rtvk::lowered_command_buffer& lowered
+        mut rtvk::lowered_command_buffer& lowered,
+        mut rt_failure_info& rt_status
     ) -> void {
         lowered.command = nullptr;
         if (!data.ready) {
-            set_error(rt_error::improper_usage, std::string_view("command buffer not executable"));
+            record_failure(rt_error::improper_usage, std::string_view("command buffer not executable"), @rt_status);
             return;
         }
 
         if (data.requires_full_lowering || !data.clear
             || (data.target != nullptr && data.target->presentation_owner() == nullptr)) {
-            lower_graphics(@c, @data, @lowered);
+            lower_graphics(@c, @data, @lowered, @rt_status);
             return;
         }
 
         if (!data.clear || data.target == nullptr) {
-            set_error(rt_error::improper_usage, std::string_view("no executable clear command"));
+            record_failure(rt_error::improper_usage, std::string_view("no executable clear command"), @rt_status);
             return;
         }
 
         mut rtvk::swapchain& s = *data.target->presentation_owner();
         if (!s.acquired || s.unusable) {
-            set_error(rt_error::improper_usage, std::string_view("no acquired image"));
+            record_failure(rt_error::improper_usage, std::string_view("no acquired image"), @rt_status);
             return;
         }
 
@@ -55,13 +58,13 @@ namespace rtvk {
             pool = lowered.transient->pool;
             command = lowered.transient->command;
         }
-        if (!vk_check(vk::vkResetCommandPool(c.device, pool, 0), std::string_view("reset command pool"))) {
+        if (!vk_check(vk::vkResetCommandPool(c.device, pool, 0), std::string_view("reset command pool"), @rt_status)) {
             return;
         }
 
         mut vk::CommandBufferBeginInfo begin;
         begin.flags = (u32)vk::CommandBufferUsageFlagBits::eOneTimeSubmit;
-        if (!vk_check(vk::vkBeginCommandBuffer(command, &begin), std::string_view("begin command buffer"))) {
+        if (!vk_check(vk::vkBeginCommandBuffer(command, &begin), std::string_view("begin command buffer"), @rt_status)) {
             return;
         }
 
@@ -118,7 +121,7 @@ namespace rtvk {
             1,
             &barrier
         );
-        if (!vk_check(vk::vkEndCommandBuffer(command), std::string_view("end command buffer"))) {
+        if (!vk_check(vk::vkEndCommandBuffer(command), std::string_view("end command buffer"), @rt_status)) {
             return;
         }
 

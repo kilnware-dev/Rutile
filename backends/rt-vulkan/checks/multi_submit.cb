@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "api/swapchain.cb";
 import "context/main.cb";
@@ -227,53 +230,59 @@ namespace multi_submit_checks {
         vk::vkDestroyImageView = &multi_submit_destroy_view;
     }
 
-    fn record_level(mut rtvk::command_buffer& commands, mut rtvk::framebuffer& target, bool clear) {
-        rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary);
-        rtvk::command_buffer_begin_rendering(@commands, &target);
+    fn record_level(mut rtvk::command_buffer& commands, mut rtvk::framebuffer& target, bool clear, mut rt_failure_info& rt_status) {
+        rtvk::command_buffer_begin(@commands, rt_command_buffer_mode::command_buffer_primary, @rt_status);
+        rtvk::command_buffer_begin_rendering(@commands, &target, @rt_status);
         if (clear) {
-            rtvk::command_buffer_clear_color(@commands, nullptr, 0.1, 0.2, 0.3, 1.0);
-            rtvk::command_buffer_clear(@commands, rt_clear_flag::color);
+            rtvk::command_buffer_clear_color(@commands, nullptr, 0.1, 0.2, 0.3, 1.0, @rt_status);
+            rtvk::command_buffer_clear(@commands, rt_clear_flag::color, @rt_status);
         }
         // Force dynamic rendering (the clear-only optimization is separate).
-        rtvk::command_buffer_set_viewport(@commands, 0, 0, 64, 64, 0.0, 1.0);
-        rtvk::command_buffer_end_rendering(@commands);
-        rtvk::command_buffer_end(@commands);
+        rtvk::command_buffer_set_viewport(@commands, 0, 0, 64, 64, 0.0, 1.0, @rt_status);
+        rtvk::command_buffer_end_rendering(@commands, @rt_status);
+        rtvk::command_buffer_end(@commands, @rt_status);
     }
 
     fn record_base_worker() {
-        record_level(@*base_commands, @*shared_frame, true);
-        if (rtvk::error() != rt_error::success) {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+        record_level(@*base_commands, @*shared_frame, true, @rt_status);
+        if (rt_status.code != rt_error::success) {
             discard std::atomic::fetch_add<u32>(@record_failures, 1);
         }
     }
 
     fn record_overlay_worker() {
-        record_level(@*overlay_commands, @*shared_frame, false);
-        if (rtvk::error() != rt_error::success) {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+        record_level(@*overlay_commands, @*shared_frame, false, @rt_status);
+        if (rt_status.code != rt_error::success) {
             discard std::atomic::fetch_add<u32>(@record_failures, 1);
         }
     }
 
     fn submit_overlay_worker() {
-        worker_result = rtvk::virtual_queue_submit(worker_context, worker_queue, overlay_commands);
-        if (rtvk::error() != rt_error::success) {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+        worker_result = rtvk::virtual_queue_submit(worker_context, worker_queue, overlay_commands, @rt_status);
+        if (rt_status.code != rt_error::success) {
             discard std::atomic::fetch_add<u32>(@record_failures, 1);
         }
     }
 
-    fn record_workers() ! var {
+    fn record_workers(mut rt_failure_info& rt_status) ! var {
         std::thread first([](std::stop_token token) { record_base_worker(); });
         std::thread second([](std::stop_token token) { record_overlay_worker(); });
         @first.join();
         @second.join();
     }
 
-    fn submit_worker() ! var {
+    fn submit_worker(mut rt_failure_info& rt_status) ! var {
         std::thread worker([](std::stop_token token) { submit_overlay_worker(); });
         @worker.join();
     }
 
-    fn exercise() -> i32 {
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
         callbacks();
         rtvk::context_flags flags;
         flags.presentation = true;
@@ -295,7 +304,7 @@ namespace multi_submit_checks {
         image->view = (vk::ImageView)(usize)62;
         image->format = vk::Format::eR8G8B8A8Unorm;
         image->finished = (vk::Semaphore)(usize)102;
-        if (!@image->present.create(ctx.device)) { return 2; }
+        if (!@image->present.create(ctx.device, @rt_status)) { return 2; }
 
         rtvk::virtual_queue scene(@ctx);
         rtvk::virtual_queue overlay(@ctx);
@@ -305,7 +314,7 @@ namespace multi_submit_checks {
         overlay_commands = &ui;
         shared_frame = &target.frame;
         record_failures = 0;
-        record_workers() ?? {
+        record_workers(@rt_status) ?? {
             case void: yield;
             default: return 100;
         };
@@ -313,36 +322,36 @@ namespace multi_submit_checks {
 
         // A load-only level cannot be the first submission of an acquired
         // image: no previous content exists in this acquisition.
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui) != 0
-            || rtvk::error() != rt_error::feature_not_supported || successful_submits != 0) { return 3; }
-        rtvk::clear_error();
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &scene, &base) != 1
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui, @rt_status) != 0
+            || rt_status.code != rt_error::feature_not_supported || successful_submits != 0) { return 3; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &scene, &base, @rt_status) != 1
             || successful_submits != 1 || frame_submits != 1) { return 4; }
 
         // A second level must explicitly wait on the first. Rejection never
         // allocates/resets a native pool or consumes another acquire signal.
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui) != 0
-            || rtvk::error() != rt_error::improper_usage || pool_creations != 0) { return 5; }
-        rtvk::clear_error();
-        rtvk::virtual_queue_wait(&ctx, &overlay, (rt_timepoint)3);
-        if (rtvk::error() != rt_error::improper_usage || ctx.submission_value() != 1) { return 16; }
-        rtvk::clear_error();
-        rtvk::virtual_queue_wait(&ctx, &overlay, (rt_timepoint)1);
-        if (rtvk::error() != rt_error::success || ctx.submission_value() != 2) { return 6; }
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui, @rt_status) != 0
+            || rt_status.code != rt_error::improper_usage || pool_creations != 0) { return 5; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        rtvk::virtual_queue_wait(&ctx, &overlay, (rt_timepoint)3, @rt_status);
+        if (rt_status.code != rt_error::improper_usage || ctx.submission_value() != 1) { return 16; }
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        rtvk::virtual_queue_wait(&ctx, &overlay, (rt_timepoint)1, @rt_status);
+        if (rt_status.code != rt_error::success || ctx.submission_value() != 2) { return 6; }
 
         fail_frame = true;
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui) != 0
-            || rtvk::error() != rt_error::out_of_host_memory || target.rendered != (rt_timepoint)1
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &ui, @rt_status) != 0
+            || rt_status.code != rt_error::out_of_host_memory || target.rendered != (rt_timepoint)1
             || ctx.submission_value() != 2 || target.transient_submissions != nullptr
             || pool_creations != 1 || pool_destroys != 1) { return 7; }
         fail_frame = false;
-        rtvk::clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
 
         // Submit the second rendering level from a distinct worker: the
         // earlier Queue::Wait and thread handoff establish its dependency.
         worker_context = &ctx;
         worker_queue = &overlay;
-        submit_worker() ?? {
+        submit_worker(@rt_status) ?? {
             case void: yield;
             default: return 102;
         };
@@ -353,20 +362,20 @@ namespace multi_submit_checks {
         // The previous wait on level 1 does not authorize another draw
         // after level 3. It needs a new, explicit timepoint dependency.
         rtvk::command_buffer third(@ctx);
-        record_level(@third, @target.frame, false);
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &third) != 0
-            || rtvk::error() != rt_error::improper_usage || pool_creations != 2) { return 17; }
+        record_level(@third, @target.frame, false, @rt_status);
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &third, @rt_status) != 0
+            || rt_status.code != rt_error::improper_usage || pool_creations != 2) { return 17; }
 
-        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)1);
-        if (rtvk::error() != rt_error::improper_usage || bridge_submits != 0 || presents != 0) { return 9; }
+        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)1, @rt_status);
+        if (rt_status.code != rt_error::improper_usage || bridge_submits != 0 || presents != 0) { return 9; }
 
         fail_bridge = true;
-        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)3);
-        if (rtvk::error() != rt_error::out_of_host_memory || bridge_submits != 0
+        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)3, @rt_status);
+        if (rt_status.code != rt_error::out_of_host_memory || bridge_submits != 0
             || presents != 0 || !target.acquired || ctx.submission_value() != 3) { return 10; }
         fail_bridge = false;
-        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)3);
-        if (rtvk::error() != rt_error::success || bridge_submits != 1 || presents != 1
+        rtvk::swapchain_present(&ctx, &target, (rt_timepoint)3, @rt_status);
+        if (rt_status.code != rt_error::success || bridge_submits != 1 || presents != 1
             || target.acquired || target.last_submission != 4 || pool_destroys != 1) { return 11; }
 
         // Another already-recorded primary from the old image cannot be
@@ -375,14 +384,14 @@ namespace multi_submit_checks {
         stale.target = &target.frame;
         stale.target_serial = 1;
         stale.ready = true;
-        rt_swapchain_acquire_result next = rtvk::swapchain_acquire(&ctx, &target);
+        rt_swapchain_acquire_result next = rtvk::swapchain_acquire(&ctx, &target, @rt_status);
         if (next.framebuffer == nullptr || image_acquires != 1 || last_wait != 4
             || pool_destroys != 2 || target.transient_submissions != nullptr) { return 12; }
-        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &stale) != 0
-            || rtvk::error() != rt_error::improper_usage) { return 13; }
+        if ((u64)rtvk::virtual_queue_submit(&ctx, &overlay, &stale, @rt_status) != 0
+            || rt_status.code != rt_error::improper_usage) { return 13; }
 
-        rtvk::clear_error();
-        if (!@target.retire_images() || last_wait != 5 || present_waits != 1
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if (!@target.retire_images(@rt_status) || last_wait != 5 || present_waits != 1
             || render_begins != 3 || render_ends != 3 || !valid) { return 14; }
         return 0;
     }
@@ -391,5 +400,7 @@ namespace multi_submit_checks {
 
 #["test"]
 fn check_multi_submit() -> void ! test_failure {
-    check_status(multi_submit_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    check_status(multi_submit_checks::exercise(@rt_status), 0);
 }

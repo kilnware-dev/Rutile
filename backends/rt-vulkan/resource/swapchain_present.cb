@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "api/swapchain.cb";
 import "rutile.cb";
 import "context/main.cb";
@@ -20,9 +23,9 @@ namespace rtvk {
     // selected final rendering timepoint and signals it exactly once. In
     // legacy WSI the first render waits on the acquired image's semaphore;
     // that dependency orders the previous present wait before this signal.
-    fn signal_present(mut context& ctx, mut swapchain& target, vk::Semaphore finished) -> bool {
+    fn signal_present(mut context& ctx, mut swapchain& target, vk::Semaphore finished, mut rt_failure_info& rt_status) -> bool {
         if (ctx.submission_value() == u64::max) {
-            set_error(rt_error::improper_usage, "queue timeline exhausted");
+            record_failure(rt_error::improper_usage, "queue timeline exhausted", @rt_status);
             return false;
         }
 
@@ -49,7 +52,7 @@ namespace rtvk {
         submit.signalSemaphoreCount = 2;
         submit.pSignalSemaphores = &signals[0];
 
-        if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "signal final presentation")) {
+        if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "signal final presentation", @rt_status)) {
             return false;
         }
         target.last_submission = next;
@@ -60,11 +63,13 @@ namespace rtvk {
     export fn swapchain_present(
         mut context* ctx,
         mut swapchain* resource,
-        rt_timepoint rendered
+        rt_timepoint rendered,
+        mut rt_failure_info& rt_status
     ) -> void {
-        clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+
         if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
-            set_error(rt_error::improper_usage, "null swapchain");
+            record_failure(rt_error::improper_usage, "null swapchain", @rt_status);
             return;
         }
         mut context& owner_context = *ctx;
@@ -75,13 +80,13 @@ namespace rtvk {
         {
             submission_guard inspect(@owner_context.queue_lock);
             if (!target.acquired || !target.submitted || rendered != target.rendered || target.unusable) {
-                set_error(rt_error::improper_usage, "present requires final submitted rendering level");
+                record_failure(rt_error::improper_usage, "present requires final submitted rendering level", @rt_status);
                 return;
             }
         }
 
         mut swapchain_image& image = @target.images.data()[(usize)target.index];
-        if (!@image.present.prepare(owner_context.device)) {
+        if (!@image.present.prepare(owner_context.device, @rt_status)) {
             submission_guard failed(@owner_context.queue_lock);
             target.unusable = true;
             return;
@@ -95,10 +100,10 @@ namespace rtvk {
         info.pImageIndices = &target.index;
         submission_guard lock(@owner_context.queue_lock);
         if (!target.acquired || !target.submitted || rendered != target.rendered || target.unusable) {
-            set_error(rt_error::improper_usage, "present timepoint is no longer the final rendering level");
+            record_failure(rt_error::improper_usage, "present timepoint is no longer the final rendering level", @rt_status);
             return;
         }
-        if (!signal_present(@owner_context, @target, image.finished)) {
+        if (!signal_present(@owner_context, @target, image.finished, @rt_status)) {
             return;
         }
         vk::Result code = @image.present.submit(owner_context.queue, @info);
@@ -108,7 +113,7 @@ namespace rtvk {
             target.unusable = true;
         } else if (code != vk::Result::eSuboptimalKHR && code != vk::Result::eSuccess) {
             target.unusable = true;
-            discard vk_check(code, "present");
+            discard vk_check(code, "present", @rt_status);
         }
     }
 

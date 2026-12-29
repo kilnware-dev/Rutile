@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import <windows>;
 
 import "rutile.cb";
@@ -27,9 +30,9 @@ namespace rtvk {
         mut vk::SurfaceKHR* surface) -> vk::Result;
 
     export fn create_desktop_surface(vk::Instance instance, win32::HINSTANCE window_instance,
-        win32::HWND window) -> vk::SurfaceKHR {
+        win32::HWND window, mut rt_failure_info& rt_status) -> vk::SurfaceKHR {
         if (vkCreateWin32SurfaceKHR == nullptr || window_instance == nullptr || window == nullptr) {
-            set_error(rt_error::improper_usage, "presentation requires a valid desktop window");
+            record_failure(rt_error::improper_usage, "presentation requires a valid desktop window", @rt_status);
             return nullptr;
         }
 
@@ -38,7 +41,7 @@ namespace rtvk {
         info.hwnd = window;
 
         mut vk::SurfaceKHR surface;
-        if (!vk_check(vkCreateWin32SurfaceKHR(instance, &info, nullptr, &surface), "create desktop surface")) {
+        if (!vk_check(vkCreateWin32SurfaceKHR(instance, &info, nullptr, &surface), "create desktop surface", @rt_status)) {
             return nullptr;
         }
         return surface;

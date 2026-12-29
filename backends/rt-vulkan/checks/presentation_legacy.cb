@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "error.cb";
 import "api/swapchain.cb";
@@ -190,7 +193,7 @@ namespace presentation_legacy_checks {
         target.submitted = true;
     }
 
-    fn resize_exercise() -> i32 {
+    fn resize_exercise(mut rt_failure_info& rt_status) -> i32 {
         vk::vkCreateFence = &legacy_create_fence;
         vk::vkDestroyFence = &legacy_destroy_fence;
         vk::vkWaitForFences = &legacy_wait_fences;
@@ -220,46 +223,46 @@ namespace presentation_legacy_checks {
         target.surface = (vk::SurfaceKHR)(usize)801;
         ctx.timeline = (vk::Semaphore)(usize)802;
         ctx.queue = (vk::Queue)(usize)803;
-        if (!@target.resize(640, 480) || target.width != 640 || generations != 1 || idle_calls != 0) { return 21; }
-        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) { return 22; }
+        if (!@target.resize(640, 480, @rt_status) || target.width != 640 || generations != 1 || idle_calls != 0) { return 21; }
+        if (rtvk::swapchain_acquire(&ctx, &target, @rt_status).framebuffer == nullptr) { return 22; }
         simulated_render(@ctx, @target);
-        rtvk::swapchain_present(&ctx, &target, target.rendered);
+        rtvk::swapchain_present(&ctx, &target, target.rendered, @rt_status);
         if (target.acquired || idle_calls != 0 || waits != 0) { return 23; }
 
         // Same-image reuse must not acquire a host fence or wait for idle.
-        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) { return 24; }
+        if (rtvk::swapchain_acquire(&ctx, &target, @rt_status).framebuffer == nullptr) { return 24; }
         simulated_render(@ctx, @target);
         native_present_result = vk::Result::eErrorOutOfDateKHR;
-        rtvk::swapchain_present(&ctx, &target, target.rendered);
+        rtvk::swapchain_present(&ctx, &target, target.rendered, @rt_status);
         if (!target.unusable || target.acquired || first_present == nullptr || idle_calls != 0 || waits != 0) { return 25; }
 
         // Failed device wait keeps the generation usable for a retry and
         // releases the submission lock for other rendering workers.
         close_wait_result = vk::Result::eErrorOutOfHostMemory;
-        if (@target.close_images() || rtvk::error() != rt_error::out_of_host_memory
+        if (@target.close_images(@rt_status) || rt_status.code != rt_error::out_of_host_memory
             || idle_calls != 1 || real_destroyed != 0 || old_present_destroyed != 0
             || target.native_swapchain != (vk::SwapchainKHR)(usize)301) { return 26; }
         {
             rtvk::submission_guard other_worker(@ctx.queue_lock);
         }
         close_wait_result = vk::Result::eSuccess;
-        rtvk::clear_error();
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
 
         fail_resize_query = true;
-        if (@target.resize(800, 600) || generations != 1 || real_destroyed != 0 || idle_calls != 1
+        if (@target.resize(800, 600, @rt_status) || generations != 1 || real_destroyed != 0 || idle_calls != 1
             || target.native_swapchain != (vk::SwapchainKHR)(usize)301 || target.width != 640) { return 27; }
         fail_resize_query = false;
-        rtvk::clear_error();
-        if (!@target.resize(800, 600) || target.width != 800 || generations != 2
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
+        if (!@target.resize(800, 600, @rt_status) || target.width != 800 || generations != 2
             || real_destroyed != 1 || idle_calls != 2 || old_present_destroyed != 1) { return 28; }
-        if (!@target.resize(1024, 768) || target.width != 1024 || generations != 3
+        if (!@target.resize(1024, 768, @rt_status) || target.width != 1024 || generations != 3
             || real_destroyed != 2 || idle_calls != 3) { return 29; }
-        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) { return 30; }
+        if (rtvk::swapchain_acquire(&ctx, &target, @rt_status).framebuffer == nullptr) { return 30; }
         simulated_render(@ctx, @target);
         native_present_result = vk::Result::eSuccess;
-        rtvk::swapchain_present(&ctx, &target, target.rendered);
+        rtvk::swapchain_present(&ctx, &target, target.rendered, @rt_status);
         if (target.acquired || idle_calls != 3) { return 31; }
-        if (!@target.close_images() || !valid || idle_calls != 4 || real_destroyed != 3
+        if (!@target.close_images(@rt_status) || !valid || idle_calls != 4 || real_destroyed != 3
             || target.native_swapchain != nullptr) { return 32; }
         {
             rtvk::submission_guard other_worker(@ctx.queue_lock);
@@ -273,12 +276,12 @@ namespace presentation_legacy_checks {
         @modern.images.resize(1) ?? { case void: yield; default: return 34; };
         mut rtvk::swapchain_image& image = @modern.images.data()[0];
         image.finished = (vk::Semaphore)(usize)999;
-        if (!@image.present.create(ctx.device)) { return 35; }
+        if (!@image.present.create(ctx.device, @rt_status)) { return 35; }
         vk::vkQueuePresentKHR = &maintenance_close_present;
         vk::PresentInfoKHR info;
         if (@image.present.submit(ctx.queue, @info) != vk::Result::eSuccess) { return 36; }
         u32 prior_waits = waits;
-        if (!@modern.close_images() || !valid || waits != prior_waits + 1 || idle_calls != 4) { return 37; }
+        if (!@modern.close_images(@rt_status) || !valid || waits != prior_waits + 1 || idle_calls != 4) { return 37; }
         return 0;
     }
 
@@ -286,5 +289,7 @@ namespace presentation_legacy_checks {
 
 #["test"]
 fn check_presentation_legacy() -> void ! test_failure {
-    check_status(presentation_legacy_checks::resize_exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    check_status(presentation_legacy_checks::resize_exercise(@rt_status), 0);
 }

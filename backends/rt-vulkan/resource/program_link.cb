@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import "rutile.cb";
 import "error.cb";
 
@@ -24,9 +26,9 @@ namespace rtvk {
         return rt_format::unknown;
     }
 
-    export fn link_program(mut program& resource) -> bool {
+    export fn link_program(mut program& resource, mut rt_failure_info& rt_status) -> bool {
         if (resource.finalized() || resource.source().empty()) {
-            set_error(rt_error::improper_usage, "program already finalized or missing linked shader artifact");
+            record_failure(rt_error::improper_usage, "program already finalized or missing linked shader artifact", @rt_status);
             return false;
         }
 
@@ -35,10 +37,10 @@ namespace rtvk {
         read_ir(resource.source(), @ir, @names) ?? {
             case void: yield;
             case invalid_artifact failure:
-                set_error(rt_error::shader_link_failed, failure.message);
+                record_failure(rt_error::shader_link_failed, failure.message, @rt_status);
                 return false;
             default:
-                set_error(rt_error::out_of_host_memory, "linked shader artifact storage");
+                record_failure(rt_error::out_of_host_memory, "linked shader artifact storage", @rt_status);
                 return false;
         };
 
@@ -53,20 +55,20 @@ namespace rtvk {
             if (!names.find(function.name).equals(requested)) { continue; }
             if (function.stage == shader_stage::vertex) {
                 if (vertex != -1) {
-                    set_error(rt_error::shader_link_failed, "duplicate vertex stage");
+                    record_failure(rt_error::shader_link_failed, "duplicate vertex stage", @rt_status);
                     return false;
                 }
                 vertex = index;
             } else if (function.stage == shader_stage::fragment) {
                 if (fragment != -1) {
-                    set_error(rt_error::shader_link_failed, "duplicate fragment stage");
+                    record_failure(rt_error::shader_link_failed, "duplicate fragment stage", @rt_status);
                     return false;
                 }
                 fragment = index;
             }
         }
         if (vertex == -1 || fragment == -1) {
-            set_error(rt_error::shader_link_failed, "linked vertex and fragment stages are required");
+            record_failure(rt_error::shader_link_failed, "linked vertex and fragment stages are required", @rt_status);
             return false;
         }
 
@@ -75,17 +77,17 @@ namespace rtvk {
         bool vertex_ok = lower_spirv(ir, names, shader_stage::vertex, requested, @vertex_spirv) ?? {
             case bool value: yield value;
             default:
-                set_error(rt_error::out_of_host_memory, "vertex shader translation storage");
+                record_failure(rt_error::out_of_host_memory, "vertex shader translation storage", @rt_status);
                 return false;
         };
         bool fragment_ok = lower_spirv(ir, names, shader_stage::fragment, requested, @fragment_spirv) ?? {
             case bool value: yield value;
             default:
-                set_error(rt_error::out_of_host_memory, "fragment shader translation storage");
+                record_failure(rt_error::out_of_host_memory, "fragment shader translation storage", @rt_status);
                 return false;
         };
         if (!vertex_ok || !fragment_ok) {
-            set_error(rt_error::shader_compilation_failed, "Vulkan transpiler rejected linked shader");
+            record_failure(rt_error::shader_compilation_failed, "Vulkan transpiler rejected linked shader", @rt_status);
             return false;
         }
 
@@ -96,11 +98,11 @@ namespace rtvk {
             if (interface.function != vertex || interface.direction != interface_direction::input) { continue; }
             rt_format format = vertex_input_format(ir, interface.type);
             if (interface.member < 0 || interface.location < 0 || interface.span != 1 || format == rt_format::unknown) {
-                set_error(rt_error::feature_not_supported, "unsupported vertex shader input");
+                record_failure(rt_error::feature_not_supported, "unsupported vertex shader input", @rt_status);
                 return false;
             }
             std::string_view name = names.find(ir.fields[interface.member].name);
-            if (!@resource.map_vertex_input(name, (u32)interface.location, format)) {
+            if (!@resource.map_vertex_input(name, (u32)interface.location, format, @rt_status)) {
                 return false;
             }
         }
@@ -115,10 +117,10 @@ namespace rtvk {
                 size = 64;
             }
             if (uniform.set != 0 || uniform.binding < 0 || size == 0) {
-                set_error(rt_error::feature_not_supported, "only set-zero scalar-f32 and mat4 uniform buffers are supported");
+                record_failure(rt_error::feature_not_supported, "only set-zero scalar-f32 and mat4 uniform buffers are supported", @rt_status);
                 return false;
             }
-            if (!@resource.map_uniform(names.find(uniform.name), (u32)uniform.binding, size)) { return false; }
+            if (!@resource.map_uniform(names.find(uniform.name), (u32)uniform.binding, size, @rt_status)) { return false; }
         }
 
         std::vector<u32> vertex_words;
@@ -126,25 +128,25 @@ namespace rtvk {
         @vertex_words.resize(vertex_spirv.word_count()) ?? {
             case void: yield;
             default: {
-                set_error(rt_error::out_of_host_memory, "vertex shader words");
+                record_failure(rt_error::out_of_host_memory, "vertex shader words", @rt_status);
                 return false;
             }
         };
         @fragment_words.resize(fragment_spirv.word_count()) ?? {
             case void: yield;
             default: {
-                set_error(rt_error::out_of_host_memory, "fragment shader words");
+                record_failure(rt_error::out_of_host_memory, "fragment shader words", @rt_status);
                 return false;
             }
         };
         if (!vertex_spirv.copy(@vertex_words.data(), vertex_words.size())
             || !fragment_spirv.copy(@fragment_words.data(), fragment_words.size())) {
-            set_error(rt_error::shader_compilation_failed, "SPIR-V serialization failed");
+            record_failure(rt_error::shader_compilation_failed, "SPIR-V serialization failed", @rt_status);
             return false;
         }
 
         return @resource.install_linked_shaders(vertex_words.data(), vertex_words.size(),
-            fragment_words.data(), fragment_words.size());
+            fragment_words.data(), fragment_words.size(), @rt_status);
     }
 
 }

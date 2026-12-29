@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 // Native Vulkan context lifetime, including empty resource handles.
 
 import "rutile.cb";
@@ -14,57 +17,57 @@ import "check_result.cb";
 
 namespace handle_lifetime_checks {
 
-    fn foreign_context_guard() -> bool {
+    fn foreign_context_guard(mut rt_failure_info& rt_status) -> bool {
         rtvk::context_flags flags;
         rtvk::context owner(flags);
         rtvk::context other(flags);
-        mut rtvk::virtual_queue* queue = rtvk::virtual_queue_create(&owner, rt_queue_capability::graphics);
-        mut rtvk::command_buffer* commands = rtvk::command_buffer_create(&owner);
+        mut rtvk::virtual_queue* queue = rtvk::virtual_queue_create(&owner, rt_queue_capability::graphics, @rt_status);
+        mut rtvk::command_buffer* commands = rtvk::command_buffer_create(&owner, @rt_status);
         if (queue == nullptr || commands == nullptr) { return false; }
         bool valid = owner.live_queues == 1 && owner.live_command_buffers == 1;
-        rtvk::virtual_queue_destroy(&other, queue);
-        valid = valid && rtvk::error() == rt_error::improper_usage && owner.live_queues == 1;
-        rtvk::command_buffer_destroy(&other, commands);
-        valid = valid && rtvk::error() == rt_error::improper_usage && owner.live_command_buffers == 1;
-        rtvk::clear_error();
+        rtvk::virtual_queue_destroy(&other, queue, @rt_status);
+        valid = valid && rt_status.code == rt_error::improper_usage && owner.live_queues == 1;
+        rtvk::command_buffer_destroy(&other, commands, @rt_status);
+        valid = valid && rt_status.code == rt_error::improper_usage && owner.live_command_buffers == 1;
+        rt_status = rt_failure_info(rt_error::success, std::string_view());
         rtvk::virtual_queue foreign_queue(@other);
-        if ((u64)rtvk::virtual_queue_submit(&other, &foreign_queue, commands) != 0 ||
-            rtvk::error() != rt_error::improper_usage) { valid = false; }
-        rtvk::virtual_queue_destroy(&owner, queue);
-        rtvk::command_buffer_destroy(&owner, commands);
+        if ((u64)rtvk::virtual_queue_submit(&other, &foreign_queue, commands, @rt_status) != 0 ||
+            rt_status.code != rt_error::improper_usage) { valid = false; }
+        rtvk::virtual_queue_destroy(&owner, queue, @rt_status);
+        rtvk::command_buffer_destroy(&owner, commands, @rt_status);
         return valid && owner.live_queues == 0 && owner.live_command_buffers == 0;
     }
 
-    fn exercise() -> i32 {
-        if (rtQueueCreate(rt_queue_capability::graphics) != nullptr || rtError() != rt_error::improper_usage) { return 1; }
-        if (rtCommandBufferCreate() != nullptr || rtError() != rt_error::improper_usage) { return 2; }
-        rtInit(nullptr, 0);
-        if (rtError() != rt_error::success) { return 3; }
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
+        if (check_abi_rtQueueCreate(rt_queue_capability::graphics, @rt_status) != nullptr || rt_status.code != rt_error::improper_usage) { return 1; }
+        if (check_abi_rtCommandBufferCreate(@rt_status) != nullptr || rt_status.code != rt_error::improper_usage) { return 2; }
+        check_abi_rtInit(nullptr, 0, @rt_status);
+        if (rt_status.code != rt_error::success) { return 3; }
         mut rtvk::context* original = rtvk::get_current_context();
-        rt_queue queue = rtQueueCreate(rt_queue_capability::graphics);
-        rt_command_buffer commands = rtCommandBufferCreate();
-        if (queue == nullptr || commands == nullptr || rtError() != rt_error::success) { return 4; }
-        rtExit();
-        if (rtError() != rt_error::improper_usage || rtvk::get_current_context() != original) { return 5; }
-        rtQueueDestroy(queue);
-        if (rtError() != rt_error::success || original->live_queues != 0) { return 6; }
-        rtExit();
-        if (rtError() != rt_error::improper_usage || rtvk::get_current_context() != original) { return 7; }
-        rtCommandBufferDestroy(commands);
-        if (rtError() != rt_error::success || original->live_command_buffers != 0) { return 8; }
-        rtExit();
-        if (rtError() != rt_error::success || rtvk::get_current_context() != nullptr) { return 9; }
+        rt_queue queue = check_abi_rtQueueCreate(rt_queue_capability::graphics, @rt_status);
+        rt_command_buffer commands = check_abi_rtCommandBufferCreate(@rt_status);
+        if (queue == nullptr || commands == nullptr || rt_status.code != rt_error::success) { return 4; }
+        check_abi_rtExit(@rt_status);
+        if (rt_status.code != rt_error::improper_usage || rtvk::get_current_context() != original) { return 5; }
+        check_abi_rtQueueDestroy(queue, @rt_status);
+        if (rt_status.code != rt_error::success || original->live_queues != 0) { return 6; }
+        check_abi_rtExit(@rt_status);
+        if (rt_status.code != rt_error::improper_usage || rtvk::get_current_context() != original) { return 7; }
+        check_abi_rtCommandBufferDestroy(commands, @rt_status);
+        if (rt_status.code != rt_error::success || original->live_command_buffers != 0) { return 8; }
+        check_abi_rtExit(@rt_status);
+        if (rt_status.code != rt_error::success || rtvk::get_current_context() != nullptr) { return 9; }
 
-        rtInit(nullptr, 0);
-        if (rtError() != rt_error::success) { return 10; }
-        queue = rtQueueCreate(rt_queue_capability::graphics);
+        check_abi_rtInit(nullptr, 0, @rt_status);
+        if (rt_status.code != rt_error::success) { return 10; }
+        queue = check_abi_rtQueueCreate(rt_queue_capability::graphics, @rt_status);
         if (queue == nullptr || rtvk::get_current_context()->live_queues != 1) { return 11; }
-        rtExit();
-        if (rtError() != rt_error::improper_usage) { return 12; }
-        rtQueueDestroy(queue);
-        rtExit();
-        if (rtError() != rt_error::success || rtvk::get_current_context() != nullptr) { return 13; }
-        if (!foreign_context_guard()) { return 14; }
+        check_abi_rtExit(@rt_status);
+        if (rt_status.code != rt_error::improper_usage) { return 12; }
+        check_abi_rtQueueDestroy(queue, @rt_status);
+        check_abi_rtExit(@rt_status);
+        if (rt_status.code != rt_error::success || rtvk::get_current_context() != nullptr) { return 13; }
+        if (!foreign_context_guard(@rt_status)) { return 14; }
         return 0;
     }
 
@@ -72,6 +75,8 @@ namespace handle_lifetime_checks {
 
 #["test"]
 fn check_handle_lifetime() -> void ! test_failure {
-    rtvk::clear_error();
-    check_status(handle_lifetime_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+    check_status(handle_lifetime_checks::exercise(@rt_status), 0);
 }

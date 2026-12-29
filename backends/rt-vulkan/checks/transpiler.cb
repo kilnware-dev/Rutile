@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import <rtsl_ir>;
 import <std::string_view>;
 import <std::memory>;
@@ -54,7 +56,7 @@ namespace transpiler_checks {
     }
 
     fn exercise(std::string_view text, char* vertex, char* fragment,
-                char* entry, fixture_variant variant) -> i32 {
+                char* entry, fixture_variant variant, mut rt_failure_info& rt_status) -> i32 {
         ir_module ir;
         identifier_table names;
         read_ir(text, @ir, @names) ?? {
@@ -107,63 +109,81 @@ namespace transpiler_checks {
 
 #["test"]
 fn check_transpiler_cube() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(cube_shader_fixture(),
         ".build/vulkan-check-cube.vert.spv", ".build/vulkan-check-cube.frag.spv",
-        nullptr, transpiler_checks::fixture_variant::original), 0);
+        nullptr, transpiler_checks::fixture_variant::original, @rt_status), 0);
 }
 
 #["test"]
 fn check_transpiler_selection() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(selection_shader_fixture(),
         ".build/vulkan-check-selection.vert.spv", ".build/vulkan-check-selection.frag.spv",
-        nullptr, transpiler_checks::fixture_variant::original), 0);
+        nullptr, transpiler_checks::fixture_variant::original, @rt_status), 0);
 }
 
 #["test"]
 fn check_transpiler_backward() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(selection_shader_fixture(),
         ".build/vulkan-check-backward.vert.spv", ".build/vulkan-check-backward.frag.spv",
-        nullptr, transpiler_checks::fixture_variant::backward), 3);
+        nullptr, transpiler_checks::fixture_variant::backward, @rt_status), 3);
 }
 
 #["test"]
 fn check_transpiler_merge_value() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(selection_shader_fixture(),
         ".build/vulkan-check-merge_value.vert.spv", ".build/vulkan-check-merge_value.frag.spv",
-        nullptr, transpiler_checks::fixture_variant::merge_value), 3);
+        nullptr, transpiler_checks::fixture_variant::merge_value, @rt_status), 3);
 }
 
 #["test"]
 fn check_transpiler_multi_terrain() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(multi_shader_fixture(),
         ".build/vulkan-check-multi_terrain.vert.spv", ".build/vulkan-check-multi_terrain.frag.spv",
-        "terrain", transpiler_checks::fixture_variant::original), 0);
+        "terrain", transpiler_checks::fixture_variant::original, @rt_status), 0);
 }
 
 #["test"]
 fn check_transpiler_multi_water() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(multi_shader_fixture(),
         ".build/vulkan-check-multi_water.vert.spv", ".build/vulkan-check-multi_water.frag.spv",
-        "water", transpiler_checks::fixture_variant::original), 0);
+        "water", transpiler_checks::fixture_variant::original, @rt_status), 0);
 }
 
 #["test"]
 fn check_transpiler_multi_missing() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(multi_shader_fixture(),
         ".build/vulkan-check-multi_missing.vert.spv", ".build/vulkan-check-multi_missing.frag.spv",
-        "missing", transpiler_checks::fixture_variant::original), 3);
+        "missing", transpiler_checks::fixture_variant::original, @rt_status), 3);
 }
 
 #["test"]
 fn check_transpiler_voxel_terrain() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(voxel_operations_shader_fixture(),
         ".build/vulkan-check-voxel_terrain.vert.spv", ".build/vulkan-check-voxel_terrain.frag.spv",
-        "terrain", transpiler_checks::fixture_variant::original), 0);
+        "terrain", transpiler_checks::fixture_variant::original, @rt_status), 0);
 }
 
 #["test"]
 fn check_transpiler_voxel_water() -> void ! test_failure {
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
     check_status(transpiler_checks::exercise(voxel_operations_shader_fixture(),
         ".build/vulkan-check-voxel_water.vert.spv", ".build/vulkan-check-voxel_water.frag.spv",
-        "water", transpiler_checks::fixture_variant::original), 0);
+        "water", transpiler_checks::fixture_variant::original, @rt_status), 0);
 }

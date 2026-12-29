@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -29,13 +32,13 @@ namespace rtvk {
             }
         }
 
-        fn prepare(mut this) -> bool {
+        fn prepare(mut this, mut rt_failure_info& rt_status) -> bool {
             vk::CommandPoolCreateInfo info;
             info.queueFamilyIndex = this.owner->family;
             info.flags = (u32)vk::CommandPoolCreateFlagBits::eTransient;
             mut vk::CommandPool pool;
             if (!vk_check(vk::vkCreateCommandPool(this.owner->device, &info, nullptr, &pool),
-                "create transient frame command pool")) {
+                "create transient frame command pool", @rt_status)) {
                 return false;
             }
             this.pool = pool;
@@ -46,7 +49,7 @@ namespace rtvk {
             allocation.commandBufferCount = 1;
             mut vk::CommandBuffer command;
             if (!vk_check(vk::vkAllocateCommandBuffers(this.owner->device, &allocation, &command),
-                "allocate transient frame command buffer")) {
+                "allocate transient frame command buffer", @rt_status)) {
                 return false;
             }
             this.command = command;
@@ -63,16 +66,16 @@ namespace rtvk {
         mut context* owner;
     }
 
-    export fn create_frame_submission(mut context& ctx) -> mut frame_submission_storage* {
+    export fn create_frame_submission(mut context& ctx, mut rt_failure_info& rt_status) -> mut frame_submission_storage* {
         mut frame_submission_storage* storage = (mut frame_submission_storage*)allocate_storage(
             #sizeof(frame_submission_storage), #alignof(frame_submission_storage));
         if (storage == nullptr) {
-            set_error(rt_error::out_of_host_memory, "transient frame submission");
+            record_failure(rt_error::out_of_host_memory, "transient frame submission", @rt_status);
             return nullptr;
         }
 
         discard new frame_submission_storage(@ctx) @ (storage);
-        if (!@storage->prepare()) {
+        if (!@storage->prepare(@rt_status)) {
             discard $*storage;
             std::free(storage);
             return nullptr;

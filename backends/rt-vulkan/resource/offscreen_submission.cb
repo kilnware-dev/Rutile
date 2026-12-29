@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -13,7 +16,7 @@ namespace rtvk {
     // Standalone framebuffer submissions signal only the context timeline.
     // There is no acquired image, presentation semaphore or WSI dependency.
     export fn submit_offscreen(mut context& ctx, mut command_buffer& data,
-        mut framebuffer& target, mut lowered_command_buffer& lowered, u64 next) -> rt_timepoint {
+        mut framebuffer& target, mut lowered_command_buffer& lowered, u64 next, mut rt_failure_info& rt_status) -> rt_timepoint {
         vk::TimelineSemaphoreSubmitInfo timeline;
         timeline.signalSemaphoreValueCount = 1;
         timeline.pSignalSemaphoreValues = &next;
@@ -24,7 +27,7 @@ namespace rtvk {
         submit.pCommandBuffers = &lowered.command;
         submit.signalSemaphoreCount = 1;
         submit.pSignalSemaphores = &ctx.timeline;
-        if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "submit offscreen framebuffer")) {
+        if (!vk_check(vk::vkQueueSubmit(ctx.queue, 1, &submit, nullptr), "submit offscreen framebuffer", @rt_status)) {
             return (rt_timepoint)0;
         }
         @lowered.commit_resources(next);

@@ -1,3 +1,5 @@
+import "api/constants.cb";
+import "api/result.cb";
 import <windows>;
 import <std::string_view>;
 
@@ -96,7 +98,7 @@ namespace desktop_binding_checks {
     extern "system" fn destroy_semaphore(vk::Device device, vk::Semaphore semaphore, vk::AllocationCallbacks* allocator) {}
     extern "system" fn destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain, vk::AllocationCallbacks* allocator) {}
 
-    fn exercise() -> i32 {
+    fn exercise(mut rt_failure_info& rt_status) -> i32 {
         // VkWin32SurfaceCreateInfoKHR Windows x64 native ABI: typed handles,
         // native pointer alignment, and the registry structure tag.
         rtvk::win32_surface_create_info info;
@@ -129,34 +131,34 @@ namespace desktop_binding_checks {
         win32::HINSTANCE instance = (win32::HINSTANCE)(usize)41;
         win32::HWND window = (win32::HWND)(usize)42;
 
-        rtvk::swapchain_bind_desktop(&ctx, &target, instance, nullptr, 0, 0);
-        if (rtvk::error() != rt_error::improper_usage || creations != 0) { return 2; }
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, nullptr, 0, 0, @rt_status);
+        if (rt_status.code != rt_error::improper_usage || creations != 0) { return 2; }
 
         creation_result = vk::Result::eErrorOutOfHostMemory;
-        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
-        if (rtvk::error() != rt_error::out_of_host_memory || creations != 1
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0, @rt_status);
+        if (rt_status.code != rt_error::out_of_host_memory || creations != 1
             || queries != 0 || target.surface != nullptr || destructions != 0) { return 3; }
 
         creation_result = vk::Result::eSuccess;
         supported = false;
-        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
-        if (rtvk::error() != rt_error::unsupported_platform || creations != 2
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0, @rt_status);
+        if (rt_status.code != rt_error::unsupported_platform || creations != 2
             || queries != 1 || target.surface != nullptr || destructions != 1) { return 4; }
 
         supported = true;
-        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 64, 64);
-        if (rtvk::error() != rt_error::out_of_host_memory || creations != 3
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 64, 64, @rt_status);
+        if (rt_status.code != rt_error::out_of_host_memory || creations != 3
             || queries != 2 || target.surface != nullptr || destructions != 2) { return 5; }
 
         // A minimized window needs no swapchain image generation yet.
-        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
-        if (rtvk::error() != rt_error::success || creations != 4
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0, @rt_status);
+        if (rt_status.code != rt_error::success || creations != 4
             || queries != 3 || target.surface != (vk::SurfaceKHR)(usize)43
             || target.native_swapchain != nullptr || destructions != 2) { return 6; }
 
         // A second bind must not overwrite or leak the existing surface.
-        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0);
-        if (rtvk::error() != rt_error::improper_usage || creations != 4
+        rtvk::swapchain_bind_desktop(&ctx, &target, instance, window, 0, 0, @rt_status);
+        if (rt_status.code != rt_error::improper_usage || creations != 4
             || target.surface != (vk::SurfaceKHR)(usize)43 || !valid) { return 7; }
 
         return 0;
@@ -166,5 +168,7 @@ namespace desktop_binding_checks {
 
 #["test"]
 fn check_desktop_binding() -> void ! test_failure {
-    check_status(desktop_binding_checks::exercise(), 0);
+        rt_failure_info rt_status(rt_error::success, std::string_view());
+
+    check_status(desktop_binding_checks::exercise(@rt_status), 0);
 }

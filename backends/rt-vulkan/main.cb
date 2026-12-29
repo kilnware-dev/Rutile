@@ -2,6 +2,7 @@ include <std>;
 include <clib>;
 include <rtsl_ir>;
 include "api/constants.cb";
+include "api/result.cb";
 include "api/swapchain.cb";
 include "api/glfw.cb";
 include "config.cb";

@@ -1,3 +1,6 @@
+import "api/constants.cb";
+import <std::string_view>;
+import "api/result.cb";
 import "rutile.cb";
 import "context/main.cb";
 import "error.cb";
@@ -61,16 +64,16 @@ namespace rtvk {
         }
         fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
         fn mark_used(mut this, u64 value) { this.last_use = value; }
-        fn wait_for_use(this) -> bool { return this.owner->wait_value(this.last_use); }
+        fn wait_for_use(this, mut rt_failure_info& rt_status) -> bool { return this.owner->wait_value(this.last_use, @rt_status); }
 
-        fn initialize(mut this) -> bool {
-            return @this.replace(this.settings);
+        fn initialize(mut this, mut rt_failure_info& rt_status) -> bool {
+            return @this.replace(this.settings, @rt_status);
         }
 
-        fn set_filter(mut this, rt_filter mag, rt_filter min, rt_mip_filter mip) -> bool {
+        fn set_filter(mut this, rt_filter mag, rt_filter min, rt_mip_filter mip, mut rt_failure_info& rt_status) -> bool {
             if (!valid_filter(mag) || !valid_filter(min) ||
                 (mip != rt_mip_filter::none && mip != rt_mip_filter::nearest && mip != rt_mip_filter::linear)) {
-                set_error(rt_error::improper_usage, "invalid sampler filter");
+                record_failure(rt_error::improper_usage, "invalid sampler filter", @rt_status);
                 return false;
             }
             vk::SamplerCreateInfo pending = this.settings;
@@ -78,61 +81,61 @@ namespace rtvk {
             pending.minFilter = native_filter(min);
             pending.mipmapMode = vk::SamplerMipmapMode::eNearest;
             if (mip == rt_mip_filter::linear) { pending.mipmapMode = vk::SamplerMipmapMode::eLinear; }
-            return @this.replace(pending);
+            return @this.replace(pending, @rt_status);
         }
 
-        fn set_address(mut this, rt_address_mode u, rt_address_mode v, rt_address_mode w) -> bool {
+        fn set_address(mut this, rt_address_mode u, rt_address_mode v, rt_address_mode w, mut rt_failure_info& rt_status) -> bool {
             if (!valid_address(u) || !valid_address(v) || !valid_address(w)) {
-                set_error(rt_error::improper_usage, "invalid sampler address");
+                record_failure(rt_error::improper_usage, "invalid sampler address", @rt_status);
                 return false;
             }
             vk::SamplerCreateInfo pending = this.settings;
             pending.addressModeU = native_address(u);
             pending.addressModeV = native_address(v);
             pending.addressModeW = native_address(w);
-            return @this.replace(pending);
+            return @this.replace(pending, @rt_status);
         }
 
-        fn set_lod(mut this, f32 min_lod, f32 max_lod, f32 bias) -> bool {
+        fn set_lod(mut this, f32 min_lod, f32 max_lod, f32 bias, mut rt_failure_info& rt_status) -> bool {
             if (!(min_lod <= max_lod)) {
-                set_error(rt_error::improper_usage, "invalid sampler LOD range");
+                record_failure(rt_error::improper_usage, "invalid sampler LOD range", @rt_status);
                 return false;
             }
             vk::PhysicalDeviceProperties properties;
             vk::vkGetPhysicalDeviceProperties(this.owner->physical, &properties);
             f32 limit = properties.limits.maxSamplerLodBias;
             if (!(bias >= -limit && bias <= limit)) {
-                set_error(rt_error::improper_usage, "sampler LOD bias exceeds device limit");
+                record_failure(rt_error::improper_usage, "sampler LOD bias exceeds device limit", @rt_status);
                 return false;
             }
             vk::SamplerCreateInfo pending = this.settings;
             pending.minLod = min_lod;
             pending.maxLod = max_lod;
             pending.mipLodBias = bias;
-            return @this.replace(pending);
+            return @this.replace(pending, @rt_status);
         }
 
-        fn set_anisotropy(mut this, f32 value) -> bool {
+        fn set_anisotropy(mut this, f32 value, mut rt_failure_info& rt_status) -> bool {
             if (!(value >= 1.0)) {
-                set_error(rt_error::improper_usage, "invalid sampler anisotropy");
+                record_failure(rt_error::improper_usage, "invalid sampler anisotropy", @rt_status);
                 return false;
             }
             if (value > 1.0) {
-                set_error(rt_error::feature_not_supported, "sampler anisotropy is not enabled");
+                record_failure(rt_error::feature_not_supported, "sampler anisotropy is not enabled", @rt_status);
                 return false;
             }
             return true;
         }
 
       private:
-        fn replace(mut this, vk::SamplerCreateInfo& pending) -> bool {
+        fn replace(mut this, vk::SamplerCreateInfo& pending, mut rt_failure_info& rt_status) -> bool {
             if (this.recorded()) {
-                set_error(rt_error::improper_usage, "sampler is retained by recorded commands");
+                record_failure(rt_error::improper_usage, "sampler is retained by recorded commands", @rt_status);
                 return false;
             }
             vk::Sampler created;
-            if (!vk_check(vk::vkCreateSampler(this.owner->device, &pending, nullptr, &created), "create sampler")) { return false; }
-            if (!this.wait_for_use()) {
+            if (!vk_check(vk::vkCreateSampler(this.owner->device, &pending, nullptr, &created), "create sampler", @rt_status)) { return false; }
+            if (!this.wait_for_use(@rt_status)) {
                 vk::vkDestroySampler(this.owner->device, created, nullptr);
                 return false;
             }
@@ -169,28 +172,28 @@ namespace rtvk {
         return vk::SamplerAddressMode::eRepeat;
     }
 
-    export fn checked_sampler(rt_sampler handle) -> mut sampler* {
+    export fn checked_sampler(rt_sampler handle, mut rt_failure_info& rt_status) -> mut sampler* {
         mut sampler* resource = from_handle<sampler, rt_sampler>(handle);
         mut context* ctx = get_current_context();
         if (resource == nullptr || ctx == nullptr || !resource->owned_by(ctx) || resource->retired()) {
-            set_error(rt_error::improper_usage, "invalid sampler context");
+            record_failure(rt_error::improper_usage, "invalid sampler context", @rt_status);
             return nullptr;
         }
         return resource;
     }
 
-    export fn sampler_create(mut context* ctx) -> mut sampler* {
+    export fn sampler_create(mut context* ctx, mut rt_failure_info& rt_status) -> mut sampler* {
         if (ctx == nullptr) {
-            set_error(rt_error::improper_usage, "initialize backend first");
+            record_failure(rt_error::improper_usage, "initialize backend first", @rt_status);
             return nullptr;
         }
         mut sampler* resource = (mut sampler*)allocate_storage(#sizeof(sampler), #alignof(sampler));
         if (resource == nullptr) {
-            set_error(rt_error::out_of_host_memory, "sampler");
+            record_failure(rt_error::out_of_host_memory, "sampler", @rt_status);
             return nullptr;
         }
         discard new sampler(@*ctx) @ (resource);
-        if (!@resource->initialize()) {
+        if (!@resource->initialize(@rt_status)) {
             discard $*resource;
             std::free(resource);
             return nullptr;
@@ -199,43 +202,99 @@ namespace rtvk {
     }
 }
 
-export extern "C" fn rtSamplerCreate() -> rt_sampler {
-    rtvk::clear_error();
-    return rtvk::to_handle<rt_sampler, rtvk::sampler>(rtvk::sampler_create(rtvk::get_current_context()));
+fn perform_rtSamplerCreate(mut rt_failure_info& rt_status) -> rt_sampler {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    return rtvk::to_handle<rt_sampler, rtvk::sampler>(rtvk::sampler_create(rtvk::get_current_context(), @rt_status));
 }
 
-export extern "C" fn rtSamplerDestroy(rt_sampler handle) -> void {
-    rtvk::clear_error();
+export extern "C" fn rtSamplerCreate(mut rt_sampler* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    rt_sampler result = perform_rtSamplerCreate(@rt_status);
+    if (rt_status.code == rt_error::success) { *output = result; }
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtSamplerDestroy(rt_sampler handle, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
     if (handle == nullptr) { return; }
-    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle, @rt_status);
     if (resource == nullptr) { return; }
     @resource->retire();
 }
 
-export extern "C" fn rtSamplerSetFilter(rt_sampler handle, rt_filter mag, rt_filter min, rt_mip_filter mip) -> void {
-    rtvk::clear_error();
-    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource != nullptr) { discard @resource->set_filter(mag, min, mip); }
+export extern "C" fn rtSamplerDestroy(rt_sampler handle, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSamplerDestroy(handle, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtSamplerSetAddress(rt_sampler handle, rt_address_mode u, rt_address_mode v, rt_address_mode w) -> void {
-    rtvk::clear_error();
-    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource != nullptr) { discard @resource->set_address(u, v, w); }
+
+fn perform_rtSamplerSetFilter(rt_sampler handle, rt_filter mag, rt_filter min, rt_mip_filter mip, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle, @rt_status);
+    if (resource != nullptr) { discard @resource->set_filter(mag, min, mip, @rt_status); }
 }
 
-export extern "C" fn rtSamplerSetLod(rt_sampler handle, f32 min_lod, f32 max_lod, f32 bias) -> void {
-    rtvk::clear_error();
-    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource != nullptr) { discard @resource->set_lod(min_lod, max_lod, bias); }
+export extern "C" fn rtSamplerSetFilter(rt_sampler handle, rt_filter mag, rt_filter min, rt_mip_filter mip, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSamplerSetFilter(handle, mag, min, mip, @rt_status);
+    return rt_status.publish(diagnostic);
 }
 
-export extern "C" fn rtSamplerSetAnisotropy(rt_sampler handle, f32 value) -> void {
-    rtvk::clear_error();
-    mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
-    if (resource != nullptr) { discard @resource->set_anisotropy(value); }
+
+fn perform_rtSamplerSetAddress(rt_sampler handle, rt_address_mode u, rt_address_mode v, rt_address_mode w, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle, @rt_status);
+    if (resource != nullptr) { discard @resource->set_address(u, v, w, @rt_status); }
 }
+
+export extern "C" fn rtSamplerSetAddress(rt_sampler handle, rt_address_mode u, rt_address_mode v, rt_address_mode w, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSamplerSetAddress(handle, u, v, w, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtSamplerSetLod(rt_sampler handle, f32 min_lod, f32 max_lod, f32 bias, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle, @rt_status);
+    if (resource != nullptr) { discard @resource->set_lod(min_lod, max_lod, bias, @rt_status); }
+}
+
+export extern "C" fn rtSamplerSetLod(rt_sampler handle, f32 min_lod, f32 max_lod, f32 bias, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSamplerSetLod(handle, min_lod, max_lod, bias, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
+
+fn perform_rtSamplerSetAnisotropy(rt_sampler handle, f32 value, mut rt_failure_info& rt_status) -> void {
+    rt_status = rt_failure_info(rt_error::success, std::string_view());
+
+    mut rtvk::sampler* resource = rtvk::checked_sampler(handle, @rt_status);
+    if (resource != nullptr) { discard @resource->set_anisotropy(value, @rt_status); }
+}
+
+export extern "C" fn rtSamplerSetAnisotropy(rt_sampler handle, f32 value, mut rt_diagnostic* diagnostic) -> rt_error {
+    rt_failure_info rt_status(rt_error::success, std::string_view());
+    perform_rtSamplerSetAnisotropy(handle, value, @rt_status);
+    return rt_status.publish(diagnostic);
+}
+
 
 namespace rtvk {
     export fn finalize_retired_sampler(mut void* address) -> void { destroy_retired<sampler>(address); }
+}
+
+meta if (concept { typename std::build::Tests; }) {
+
+export fn check_abi_rtSamplerDestroy(rt_sampler handle, mut rt_failure_info& rt_status) -> void {
+    rt_status.code = rtSamplerDestroy(handle, &rt_status.diagnostic);
+}
 }
