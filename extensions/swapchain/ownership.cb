@@ -6,7 +6,7 @@ import "swapchain.cb";
 namespace std {
     export template<> class handle<rt::swapchain> {
         using failure = rt::failure;
-        fn create() -> rt::swapchain | rt::failure { return rt::Swapchain::Create(); }
-        fn destroy(rt::swapchain value) -> void | rt::failure { return rt::Swapchain::Destroy(value); }
+        meta inline fn create() -> rt::swapchain | rt::failure { return rt::Swapchain::Create(); }
+        meta inline fn destroy(rt::swapchain value) -> void | rt::failure { return rt::Swapchain::Destroy(value); }
     }
 }

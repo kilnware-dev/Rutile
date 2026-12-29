@@ -16,50 +16,50 @@ import "sampler.cb";
 namespace std {
     export template<> class handle<rt::command_buffer> {
         using failure = rt::failure;
-        fn create() -> rt::command_buffer | rt::failure { return rt::CommandBuffer::Create(); }
-        fn destroy(rt::command_buffer value) -> void | rt::failure { return rt::CommandBuffer::Destroy(value); }
+        meta inline fn create() -> rt::command_buffer | rt::failure { return rt::CommandBuffer::Create(); }
+        meta inline fn destroy(rt::command_buffer value) -> void | rt::failure { return rt::CommandBuffer::Destroy(value); }
     }
 
     export template<> class handle<rt::queue> {
         using failure = rt::failure;
-        fn create(rt_queue_capability capability) -> rt::queue | rt::failure { return rt::Queue::Create(capability); }
-        fn destroy(rt::queue value) -> void | rt::failure { return rt::Queue::Destroy(value); }
+        meta inline fn create(rt_queue_capability capability) -> rt::queue | rt::failure { return rt::Queue::Create(capability); }
+        meta inline fn destroy(rt::queue value) -> void | rt::failure { return rt::Queue::Destroy(value); }
     }
 
     export template<> class handle<rt::framebuffer> {
         using failure = rt::failure;
-        fn create() -> rt::framebuffer | rt::failure { return rt::Framebuffer::Create(); }
-        fn destroy(rt::framebuffer value) -> void | rt::failure { return rt::Framebuffer::Destroy(value); }
+        meta inline fn create() -> rt::framebuffer | rt::failure { return rt::Framebuffer::Create(); }
+        meta inline fn destroy(rt::framebuffer value) -> void | rt::failure { return rt::Framebuffer::Destroy(value); }
     }
 
     export template<> class handle<rt::program> {
         using failure = rt::failure;
-        fn create() -> rt::program | rt::failure { return rt::Program::Create(); }
-        fn destroy(rt::program value) -> void | rt::failure { return rt::Program::Destroy(value); }
+        meta inline fn create() -> rt::program | rt::failure { return rt::Program::Create(); }
+        meta inline fn destroy(rt::program value) -> void | rt::failure { return rt::Program::Destroy(value); }
     }
 
     export template<> class handle<rt::buffer> {
         using failure = rt::failure;
-        fn create() -> rt::buffer | rt::failure { return rt::Buffer::Create(); }
-        fn destroy(rt::buffer value) -> void | rt::failure { return rt::Buffer::Destroy(value); }
+        meta inline fn create() -> rt::buffer | rt::failure { return rt::Buffer::Create(); }
+        meta inline fn destroy(rt::buffer value) -> void | rt::failure { return rt::Buffer::Destroy(value); }
     }
 
     export template<> class handle<rt::texture> {
         using failure = rt::failure;
-        fn create() -> rt::texture | rt::failure { return rt::Texture::Create(); }
-        fn destroy(rt::texture value) -> void | rt::failure { return rt::Texture::Destroy(value); }
+        meta inline fn create() -> rt::texture | rt::failure { return rt::Texture::Create(); }
+        meta inline fn destroy(rt::texture value) -> void | rt::failure { return rt::Texture::Destroy(value); }
     }
 
     export template<> class handle<rt::texture_view> {
         using failure = rt::failure;
-        fn create() -> rt::texture_view | rt::failure { return rt::TextureView::Create(); }
-        fn destroy(rt::texture_view value) -> void | rt::failure { return rt::TextureView::Destroy(value); }
+        meta inline fn create() -> rt::texture_view | rt::failure { return rt::TextureView::Create(); }
+        meta inline fn destroy(rt::texture_view value) -> void | rt::failure { return rt::TextureView::Destroy(value); }
     }
 
     export template<> class handle<rt::sampler> {
         using failure = rt::failure;
-        fn create() -> rt::sampler | rt::failure { return rt::Sampler::Create(); }
-        fn destroy(rt::sampler value) -> void | rt::failure { return rt::Sampler::Destroy(value); }
+        meta inline fn create() -> rt::sampler | rt::failure { return rt::Sampler::Create(); }
+        meta inline fn destroy(rt::sampler value) -> void | rt::failure { return rt::Sampler::Destroy(value); }
     }
 
 }
