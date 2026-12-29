@@ -6,8 +6,7 @@ import "check_result.cb";
 
 #["test"]
 fn software_backend_readback_and_capabilities() -> void ! test_failure {
-    backend_suite backend;
-    @backend.start("rt_software");
+    backend_suite backend("rt_software") ?? { default: raise test_failure(); };
     expect(rt::Loaded() && rt::GetName() == "rt-software", "Wrong software backend");
     expect(rt::GetProcAddress("rtSwapchainCreate") == nullptr && rtSwapchainCreate == nullptr,
         "Software backend exposed presentation");
@@ -15,8 +14,7 @@ fn software_backend_readback_and_capabilities() -> void ! test_failure {
         case rt::extension_not_present: yield;
         default: clib::puts("Software backend exposed presentation"); raise test_failure();
     };
-    surface_fixture surface;
-    @surface.initialize(2, 2, false);
+    surface_fixture surface(2, 2, false) ?? { default: raise test_failure(); };
     surface.begin(0.25, 0.5, 1.0);
     u08[16] pixels;
     surface.read_pixels(&pixels[0], #sizeof(u08[16]));

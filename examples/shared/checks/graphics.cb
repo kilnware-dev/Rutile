@@ -21,9 +21,7 @@ export class backend_suite {
     delete fn backend_suite(backend_suite& other);
     delete fn backend_suite(backend_suite$ other);
 
-    fn backend_suite() {}
-
-    fn start(mut this, char* library) ! test_failure {
+    fn backend_suite(char* library) ! test_failure {
         expect(!rt::Loaded(), "A previous suite leaked its backend");
         rt::LoadDevelopment(library) ?? {
             case void: yield;
@@ -32,7 +30,11 @@ export class backend_suite {
         this.loaded = true;
         rt::Init(nullptr, 0) ?? {
             case void: yield;
-            default failure: report_test_failure("Initialize backend without presentation", failure); raise test_failure();
+            default failure:
+                report_test_failure("Initialize backend without presentation", failure);
+                rt::Unload();
+                this.loaded = false;
+                raise test_failure();
         };
         this.initialized = true;
     }
@@ -81,10 +83,7 @@ export class surface_fixture {
     delete fn surface_fixture(surface_fixture& other);
     delete fn surface_fixture(surface_fixture$ other);
 
-    fn surface_fixture() {}
-
-
-    fn initialize(mut this, usize width, usize height, bool with_depth) ! test_failure {
+    fn surface_fixture(usize width, usize height, bool with_depth) ! test_failure {
         this.extent.width = width;
         this.extent.height = height;
         this.extent.depth = 1;

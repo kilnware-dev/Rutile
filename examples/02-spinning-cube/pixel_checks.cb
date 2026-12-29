@@ -152,8 +152,7 @@ fn verify(u08* pixels, std::math::mat4& matrix, bool rotated) -> bool {
 
 fn capture_cube(bool rotated) -> void ! test_failure {
     cube_draw mesh;
-    surface_fixture surface;
-    @surface.initialize(width, height, true);
+    surface_fixture surface(width, height, true) ?? { default: raise test_failure(); };
     @mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? { case void: yield; default failure: report_test_failure("Initialize cube mesh", failure); raise test_failure(); };
     std::vector<u08> pixels;
     @pixels.resize(byte_count) ?? { case void: yield; default: raise test_failure(); };
@@ -175,8 +174,7 @@ fn capture_cube(bool rotated) -> void ! test_failure {
 
 #["test"]
 fn cube_vulkan_depth_and_lighting() -> void ! test_failure {
-    backend_suite backend;
-    @backend.start("rt_vulkan");
+    backend_suite backend("rt_vulkan") ?? { default: raise test_failure(); };
     expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
     capture_cube(false);
     capture_cube(true);

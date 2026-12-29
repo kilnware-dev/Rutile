@@ -6,30 +6,24 @@ import <clib>;
 import "graphics.cb";
 import "check_result.cb";
 
-class sampler_fixture {
-    std::unique<rt::sampler> handle;
-
-    fn initialize(mut this) ! test_failure {
-        this.handle = std::unique<rt::sampler>::make() ?? { case std::unique<rt::sampler> value: yield $value; default failure: report_test_failure("Create sampler", failure); raise test_failure(); };
-        expect(this.handle.get() != nullptr, "Sampler handle missing");
-    }
-
-}
-
 export fn sampler_configuration() -> void ! test_failure {
-    sampler_fixture sampler;
-    @sampler.initialize();
-    rt::Sampler::SetFilter(sampler.handle, rt_filter::linear, rt_filter::linear, rt_mip_filter::none) ?? { case void: yield; default failure: report_test_failure("Set sampler filter", failure); raise test_failure(); };
-    rt::Sampler::SetAddress(sampler.handle, rt_address_mode::clamp, rt_address_mode::clamp, rt_address_mode::clamp) ?? { case void: yield; default failure: report_test_failure("Set sampler address modes", failure); raise test_failure(); };
-    rt::Sampler::SetLod(sampler.handle, 0.0, 0.0, 0.0) ?? { case void: yield; default failure: report_test_failure("Set valid LOD interval", failure); raise test_failure(); };
-    rt::Sampler::SetAnisotropy(sampler.handle, 1.0) ?? { case void: yield; default failure: report_test_failure("Set anisotropy", failure); raise test_failure(); };
-    rt::Sampler::SetLod(sampler.handle, 1.0, 0.0, 0.0) ?? { case rt::improper_usage: yield; default: clib::puts("Reversed LOD interval was accepted"); raise test_failure(); };
+    var sampler = std::unique<rt::sampler>::make() ?? {
+        case std::unique<rt::sampler> value: yield $value;
+        default failure: report_test_failure("Create sampler", failure); raise test_failure();
+    };
+    rt::Sampler::SetFilter(sampler, rt_filter::linear, rt_filter::linear, rt_mip_filter::none) ?? { case void: yield; default failure: report_test_failure("Set sampler filter", failure); raise test_failure(); };
+    rt::Sampler::SetAddress(sampler, rt_address_mode::clamp, rt_address_mode::clamp, rt_address_mode::clamp) ?? { case void: yield; default failure: report_test_failure("Set sampler address modes", failure); raise test_failure(); };
+    rt::Sampler::SetLod(sampler, 0.0, 0.0, 0.0) ?? { case void: yield; default failure: report_test_failure("Set valid LOD interval", failure); raise test_failure(); };
+    rt::Sampler::SetAnisotropy(sampler, 1.0) ?? { case void: yield; default failure: report_test_failure("Set anisotropy", failure); raise test_failure(); };
+    rt::Sampler::SetLod(sampler, 1.0, 0.0, 0.0) ?? { case rt::improper_usage: yield; default: clib::puts("Reversed LOD interval was accepted"); raise test_failure(); };
     discard $sampler;
 }
 
 export fn sampler_keeps_device_alive() -> void ! test_failure {
-    sampler_fixture sampler;
-    @sampler.initialize();
+    var sampler = std::unique<rt::sampler>::make() ?? {
+        case std::unique<rt::sampler> value: yield $value;
+        default failure: report_test_failure("Create sampler", failure); raise test_failure();
+    };
     rt::Exit() ?? { case rt::improper_usage: yield; default: clib::puts("Device exited while sampler was live"); raise test_failure(); };
     discard $sampler;
 }

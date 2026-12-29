@@ -49,8 +49,7 @@ fn record_software_cube(surface_fixture& surface, cube_draw& mesh, std::math::ma
 
 fn check_software_cube_frames() ! test_failure {
     cube_draw mesh;
-    surface_fixture surface;
-    @surface.initialize(software_width, software_height, true);
+    surface_fixture surface(software_width, software_height, true) ?? { default: raise test_failure(); };
     @mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? { case void: yield; default failure: report_test_failure("Initialize software cube", failure); raise test_failure(); };
 
     std::vector<u08> rgba;
@@ -142,8 +141,7 @@ fn check_software_cube_frames() ! test_failure {
 
 fn check_clipped_software_cube() ! test_failure {
     cube_draw mesh;
-    surface_fixture surface;
-    @surface.initialize(software_width, software_height, true);
+    surface_fixture surface(software_width, software_height, true) ?? { default: raise test_failure(); };
     @mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? { case void: yield; default failure: report_test_failure("Initialize clipped software cube", failure); raise test_failure(); };
 
     example_camera camera = initial_camera();
@@ -167,8 +165,7 @@ fn check_clipped_software_cube() ! test_failure {
 
 #["test"]
 fn software_cube_rendering_and_clipping() -> void ! test_failure {
-    backend_suite backend;
-    @backend.start("rt_software");
+    backend_suite backend("rt_software") ?? { default: raise test_failure(); };
     expect(rt::GetName() == "rt-software", "Wrong software backend");
     check_software_cube_frames();
     check_clipped_software_cube();

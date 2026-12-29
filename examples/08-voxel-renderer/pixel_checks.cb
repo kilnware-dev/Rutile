@@ -100,8 +100,7 @@ fn capture_voxel_scene() -> void ! test_failure {
     expect(terrain_mesh.size() != 0 && water_mesh.size() != 0, "Missing generated voxel meshes");
     voxel_draw terrain;
     voxel_draw water;
-    surface_fixture surface;
-    @surface.initialize(width, height, true);
+    surface_fixture surface(width, height, true) ?? { default: raise test_failure(); };
     @terrain.initialize(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false) ?? { case void: yield; default failure: report_test_failure("Initialize terrain draw", failure); raise test_failure(); };
     @water.initialize(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true) ?? { case void: yield; default failure: report_test_failure("Initialize water draw", failure); raise test_failure(); };
     discard $terrain_mesh;
@@ -140,8 +139,7 @@ fn capture_voxel_scene() -> void ! test_failure {
 
 #["test"]
 fn terrain_and_water_depth_compositing() -> void ! test_failure {
-    backend_suite backend;
-    @backend.start("rt_vulkan");
+    backend_suite backend("rt_vulkan") ?? { default: raise test_failure(); };
     expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
     capture_voxel_scene();
     @backend.finish();

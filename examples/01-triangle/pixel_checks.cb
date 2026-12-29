@@ -152,8 +152,7 @@ fn exercise_triangle(triangle_pixel_case scenario) -> void ! test_failure {
     vertex_range.size = #sizeof(Point[3]);
 
     triangle_draw_fixture res;
-    surface_fixture surface;
-    @surface.initialize(width, height, false);
+    surface_fixture surface(width, height, false) ?? { default: raise test_failure(); };
     res.program = std::unique<rt::program>::make() ?? { case std::unique<rt::program> value: yield $value; default failure: report_test_failure("create program", failure); raise test_failure(); };
     expect(!(res.program.get() == nullptr), "create program");
     rt::Program::SetSource(res.program, "main", &bytes[0], shader_byte_count(bytes)) ?? { case void: yield; default failure: report_test_failure("set linked RTSL artifact", failure); raise test_failure(); };
@@ -195,8 +194,7 @@ fn exercise_triangle(triangle_pixel_case scenario) -> void ! test_failure {
 
 #["test"]
 fn triangle_vulkan_rendering_and_resources() -> void ! test_failure {
-    backend_suite backend;
-    @backend.start("rt_vulkan");
+    backend_suite backend("rt_vulkan") ?? { default: raise test_failure(); };
     verify_loaded_backend_symbols();
     expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
     // The full winding case includes the initial interpolation and redraw assertions.
