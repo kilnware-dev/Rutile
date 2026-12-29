@@ -1,0 +1,11 @@
+include <std>;
+include "tests/vulkan_transpiler/fixtures/selection.rtsl";
+include "examples/shared/shader.cb";
+
+import <std::string_view>;
+import "tests/vulkan_transpiler/fixtures/selection.rtsl";
+import "examples/shared/shader.cb";
+
+export fn selection_shader_fixture() -> std::string_view {
+    return std::string_view((char*)&bytes[0], shader_byte_count(bytes));
+}

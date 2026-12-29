@@ -12,6 +12,10 @@ import "backends/rt-software/interpreter/invocation.cb";
 import "backends/rt-software/interpreter/raster.cb";
 
 import "artifact.cb";
+include "tests/shaders/triangle.cb";
+include "tests/shaders/position_read.cb";
+import "tests/shaders/triangle.cb";
+import "tests/shaders/position_read.cb";
 
 include "tests/check_result.cb";
 import "tests/check_result.cb";
@@ -53,12 +57,8 @@ namespace software_triangle_checks {
         return result;
     }
 
-    fn exercise(char* artifact_path, bool reject_position) -> i32 {
-        // Read the actual rtslc-linked artifact from stdin; no copied IR fixture.
-        char[4096] artifact;
-        usize length = 0;
-        if (!software_check_files::read(artifact_path, (mut u08*)&artifact[0], #sizeof(char[4096]), @length)) return 1;
-        ir_module program = read_ir(std::string_view(&artifact[0], length)) ?? { default: return 2; };
+    fn exercise(std::string_view artifact, bool reject_position) -> i32 {
+        ir_module program = read_ir(artifact) ?? { default: return 2; };
         if (program.functions.size() != 2 || program.functions.data()[0].stage != 1 ||
             program.functions.data()[1].stage != 2) return 3;
         raster_vertex a = vertex(program, 0.0, -0.65, 0) ?? { default: return 4; };
@@ -106,10 +106,10 @@ namespace software_triangle_checks {
 
 #["test"]
 fn check_software_triangle() -> void ! test_failure {
-    check_status(software_triangle_checks::exercise("examples/01-triangle/shader.rtslp", false), 0);
+    check_status(software_triangle_checks::exercise(triangle_shader_fixture(), false), 0);
 }
 
 #["test"]
 fn check_software_fragment_position_rejection() -> void ! test_failure {
-    check_status(software_triangle_checks::exercise("tests/software_triangle/position_read.rtslp", true), 0);
+    check_status(software_triangle_checks::exercise(position_read_shader_fixture(), true), 0);
 }

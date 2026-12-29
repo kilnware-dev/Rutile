@@ -1,0 +1,11 @@
+include <std>;
+include "examples/02-spinning-cube/cube.rtsl";
+include "examples/shared/shader.cb";
+
+import <std::string_view>;
+import "examples/02-spinning-cube/cube.rtsl";
+import "examples/shared/shader.cb";
+
+export fn cube_shader_fixture() -> std::string_view {
+    return std::string_view((char*)&bytes[0], shader_byte_count(bytes));
+}

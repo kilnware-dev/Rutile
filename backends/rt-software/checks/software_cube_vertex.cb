@@ -4,14 +4,14 @@ include "backends/rt-software/interpreter/reader.cb";
 include "backends/rt-software/interpreter/invocation.cb";
 
 import <clib>;
-import <std::vector>;
 import <std::string_view>;
 import <std::error>;
 import "backends/rt-software/interpreter/reader.cb";
 import "backends/rt-software/interpreter/module.cb";
 import "backends/rt-software/interpreter/invocation.cb";
 
-import "artifact.cb";
+include "tests/shaders/cube.cb";
+import "tests/shaders/cube.cb";
 
 include "tests/check_result.cb";
 import "tests/check_result.cb";
@@ -32,13 +32,7 @@ namespace software_cube_vertex_checks {
     }
 
     fn exercise() -> i32 {
-        // Actual artifact from examples/02-spinning-cube/cube.rtsl, no copied IR.
-        std::vector<char> artifact;
-        @artifact.resize(8192) ?? { case void: yield; default: return 1; };
-        mut char* text = @artifact.data();
-        usize length = 0;
-        if (!software_check_files::read("examples/02-spinning-cube/cube.rtslp", (mut u08*)text, artifact.size(), @length)) return 2;
-        ir_module program = read_ir(std::string_view(text, length)) ?? { default: return 3; };
+        ir_module program = read_ir(cube_shader_fixture()) ?? { default: return 3; };
         i32 vertex = stage_id(program, 1);
         i32 fragment = stage_id(program, 2);
         if (vertex < 0 || fragment < 0 || program.uniforms.size() != 1 ||

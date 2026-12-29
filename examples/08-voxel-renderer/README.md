@@ -29,13 +29,10 @@ frontend. The Vulkan backend lowers the embedded bytes internally.
 No runtime `.rtslp` artifact, file path argument or SPIR-V sidecar is required.
 
 All four emitted SPIR-V stage modules validate with the Vulkan 1.0 validator.
-The separate `check_voxel_shader` in `rt_software` executes helper and fragment
-functions to check mask/bit combinations, terrain edge/corner shading and
-water color/alpha. This shared-backend check still reads a private generated
-`.rtslp` fixture because generated interfaces currently require an executable
-target. Prepare fixtures as described in [the check instructions](../../tests/README.md)
-only when running `run --tests rt_software`. The voxel example and its own
-embedded checks do not need that fixture.
+The separate `check_voxel_shader` in `rt_software` embeds the same generated
+voxel shader bytes and executes helper and fragment functions to check mask/bit
+combinations, terrain edge/corner shading and water color/alpha. Run it as part
+of `run --tests rt_software`; no shader fixture files are needed.
 
 Build `08_voxel_renderer` and its actual Vulkan and GLFW extension dependencies.
 Launch from the project root. Pass `--frames N` for deterministic, bounded animation requiring N

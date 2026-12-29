@@ -2,29 +2,10 @@ include <clib>;
 
 import <clib>;
 
-extern "C" fn fgetc(mut void* stream) -> i32;
 extern "C" fn fputc(i32 character, mut void* stream) -> i32;
 extern "C" fn fputs(char* text, mut void* stream) -> i32;
-extern "C" fn ferror(mut void* stream) -> i32;
 
 namespace software_check_files {
-
-    export fn read(char* path, mut u08* data, usize capacity, mut usize& length) -> bool {
-        mut void* input = clib::fopen(path, "rb");
-        if (input == nullptr) return false;
-        bool ok = true;
-        length = 0;
-        while (true) {
-            i32 value = fgetc(input);
-            if (value < 0) break;
-            if (length == capacity) { ok = false; break; }
-            data[length] = (u08)value;
-            ++length;
-        }
-        if (ferror(input) != 0) ok = false;
-        if (clib::fclose(input) != 0) return false;
-        return ok;
-    }
 
     export fn ppm(char* path, u08* pixels, usize stride) -> bool {
         mut void* output = clib::fopen(path, "wb");

@@ -1,0 +1,49 @@
+struct Point {
+    vec3 position;
+    vec3 color;
+};
+struct Vertex : Position {
+    vec3 color;
+};
+#[stage : vertex]
+fn terrain(Point point) -> Vertex {
+    Vertex result;
+    result.position = vec4(point.position, 1.0);
+    result.color = point.color;
+    return result;
+}
+#[stage : fragment]
+fn terrain(Vertex vertex) -> vec4 {
+    f32 light = vertex.color.x;
+    if (light < 0.5) {
+        if (light < 0.25) {
+            light = light * 0.5;
+        } else {
+            light = 0.25;
+        }
+    } else {
+        light = 1.0;
+    }
+    return vec4(vertex.color * light, 1.0);
+}
+#[stage : vertex]
+fn water(Point point) -> Vertex {
+    Vertex result;
+    result.position = vec4(point.position, 1.0);
+    result.color = point.color;
+    return result;
+}
+#[stage : fragment]
+fn water(Vertex vertex) -> vec4 {
+    f32 light = vertex.color.x;
+    if (light < 0.5) {
+        if (light < 0.25) {
+            light = light * 0.5;
+        } else {
+            light = 0.25;
+        }
+    } else {
+        light = 1.0;
+    }
+    return vec4(vertex.color * light, 1.0);
+}

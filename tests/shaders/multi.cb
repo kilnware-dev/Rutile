@@ -1,0 +1,11 @@
+include <std>;
+include "tests/vulkan_transpiler/fixtures/multi.rtsl";
+include "examples/shared/shader.cb";
+
+import <std::string_view>;
+import "tests/vulkan_transpiler/fixtures/multi.rtsl";
+import "examples/shared/shader.cb";
+
+export fn multi_shader_fixture() -> std::string_view {
+    return std::string_view((char*)&bytes[0], shader_byte_count(bytes));
+}

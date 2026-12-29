@@ -1,0 +1,11 @@
+include <std>;
+include "tests/software_triangle/position_read.rtsl";
+include "examples/shared/shader.cb";
+
+import <std::string_view>;
+import "tests/software_triangle/position_read.rtsl";
+import "examples/shared/shader.cb";
+
+export fn position_read_shader_fixture() -> std::string_view {
+    return std::string_view((char*)&bytes[0], shader_byte_count(bytes));
+}

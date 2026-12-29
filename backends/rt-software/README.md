@@ -25,15 +25,13 @@ silent success. Headless initialization accepts no optional features;
 swapchain and GLFW symbols are absent. Calls use an exclusive caller,
 like the core loader.
 
-Build `rt_software` with the debug profile, prepare the actual linked shader
-fixtures as described in `tests/README.md`, then issue `run --tests rt_software`
-in the Crucible shell. The compiler launches its transient test runner against
-this same production shared library. Build and issue
-`run --tests test_software_cube_draw` for the separate executable cube check.
-It compiles the same backend sources and uses the actual generated cube shader
-interface; generated interface linkage currently requires a native-host
-executable and authorized external generator. Both test targets include their
-checks under debug and release-tests, not release.
+Build `rt_software` with the debug profile and issue `run --tests rt_software`
+in the Crucible shell. Its shader fixtures are linked directly from RTSL source;
+no manual artifact preparation or shader file lookup is required. The compiler
+launches its transient test runner against the same production shared library.
+The software cube frame checks run in the existing `02_spinning_cube` example
+using `run --tests 02_spinning_cube`. Both targets include their checks under
+debug and release-tests, not release.
 The direct exported-ABI checks exercise native clear/readback, ownership,
 timeline, linked shader execution, perspective interpolation and actual depth
 and directional cube pixels without a GPU or a window. The independent public

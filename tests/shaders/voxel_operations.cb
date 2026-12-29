@@ -1,0 +1,11 @@
+include <std>;
+include "tests/vulkan_transpiler/fixtures/voxel_operations.rtsl";
+include "examples/shared/shader.cb";
+
+import <std::string_view>;
+import "tests/vulkan_transpiler/fixtures/voxel_operations.rtsl";
+import "examples/shared/shader.cb";
+
+export fn voxel_operations_shader_fixture() -> std::string_view {
+    return std::string_view((char*)&bytes[0], shader_byte_count(bytes));
+}

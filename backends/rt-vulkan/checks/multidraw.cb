@@ -3,7 +3,6 @@ include <clib>;
 include <rtsl_ir>;
 
 
-import <std::string>;
 import <std::string_view>;
 import <std::error>;
 import <std::vector>;
@@ -29,6 +28,8 @@ import "resource/command_buffer/bindings.cb";
 import "resource/command_buffer/draw.cb";
 import "vk/vulkan.cb";
 
+include "tests/shaders/cube.cb";
+import "tests/shaders/cube.cb";
 include "tests/check_result.cb";
 import "tests/check_result.cb";
 
@@ -246,23 +247,6 @@ namespace multidraw_checks {
         vk::vkDestroySurfaceKHR = &check_multidraw_destroy_surface;
     }
 
-    extern "C" fn fgetc(mut void* stream) -> i32;
-    fn read_artifact(char* path, mut std::string& text) -> bool {
-        mut void* input = clib::fopen(path, "rb");
-        if (input == nullptr) return false;
-        i32 byte = fgetc(input);
-        while (byte >= 0) {
-            @text.push_back((char)byte) ?? {
-                case void: yield;
-                default:
-                    clib::fclose(input);
-                    return false;
-            };
-            byte = fgetc(input);
-        }
-        return clib::fclose(input) == 0;
-    }
-
     fn initialize_program(mut rtvk::program& program, std::string_view artifact, bool blended,
         mut rt_location& vertex, mut rt_location& uniform) -> bool {
         if (!@program.set_source("main", (u08*)artifact.data(), artifact.size())) return false;
@@ -306,8 +290,7 @@ namespace multidraw_checks {
     }
 
     fn exercise() -> i32 {
-        std::string artifact;
-        if (!read_artifact("examples/02-spinning-cube/cube.rtslp", @artifact)) return 3;
+        std::string_view artifact = cube_shader_fixture();
         rtvk::context_flags flags;
         rtvk::context ctx(flags);
         callbacks();
