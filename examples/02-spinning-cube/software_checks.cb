@@ -33,17 +33,17 @@ fn software_sample(u08* color, f32* depth, usize x, usize y, i32 r, i32 g, i32 b
 
 fn record_software_cube(surface_fixture& surface, cube_draw& mesh, std::math::mat4 matrix) ! test_failure {
     surface.begin(0.035, 0.045, 0.075);
-    rt::CommandBuffer::UseProgram(surface.commands.get(), mesh.program.get()) ?? { case void: yield; default failure: report_test_failure("Bind software cube program", failure); raise test_failure(); };
-    rt::CommandBuffer::SetUniformData(surface.commands.get(), mesh.scene_binding,
+    rt::CommandBuffer::UseProgram(surface.commands, mesh.program) ?? { case void: yield; default failure: report_test_failure("Bind software cube program", failure); raise test_failure(); };
+    rt::CommandBuffer::SetUniformData(surface.commands, mesh.scene_binding,
         (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4) - #sizeof(f32)) ?? { case rt::improper_usage: yield; default: clib::puts("Undersized uniform was accepted"); raise test_failure(); };
-    rt::CommandBuffer::SetUniformData(surface.commands.get(), mesh.scene_binding,
+    rt::CommandBuffer::SetUniformData(surface.commands, mesh.scene_binding,
         (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4)) ?? { case void: yield; default failure: report_test_failure("Set scene uniform", failure); raise test_failure(); };
     // Command recording must own the copied uniform, not the caller's storage.
     for (usize index = 0; index < 16; ++index) {
         set_matrix_lane(@matrix, index / 4, index % 4, 0.0);
     }
-    rt::CommandBuffer::SetVertexBuffer(surface.commands.get(), mesh.vertex_binding, mesh.vertices.get(), mesh.range) ?? { case void: yield; default failure: report_test_failure("Bind software cube vertices", failure); raise test_failure(); };
-    rt::CommandBuffer::Draw(surface.commands.get(), 36, 0) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise test_failure(); };
+    rt::CommandBuffer::SetVertexBuffer(surface.commands, mesh.vertex_binding, mesh.vertices, mesh.range) ?? { case void: yield; default failure: report_test_failure("Bind software cube vertices", failure); raise test_failure(); };
+    rt::CommandBuffer::Draw(surface.commands, 36, 0) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise test_failure(); };
     surface.end_recording();
 }
 
@@ -67,7 +67,7 @@ fn check_software_cube_frames() ! test_failure {
         }
         std::math::mat4 scene = scene_matrix(camera, 1.0, time);
         record_software_cube(surface, mesh, scene);
-        rt::Framebuffer::SetDepthView(surface.framebuffer.get(), nullptr) ?? { case rt::improper_usage: yield; default: clib::puts("Detached a recorded framebuffer attachment"); raise test_failure(); };
+        rt::Framebuffer::SetDepthView(surface.framebuffer, std::view<rt::texture_view>()) ?? { case rt::improper_usage: yield; default: clib::puts("Detached a recorded framebuffer attachment"); raise test_failure(); };
 
         surface.submit();
         surface.read_color(@rgba.data(), rgba.size());
@@ -92,7 +92,7 @@ fn check_software_cube_frames() ! test_failure {
     // texture owner immediately invalidates its surviving view for new work.
     std::math::mat4 final_scene = scene_matrix(camera, 1.0, 0.0);
     record_software_cube(surface, mesh, final_scene);
-    rt::timepoint finished = rt::Queue::Submit(surface.queue.get(), surface.commands.get()) ?? {
+    rt::timepoint finished = rt::Queue::Submit(surface.queue, surface.commands) ?? {
         case rt::timepoint value: yield value;
         default failure: report_test_failure("Submit final cube frame", failure); raise test_failure();
     };
@@ -109,27 +109,27 @@ fn check_software_cube_frames() ! test_failure {
     expect(software_channel(rgba.data()[center], 191) && software_channel(rgba.data()[center + 1], 57) &&
         software_channel(rgba.data()[center + 2], 46) && rgba.data()[center + 3] == 255,
         "Previously submitted draw did not complete after texture owner destruction");
-    rt::CommandBuffer::Reset(surface.commands.get()) ?? {
+    rt::CommandBuffer::Reset(surface.commands) ?? {
         case void: yield;
         default failure: report_test_failure("Reset accepted submission", failure); raise test_failure();
     };
-    rt::TextureView::Extent(surface.depth_view.get()) ?? {
+    rt::TextureView::Extent(surface.depth_view) ?? {
         case rt::improper_usage: yield;
         default: clib::puts("Destroyed texture left its view usable"); raise test_failure();
     };
-    rt::CommandBuffer::Begin(surface.commands.get(), rt_command_buffer_mode::command_buffer_primary) ?? {
+    rt::CommandBuffer::Begin(surface.commands, rt_command_buffer_mode::command_buffer_primary) ?? {
         case void: yield;
         default failure: report_test_failure("Begin new command recording", failure); raise test_failure();
     };
-    rt::CommandBuffer::BeginRendering(surface.commands.get(), surface.framebuffer.get()) ?? {
+    rt::CommandBuffer::BeginRendering(surface.commands, surface.framebuffer) ?? {
         case rt::improper_usage: yield;
         default: clib::puts("Framebuffer accepted new rendering with an invalid depth view"); raise test_failure();
     };
-    rt::CommandBuffer::End(surface.commands.get()) ?? {
+    rt::CommandBuffer::End(surface.commands) ?? {
         case void: yield;
         default failure: report_test_failure("End rejected rendering recording", failure); raise test_failure();
     };
-    rt::CommandBuffer::Reset(surface.commands.get()) ?? {
+    rt::CommandBuffer::Reset(surface.commands) ?? {
         case void: yield;
         default failure: report_test_failure("Reset rejected rendering recording", failure); raise test_failure();
     };
@@ -150,7 +150,7 @@ fn check_clipped_software_cube() ! test_failure {
     std::math::mat4 outside = scene_matrix(camera, 1.0, 0.0);
     outside.columns[0].x = 100.0;
     record_software_cube(surface, mesh, outside);
-    rt::Queue::Submit(surface.queue.get(), surface.commands.get()) ?? { case rt::feature_not_supported: yield; default: clib::puts("Clipping is not supported by this software slice"); raise test_failure(); };
+    rt::Queue::Submit(surface.queue, surface.commands) ?? { case rt::feature_not_supported: yield; default: clib::puts("Clipping is not supported by this software slice"); raise test_failure(); };
 
     std::vector<u08> rgba;
     std::vector<f32> depths;

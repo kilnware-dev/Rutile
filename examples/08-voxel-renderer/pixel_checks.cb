@@ -122,16 +122,16 @@ fn capture_voxel_scene() -> void ! test_failure {
     @combined.resize(byte_count) ?? { case void: yield; default: raise test_failure(); };
 
     surface.begin(0.54, 0.72, 0.94);
-    terrain.record(surface.commands.get()) ?? { case void: yield; default failure: report_test_failure("Record terrain-only draw", failure); raise test_failure(); };
+    terrain.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record terrain-only draw", failure); raise test_failure(); };
     surface.read_pixels(@ground_pixels.data(), byte_count);
 
     surface.begin(0.54, 0.72, 0.94);
-    water.record(surface.commands.get()) ?? { case void: yield; default failure: report_test_failure("Record water-only draw", failure); raise test_failure(); };
+    water.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record water-only draw", failure); raise test_failure(); };
     surface.read_pixels(@water_pixels.data(), byte_count);
 
     surface.begin(0.54, 0.72, 0.94);
-    terrain.record(surface.commands.get()) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise test_failure(); };
-    water.record(surface.commands.get()) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise test_failure(); };
+    terrain.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise test_failure(); };
+    water.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise test_failure(); };
     surface.read_pixels(@combined.data(), byte_count);
 
     save_rgb_image(".build/voxel_pixels.ppm", combined.data(), width, height);
@@ -143,8 +143,7 @@ fn capture_voxel_scene() -> void ! test_failure {
 fn terrain_and_water_depth_compositing() -> void ! test_failure {
     backend_fixture backend;
     @backend.load("rt_vulkan");
-    std::string_view name = rt::GetName() ?? { case char* value: yield value; default failure: report_test_failure("Query backend name", failure); raise test_failure(); };
-    expect(name.equals("rt-vulkan"), "Wrong Vulkan backend");
+    expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
     @backend.initialize();
     capture_voxel_scene();
     @backend.finish();

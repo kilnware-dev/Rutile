@@ -165,7 +165,7 @@ fn capture_cube(bool rotated) -> void ! test_failure {
     }
     std::math::mat4 matrix = scene_matrix(camera, (f32)width / (f32)height, time);
     surface.begin(0.035, 0.045, 0.075);
-    mesh.record(surface.commands.get(), matrix) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise test_failure(); };
+    mesh.record(surface.commands, matrix) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise test_failure(); };
     surface.read_pixels(@pixels.data(), byte_count);
     if (rotated) {
         save_rgb_image(".build/cube_pixels.ppm", pixels.data(), width, height);
@@ -177,8 +177,7 @@ fn capture_cube(bool rotated) -> void ! test_failure {
 fn cube_vulkan_depth_and_lighting() -> void ! test_failure {
     backend_fixture backend;
     @backend.load("rt_vulkan");
-    std::string_view name = rt::GetName() ?? { case char* value: yield value; default failure: report_test_failure("Query backend name", failure); raise test_failure(); };
-    expect(name.equals("rt-vulkan"), "Wrong Vulkan backend");
+    expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
     @backend.initialize();
     capture_cube(false);
     capture_cube(true);
