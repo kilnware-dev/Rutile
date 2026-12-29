@@ -177,6 +177,7 @@ namespace rtvk {
         }
 
         fn set_depth_view(mut this, mut texture_view* view) -> bool {
+            submission_guard submit(@this.owner->queue_lock);
             return @this.depth.set(*this.owner, this.width, this.height, view);
         }
 

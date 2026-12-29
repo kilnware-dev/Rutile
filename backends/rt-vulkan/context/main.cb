@@ -95,6 +95,7 @@ namespace rtvk {
         submission_mutex readback_lock;
         u64 submitted;
         submission_mutex retirement_lock;
+        submission_mutex texture_binding_lock;
         mut resource_lifetime* retired_resources;
 
         // Native submissions are totally ordered on the context timeline.

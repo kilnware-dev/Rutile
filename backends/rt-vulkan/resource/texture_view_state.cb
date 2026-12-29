@@ -1,5 +1,6 @@
 import "rutile.cb";
 import "context/main.cb";
+import "context/synchronization.cb";
 import "error.cb";
 
 import "resource/image.cb";
@@ -15,6 +16,7 @@ import "vk/vulkan.cb";
 
 namespace rtvk {
     export fn finalize_retired_texture_view(mut void* address) -> void;
+    export fn invalidate_texture_shell(mut void* address) -> void;
 
 
     // An ordinary view owns its native image view and retains its texture.
@@ -28,7 +30,7 @@ namespace rtvk {
             : this.owner = &ctx, this.borrowed = true, this.native = borrowed_view,
               this.native_format = source.format, this.width = source.width,
               this.height = source.height, this.depth = source.depth,
-              this.native_image = source.image, this.native_aspect = (u32)vk::ImageAspectFlagBits::eColor {}
+              this.native_image = source.image, this.native_aspect = (u32)vk::ImageAspectFlagBits::eColor, this.valid_state = 1 {}
 
         delete fn texture_view(texture_view& other);
         delete fn texture_view(texture_view$ other);
@@ -43,6 +45,8 @@ namespace rtvk {
         fn owned_by(this, context* ctx) -> bool { return this.owner == ctx; }
 
         fn is_borrowed(this) -> bool { return this.borrowed; }
+
+        fn valid(this) -> bool { return std::atomic::load(this.valid_state) != 0; }
 
         fn owned_texture(this) -> mut texture* { return this.source; }
 
@@ -103,12 +107,14 @@ namespace rtvk {
 
         fn mark_used(mut this, u64 value) {
             this.last_use = value;
-            if (this.source != nullptr) {
+            if (this.binding != nullptr) {
+                this.binding->last_use = value;
                 @this.source->mark_used(value);
             }
         }
 
         fn set_texture(mut this, mut texture* source, rt_texture_subresource_range& requested) -> bool {
+            submission_guard submit(@this.owner->queue_lock);
             if (this.borrowed || this.attached() || this.recorded()) {
                 set_error(rt_error::improper_usage, "cannot change a borrowed, attached or recorded texture view");
                 return false;
@@ -141,34 +147,55 @@ namespace rtvk {
             range.levelCount = 1;
             range.baseArrayLayer = 0;
             range.layerCount = 1;
+            mut texture_view_binding* binding = (mut texture_view_binding*)allocate_storage(
+                #sizeof(texture_view_binding), #alignof(texture_view_binding));
+            if (binding == nullptr) {
+                set_error(rt_error::out_of_host_memory, "texture view binding");
+                return false;
+            }
+            discard new texture_view_binding() @ (binding);
             vk::ImageView pending;
             if (!vk_check(vk::vkCreateImageView(this.owner->device, &info, nullptr, &pending), "create texture view")) {
+                discard $*binding;
+                std::free(binding);
                 return false;
             }
             if (!this.wait_for_use()) {
                 vk::vkDestroyImageView(this.owner->device, pending, nullptr);
+                discard $*binding;
+                std::free(binding);
                 return false;
             }
 
-            @source->retain_view();
+            binding->source = source;
+            binding->owner = this.owner;
+            binding->shell = &this;
+            retirement_callback invalidate = &rtvk::invalidate_texture_shell;
+            binding->invalidate = invalidate;
+            binding->native = pending;
             @this.release_texture();
-            this.source = source;
-            this.native = pending;
-            this.native_image = source->image;
-            this.native_format = source->format;
-            this.native_aspect = aspect;
-            this.width = source->width;
-            this.height = source->height;
-            this.depth = source->depth;
+            {
+                submission_guard lock(@this.owner->texture_binding_lock);
+                @source->attach_binding(binding);
+                this.binding = binding;
+                this.source = source;
+                this.native = pending;
+                this.native_image = source->image;
+                this.native_format = source->format;
+                this.native_aspect = aspect;
+                this.width = source->width;
+                this.height = source->height;
+                this.depth = source->depth;
+                std::atomic::store<u32>(@this.valid_state, 1);
+            }
             return true;
         }
 
-      private:
-        fn release_texture(mut this) {
-            vk::vkDestroyImageView(this.owner->device, this.native, nullptr);
-            if (this.source != nullptr) {
-                @this.source->release_view();
-            }
+        // Caller holds the texture binding lock; this does not destroy
+        // either the logical shell or the native payload.
+        fn invalidate_binding(mut this) {
+            std::atomic::store<u32>(@this.valid_state, 0);
+            this.binding = nullptr;
             this.source = nullptr;
             this.last_use = 0;
             this.native = nullptr;
@@ -180,8 +207,27 @@ namespace rtvk {
             this.depth = 0;
         }
 
+      private:
+        fn release_texture(mut this) {
+            mut texture_view_binding* old;
+            {
+                submission_guard lock(@this.owner->texture_binding_lock);
+                old = this.binding;
+                if (old != nullptr) {
+                    @old->source->detach_binding(old);
+                    old->shell = nullptr;
+                }
+                @this.invalidate_binding();
+            }
+            // Explicit rebinding waits for old use; shell finalizers are
+            // invoked only after their own last-use timeline is complete.
+            if (old != nullptr) { finalize_texture_binding(old); }
+        }
+
         mut context* owner;
         mut texture* source;
+        mut texture_view_binding* binding;
+        u32 valid_state;
         vk::ImageView native;
         vk::Image native_image;
         vk::Format native_format;
@@ -226,4 +272,12 @@ namespace rtvk {
 
 namespace rtvk {
     export fn finalize_retired_texture_view(mut void* address) -> void { destroy_retired<texture_view>(address); }
+}
+
+
+namespace rtvk {
+    export fn invalidate_texture_shell(mut void* address) -> void {
+        mut texture_view* view = (mut texture_view*)address;
+        @view->invalidate_binding();
+    }
 }

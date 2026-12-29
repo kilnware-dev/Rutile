@@ -1,5 +1,6 @@
 import "rutile.cb";
 import "context/main.cb";
+import "context/synchronization.cb";
 import "error.cb";
 
 import "resource/resource.cb";
@@ -83,7 +84,12 @@ export extern "C" fn rtTextureViewDestroy(rt_texture_view view) -> void {
 export extern "C" fn rtTextureViewExtent(rt_texture_view view) -> rt_extent_3d {
     rtvk::clear_error();
     mut rtvk::texture_view* resource = rtvk::checked_texture_view(view);
-    if (resource != nullptr) { return resource->extent(); }
+    if (resource != nullptr) {
+        mut rtvk::context* ctx = rtvk::get_current_context();
+        rtvk::submission_guard lock(@ctx->texture_binding_lock);
+        if (resource->valid()) { return resource->extent(); }
+        rtvk::set_error(rt_error::improper_usage, "texture view is unbound or its texture was destroyed");
+    }
     rt_extent_3d empty;
     return empty;
 }

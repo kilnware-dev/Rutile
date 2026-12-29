@@ -1,5 +1,6 @@
 import "rutile.cb";
 import "context/main.cb";
+import "context/synchronization.cb";
 import "error.cb";
 
 import "resource/image.cb";
@@ -125,6 +126,23 @@ namespace rtvk {
         return vk_check(vk::vkBindImageMemory(ctx.device, image, memory, 0), "bind texture image memory");
     }
 
+    export class texture;
+    export fn finalize_texture_binding(mut void* address) -> void;
+
+    // A native view binding owns one reference to image storage, independent
+    // of the user-visible view shell. Destroying a texture invalidates shells
+    // immediately and retires these bindings at their last submitted use.
+    export class texture_view_binding {
+        mut texture_view_binding* next;
+        mut texture* source;
+        mut context* owner;
+        mut void* shell;
+        retirement_callback invalidate;
+        vk::ImageView native;
+        u64 last_use;
+        resource_lifetime lifetime;
+    }
+
     export class texture : public image_base {
         fn texture(mut context& ctx) : this.owner = &ctx {
             discard std::atomic::fetch_add<u64>(@ctx.live_textures, 1);
@@ -172,7 +190,54 @@ namespace rtvk {
         fn retired(this) -> bool { return this.lifetime.retired(); }
 
         fn retire(mut this) {
-            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+            // Queue lowering and native submission use this same lock. No
+            // new submit can observe a valid attachment after invalidation.
+            submission_guard submit(@this.owner->queue_lock);
+            if (!@this.lifetime.retire()) { return; }
+            mut texture_view_binding* invalidated;
+            {
+                submission_guard lock(@this.owner->texture_binding_lock);
+                invalidated = this.bindings;
+                this.bindings = nullptr;
+                mut texture_view_binding* binding = invalidated;
+                while (binding != nullptr) {
+                    binding->invalidate(binding->shell);
+                    binding->shell = nullptr;
+                    binding = binding->next;
+                }
+            }
+            // Finalizers can cascade through other views, so never enqueue
+            // or invoke them while holding the binding-list lock.
+            while (invalidated != nullptr) {
+                mut texture_view_binding* binding = invalidated;
+                invalidated = binding->next;
+                binding->next = nullptr;
+                retirement_callback finalize = &rtvk::finalize_texture_binding;
+                @this.owner->enqueue_retired(&binding->lifetime, binding, finalize, binding->last_use);
+            }
+            @this.release_lifetime();
+        }
+
+        // All list mutations require the context binding lock.
+        fn attach_binding(mut this, mut texture_view_binding* binding) {
+            @this.retain_view();
+            binding->next = this.bindings;
+            this.bindings = binding;
+        }
+
+        fn detach_binding(mut this, mut texture_view_binding* binding) {
+            mut texture_view_binding* previous = nullptr;
+            mut texture_view_binding* node = this.bindings;
+            while (node != nullptr) {
+                if (node == binding) {
+                    if (previous == nullptr) { this.bindings = node->next; }
+                    else { previous->next = node->next; }
+                    node->next = nullptr;
+                    return;
+                }
+                previous = node;
+                node = node->next;
+            }
         }
 
         fn release_lifetime(mut this) {
@@ -245,6 +310,7 @@ namespace rtvk {
 
         mut context* owner;
         vk::DeviceMemory memory;
+        mut texture_view_binding* bindings;
         u64 views;
         resource_lifetime lifetime;
         u64 recordings;
@@ -269,4 +335,15 @@ namespace rtvk {
 
 namespace rtvk {
     export fn finalize_retired_texture(mut void* address) -> void { destroy_retired<texture>(address); }
+}
+
+
+namespace rtvk {
+    export fn finalize_texture_binding(mut void* address) -> void {
+        mut texture_view_binding* binding = (mut texture_view_binding*)address;
+        vk::vkDestroyImageView(binding->owner->device, binding->native, nullptr);
+        @binding->source->release_view();
+        discard $*binding;
+        std::free(binding);
+    }
 }

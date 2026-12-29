@@ -31,7 +31,12 @@ export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_locat
     }
     mut rtvk::swapchain* presentation = target->presentation_owner();
     if (presentation == nullptr) {
-        return rtvk::to_handle<rt_texture_view, rtvk::texture_view>(target->color_view());
+        mut rtvk::texture_view* color = target->color_view();
+        if (color != nullptr && !color->valid()) {
+            rtvk::set_error(rt_error::improper_usage, "framebuffer color attachment is invalidated");
+            return nullptr;
+        }
+        return rtvk::to_handle<rt_texture_view, rtvk::texture_view>(color);
     }
     if (!presentation->acquired || (usize)presentation->index >= presentation->images.size()) {
         rtvk::set_error(rt_error::improper_usage, "framebuffer has no acquired swapchain image");

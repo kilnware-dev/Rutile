@@ -28,7 +28,9 @@ namespace rtvk {
         if (target == nullptr || !target->owned_by(ctx)) { return false; }
         mut swapchain* presentation = target->presentation_owner();
         if (presentation == nullptr) { return target->renderable(); }
+        mut texture_view* depth = presentation->depth_view();
         return !presentation->retired() && presentation->acquired && !presentation->unusable
+            && (depth == nullptr || depth->valid())
             && (usize)presentation->index < presentation->images.size();
     }
 

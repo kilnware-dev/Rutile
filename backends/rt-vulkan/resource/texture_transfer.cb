@@ -158,7 +158,7 @@ namespace rtvk {
 
         fn append_barrier(mut this, context& ctx, mut texture& target, rt_texture_range& range,
                           rt_access& source, rt_access& destination) -> bool {
-            if (!target.owned_by(&ctx) || !whole_texture_range(target, range)) {
+            if (!target.owned_by(&ctx) || target.retired() || !whole_texture_range(target, range)) {
                 set_error(rt_error::improper_usage, "texture barrier requires the entire owned subresource");
                 return false;
             }
@@ -210,7 +210,7 @@ namespace rtvk {
 
         fn append_upload(mut this, mut context& ctx, mut texture& target,
                          rt_texture_range& range, u08* bytes) -> bool {
-            if (!target.owned_by(&ctx) || bytes == nullptr) {
+            if (!target.owned_by(&ctx) || target.retired() || bytes == nullptr) {
                 set_error(rt_error::improper_usage, "invalid texture upload owner or data");
                 return false;
             }

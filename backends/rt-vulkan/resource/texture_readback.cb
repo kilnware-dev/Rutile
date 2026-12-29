@@ -21,39 +21,44 @@ namespace rtvk {
     export fn read_texture_rgba8(mut context& ctx, mut texture_view& view, rt_texture_range& range,
         mut u08* data, usize data_size) -> bool {
         submission_guard readback(@ctx.readback_lock);
-        mut texture* source = view.owned_texture();
-        if (source == nullptr || !view.owned_by(&ctx) || view.format() != vk::Format::eR8G8B8A8Unorm
-            || !source->contents_defined() || source->committed_layout() == vk::ImageLayout::eUndefined
-            || source->committed_stage() == 0) {
-            set_error(rt_error::feature_not_supported, "readback requires defined owned RGBA8 texture");
-            return false;
-        }
-        rt_extent_3d extent = view.extent();
-        if (range.aspects != rt_texture_aspect_flag::texture_aspect_color || range.base_mip != 0
-            || range.mip_count != 1 || range.base_layer != 0 || range.layer_count != 1
-            || range.extent.width == 0 || range.extent.height == 0 || range.extent.depth != 1 || range.offset.depth != 0
-            || range.offset.width > (usize)i32::max || range.offset.height > (usize)i32::max
-            || range.offset.width > extent.width || range.extent.width > extent.width - range.offset.width
-            || range.offset.height > extent.height || range.extent.height > extent.height - range.offset.height
-            || range.extent.width > usize::max / 4 / range.extent.height) {
-            set_error(rt_error::improper_usage, "invalid RGBA8 readback range");
-            return false;
-        }
-        usize size = range.extent.width * range.extent.height * 4;
-        if (data == nullptr || data_size < size) {
-            set_error(rt_error::improper_usage, "invalid RGBA8 readback destination");
-            return false;
-        }
-
-        // A previous failed host wait might have left one native operation
-        // in flight. Its handles remain context-owned until retirement.
-        if (ctx.readback.value != 0) {
-            if (!ctx.wait_value(ctx.readback.value)) { return false; }
-            @ctx.readback.release(ctx.device);
-        }
-        if (!source->wait_for_use()) { return false; }
+        mut usize size;
         {
             submission_guard submission(@ctx.queue_lock);
+            if (!view.valid()) {
+                set_error(rt_error::improper_usage, "texture view is unbound or its texture was destroyed");
+                return false;
+            }
+            mut texture* source = view.owned_texture();
+            if (source == nullptr || !view.owned_by(&ctx) || view.format() != vk::Format::eR8G8B8A8Unorm
+                || !source->contents_defined() || source->committed_layout() == vk::ImageLayout::eUndefined
+                || source->committed_stage() == 0) {
+                set_error(rt_error::feature_not_supported, "readback requires defined owned RGBA8 texture");
+                return false;
+            }
+            rt_extent_3d extent = view.extent();
+            if (range.aspects != rt_texture_aspect_flag::texture_aspect_color || range.base_mip != 0
+                || range.mip_count != 1 || range.base_layer != 0 || range.layer_count != 1
+                || range.extent.width == 0 || range.extent.height == 0 || range.extent.depth != 1 || range.offset.depth != 0
+                || range.offset.width > (usize)i32::max || range.offset.height > (usize)i32::max
+                || range.offset.width > extent.width || range.extent.width > extent.width - range.offset.width
+                || range.offset.height > extent.height || range.extent.height > extent.height - range.offset.height
+                || range.extent.width > usize::max / 4 / range.extent.height) {
+                set_error(rt_error::improper_usage, "invalid RGBA8 readback range");
+                return false;
+            }
+            size = range.extent.width * range.extent.height * 4;
+            if (data == nullptr || data_size < size) {
+                set_error(rt_error::improper_usage, "invalid RGBA8 readback destination");
+                return false;
+            }
+
+            // A previous failed host wait might have left one native operation
+            // in flight. Its handles remain context-owned until retirement.
+            if (ctx.readback.value != 0) {
+                if (!ctx.wait_value(ctx.readback.value)) { return false; }
+                @ctx.readback.release(ctx.device);
+            }
+            if (!source->wait_for_use()) { return false; }
             if (ctx.submission_value() == u64::max) {
                 set_error(rt_error::improper_usage, "queue timeline exhausted");
                 return false;

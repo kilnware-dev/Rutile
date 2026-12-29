@@ -158,7 +158,7 @@ namespace rtvk {
             return;
         }
 
-        if (view == nullptr || view->retired() || !view->owned_by(data.context_owner()) || view->is_borrowed() || view->native_handle() == nullptr) {
+        if (view == nullptr || view->retired() || !view->owned_by(data.context_owner()) || view->is_borrowed() || !view->valid()) {
             set_error(rt_error::improper_usage, "invalid sampled texture view");
             return;
         }

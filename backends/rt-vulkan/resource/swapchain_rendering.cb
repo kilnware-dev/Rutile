@@ -60,7 +60,7 @@ namespace rtvk {
         fn set(mut this, context& ctx, u32 width, u32 height, mut texture_view* view) -> bool {
             if (view == this.view) { return true; }
             if (view != nullptr) {
-                if (!view->owned_by(&ctx) || view->retired() || view->is_borrowed() || view->native_handle() == nullptr
+                if (!view->owned_by(&ctx) || view->retired() || !view->valid() || view->is_borrowed() || view->native_handle() == nullptr
                     || view->aspect() != (u32)vk::ImageAspectFlagBits::eDepth) {
                     set_error(rt_error::improper_usage, "invalid swapchain depth texture view");
                     return false;
