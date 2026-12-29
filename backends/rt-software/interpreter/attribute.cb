@@ -7,7 +7,7 @@ fn attribute_hex_digit(char digit) -> i32 {
     return -1;
 }
 
-fn attribute_hex_valid(std::string_view data) -> bool {
+export fn attribute_hex_valid(std::string_view data) -> bool {
     if (data == "-") { return true; }
     if (data.empty() || (data.size() % 2) != 0) { return false; }
     for (usize index = 0; index < data.size(); ++index) {
@@ -48,7 +48,7 @@ fn attribute_number_valid(std::string_view data, bool floating) -> bool {
     return index == count && (floating == (point || exponent));
 }
 
-fn attribute_payload_valid(ir_attribute_kind kind, std::string_view data) -> bool {
+export fn attribute_payload_valid(ir_attribute_kind kind, std::string_view data) -> bool {
     if (!attribute_hex_valid(data)) { return false; }
     switch (kind) {
         case ir_attribute_kind::null_value: { return data == "-"; }
