@@ -1,5 +1,6 @@
 import "api/swapchain.cb";
 import "resource/resource.cb";
+import "resource/retirement.cb";
 import "resource/handles.cb";
 import "resource/framebuffer_state.cb";
 import "resource/image.cb";
@@ -24,6 +25,8 @@ import <std::limits>;
 import <std::atomic>;
 
 namespace rtvk {
+    export fn finalize_retired_swapchain(mut void* address) -> void;
+
 
     export class swapchain {
         fn swapchain(mut context& ctx)
@@ -40,15 +43,30 @@ namespace rtvk {
         }
 
         fn retain_recording(mut this) {
+            @this.lifetime.retain();
             discard std::atomic::fetch_add<u64>(@this.recordings, 1);
         }
 
         fn release_recording(mut this) {
             discard std::atomic::fetch_sub<u64>(@this.recordings, 1);
+            @this.release_lifetime();
         }
 
         fn recorded(this) -> bool {
             return std::atomic::load(this.recordings) != 0;
+        }
+
+        fn retired(this) -> bool { return this.lifetime.retired(); }
+
+        fn retire(mut this) {
+            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+        }
+
+        fn release_lifetime(mut this) {
+            if (@this.lifetime.release()) {
+                retirement_callback finalize = &rtvk::finalize_retired_swapchain;
+                @this.owner->enqueue_retired(&this.lifetime, &this, finalize, 0);
+            }
         }
 
         fn drain_unused_acquire(mut this) -> bool {
@@ -148,6 +166,7 @@ namespace rtvk {
         bool depth_rendered;
         rt_timepoint rendered;
         u64 last_submission;
+        resource_lifetime lifetime;
         u64 recordings;
         swapchain_depth_attachment depth;
         u64 serial;
@@ -403,21 +422,14 @@ namespace rtvk {
     }
 
     export fn swapchain_destroy(mut context* ctx, mut swapchain* resource) -> void {
-        if (resource == nullptr) {
-            return;
-        }
-        if (ctx == nullptr || !resource->owned_by(ctx)) {
+        clear_error();
+        if (resource == nullptr) { return; }
+        if (ctx == nullptr || !resource->owned_by(ctx) || resource->retired()) {
             set_error(rt_error::improper_usage, "swapchain belongs to another context");
             return;
         }
-        if (resource->recorded()) {
-            set_error(rt_error::improper_usage, "swapchain is retained by a recorded command buffer");
-            return;
-        }
-        clear_error();
         if (!@resource->close_images()) { return; }
-        discard $*resource;
-        std::free(resource);
+        @resource->retire();
     }
 
     export fn swapchain_resize(
@@ -427,11 +439,15 @@ namespace rtvk {
         u32 height
     ) -> bool {
         clear_error();
-        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
+        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
             set_error(rt_error::improper_usage, "null swapchain");
             return false;
         }
         return @resource->resize(width, height);
     }
 
+}
+
+namespace rtvk {
+    export fn finalize_retired_swapchain(mut void* address) -> void { destroy_retired<swapchain>(address); }
 }

@@ -151,12 +151,13 @@ namespace rtvk {
         }
 
         if (ctx == nullptr || cb == nullptr || queue == nullptr ||
-            !queue->owned_by(ctx) || !cb->owned_by(ctx)) {
+            !queue->owned_by(ctx) || !cb->owned_by(ctx) || cb->retired()) {
             set_error(rt_error::improper_usage, std::string_view("invalid queue submission"));
             return (rt_timepoint)0;
         }
 
         mut rtvk::context& c = *ctx;
+        @c.collect_retired();
         submission_guard lock(@c.queue_lock);
         mut rtvk::command_buffer& data = *cb;
         if (c.submission_value() == u64::max) {
@@ -249,7 +250,9 @@ namespace rtvk {
             return false;
         }
         rtvk::context& c = *ctx;
-        return c.reached((u64)timepoint);
+        bool reached = c.reached((u64)timepoint);
+        @ctx->collect_retired();
+        return reached;
     }
 
     export fn timepoint_wait_public(mut rtvk::context* ctx, rt_timepoint timepoint) -> void {
@@ -257,7 +260,7 @@ namespace rtvk {
             set_error(rt_error::improper_usage, "invalid context");
             return;
         }
-        discard ctx->wait_value((u64)timepoint);
+        if (ctx->wait_value((u64)timepoint)) { @ctx->collect_retired((u64)timepoint); }
     }
 
     export fn virtual_queue_wait(

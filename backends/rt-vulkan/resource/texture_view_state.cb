@@ -5,6 +5,7 @@ import "error.cb";
 import "resource/image.cb";
 import "resource/texture_storage.cb";
 import "resource/resource.cb";
+import "resource/retirement.cb";
 import "resource/handles.cb";
 
 import <std::atomic>;
@@ -13,6 +14,8 @@ import <std::memory>;
 import "vk/vulkan.cb";
 
 namespace rtvk {
+    export fn finalize_retired_texture_view(mut void* address) -> void;
+
 
     // An ordinary view owns its native image view and retains its texture.
     // A swapchain color view is a borrowed handle owned by that generation.
@@ -59,14 +62,39 @@ namespace rtvk {
             return result;
         }
 
-        fn retain_attachment(mut this) { discard std::atomic::fetch_add<u64>(@this.attachments, 1); }
+        fn retain_attachment(mut this) {
+            @this.lifetime.retain();
+            discard std::atomic::fetch_add<u64>(@this.attachments, 1);
+        }
 
-        fn release_attachment(mut this) { discard std::atomic::fetch_sub<u64>(@this.attachments, 1); }
+        fn release_attachment(mut this) {
+            discard std::atomic::fetch_sub<u64>(@this.attachments, 1);
+            @this.release_lifetime();
+        }
 
         fn attached(this) -> bool { return std::atomic::load(this.attachments) != 0; }
 
-        fn retain_recording(mut this) { discard std::atomic::fetch_add<u64>(@this.recordings, 1); }
-        fn release_recording(mut this) { discard std::atomic::fetch_sub<u64>(@this.recordings, 1); }
+        fn retired(this) -> bool { return this.lifetime.retired(); }
+
+        fn retire(mut this) {
+            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+        }
+
+        fn release_lifetime(mut this) {
+            if (@this.lifetime.release()) {
+                retirement_callback finalize = &rtvk::finalize_retired_texture_view;
+                @this.owner->enqueue_retired(&this.lifetime, &this, finalize, this.last_use);
+            }
+        }
+
+        fn retain_recording(mut this) {
+            @this.lifetime.retain();
+            discard std::atomic::fetch_add<u64>(@this.recordings, 1);
+        }
+        fn release_recording(mut this) {
+            discard std::atomic::fetch_sub<u64>(@this.recordings, 1);
+            @this.release_lifetime();
+        }
         fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
         fn wait_for_use(this) -> bool {
@@ -74,6 +102,7 @@ namespace rtvk {
         }
 
         fn mark_used(mut this, u64 value) {
+            this.last_use = value;
             if (this.source != nullptr) {
                 @this.source->mark_used(value);
             }
@@ -89,7 +118,7 @@ namespace rtvk {
                 @this.release_texture();
                 return true;
             }
-            if (!source->owned_by(this.owner) || source->image == nullptr) {
+            if (!source->owned_by(this.owner) || source->retired() || source->image == nullptr) {
                 set_error(rt_error::improper_usage, "texture has no storage or belongs to another context");
                 return false;
             }
@@ -141,6 +170,7 @@ namespace rtvk {
                 @this.source->release_view();
             }
             this.source = nullptr;
+            this.last_use = 0;
             this.native = nullptr;
             this.native_image = nullptr;
             this.native_format = vk::Format::eUndefined;
@@ -160,14 +190,16 @@ namespace rtvk {
         u32 height;
         u32 depth;
         u64 attachments;
+        resource_lifetime lifetime;
         u64 recordings;
+        u64 last_use;
         bool borrowed;
     }
 
     export fn checked_texture_view(rt_texture_view handle) -> mut texture_view* {
         mut texture_view* result = from_handle<texture_view, rt_texture_view>(handle);
         mut context* ctx = get_current_context();
-        if (result == nullptr || ctx == nullptr || !result->owned_by(ctx)) {
+        if (result == nullptr || ctx == nullptr || !result->owned_by(ctx) || result->retired()) {
             set_error(rt_error::improper_usage, "invalid texture view context");
             return nullptr;
         }
@@ -190,4 +222,8 @@ namespace rtvk {
         std::free(view);
     }
 
+}
+
+namespace rtvk {
+    export fn finalize_retired_texture_view(mut void* address) -> void { destroy_retired<texture_view>(address); }
 }

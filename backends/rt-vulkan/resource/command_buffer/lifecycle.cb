@@ -64,12 +64,15 @@ namespace rtvk {
             return;
         }
 
-        discard $*cb;
-        std::free(cb);
+        @cb->retire();
     }
 
     export fn command_buffer_reset(mut rtvk::command_buffer& data) -> void {
         clear_error();
+        if (data.retained() || data.retired()) {
+            set_error(rt_error::improper_usage, "command buffer is retired or retained by another recording");
+            return;
+        }
         command_buffer_release_resources(@data);
         command_buffer_reset_state(@data);
     }
@@ -86,6 +89,10 @@ namespace rtvk {
 
     export fn command_buffer_begin(mut rtvk::command_buffer& data, rt_command_buffer_mode mode) -> void {
         clear_error();
+        if (data.retired() || data.retained()) {
+            set_error(rt_error::improper_usage, "command buffer is retired or retained by another recording");
+            return;
+        }
         if (data.recording) {
             set_error(rt_error::improper_usage, std::string_view("already recording"));
             return;
@@ -166,7 +173,7 @@ namespace rtvk {
             return;
         }
 
-        if (secondary == nullptr || !secondary->owned_by(data.context_owner())) {
+        if (secondary == nullptr || secondary->retired() || !secondary->owned_by(data.context_owner())) {
             set_error(rt_error::improper_usage, "invalid secondary context");
             return;
         }
@@ -184,6 +191,7 @@ namespace rtvk {
         mut rtvk::ir_execute* payload = (mut rtvk::ir_execute*)command_payload(record);
         discard new rtvk::ir_execute() @ (payload);
         payload->secondary = secondary;
+        @secondary->retain_parent();
         data.requires_full_lowering = true;
     }
 

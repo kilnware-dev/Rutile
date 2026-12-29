@@ -25,7 +25,7 @@ namespace rtvk {
             return;
         }
 
-        if (program == nullptr) {
+        if (program == nullptr || !program->owned_by(data.context_owner()) || program->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null program"));
             return;
         }
@@ -112,7 +112,7 @@ namespace rtvk {
             return;
         }
 
-        if (buffer == nullptr) {
+        if (buffer == nullptr || !buffer->owned_by(data.context_owner()) || buffer->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null buffer"));
             return;
         }
@@ -158,7 +158,7 @@ namespace rtvk {
             return;
         }
 
-        if (view == nullptr || !view->owned_by(data.context_owner()) || view->is_borrowed() || view->native_handle() == nullptr) {
+        if (view == nullptr || view->retired() || !view->owned_by(data.context_owner()) || view->is_borrowed() || view->native_handle() == nullptr) {
             set_error(rt_error::improper_usage, "invalid sampled texture view");
             return;
         }
@@ -204,7 +204,7 @@ namespace rtvk {
             return;
         }
 
-        if (sampler == nullptr || !sampler->owned_by(data.context_owner()) || sampler->native_handle() == nullptr) {
+        if (sampler == nullptr || sampler->retired() || !sampler->owned_by(data.context_owner()) || sampler->native_handle() == nullptr) {
             set_error(rt_error::improper_usage, std::string_view("invalid sampler context"));
             return;
         }
@@ -247,7 +247,7 @@ namespace rtvk {
             return;
         }
 
-        if (buffer == nullptr) {
+        if (buffer == nullptr || !buffer->owned_by(data.context_owner()) || buffer->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null buffer"));
             return;
         }
@@ -294,7 +294,7 @@ namespace rtvk {
             return;
         }
 
-        if (buffer == nullptr) {
+        if (buffer == nullptr || !buffer->owned_by(data.context_owner()) || buffer->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null buffer"));
             return;
         }
@@ -307,6 +307,7 @@ namespace rtvk {
         mut rtvk::ir_index_buffer* payload = (mut rtvk::ir_index_buffer*)command_payload(record);
         discard new rtvk::ir_index_buffer() @ (payload);
         payload->buffer = buffer;
+        @buffer->retain_recording();
         mut rt_buffer_range& dest_range = payload->range;
         dest_range.size = range.size;
         dest_range.offset = range.offset;

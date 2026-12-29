@@ -28,7 +28,7 @@ namespace rtvk {
         if (target == nullptr || !target->owned_by(ctx)) { return false; }
         mut swapchain* presentation = target->presentation_owner();
         if (presentation == nullptr) { return target->renderable(); }
-        return presentation->acquired && !presentation->unusable
+        return !presentation->retired() && presentation->acquired && !presentation->unusable
             && (usize)presentation->index < presentation->images.size();
     }
 

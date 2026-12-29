@@ -15,14 +15,15 @@ export extern "C" fn rtFramebufferCreate() -> rt_framebuffer {
 }
 
 export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {
+    rtvk::clear_error();
     if (framebuffer == nullptr) { return; }
-    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer);
     if (target != nullptr) { rtvk::framebuffer_destroy(target); }
 }
 
 export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view {
     rtvk::clear_error();
-    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer);
     if (target == nullptr) { return nullptr; }
     if (location != nullptr) {
         rtvk::set_error(rt_error::feature_not_supported, "only the default color attachment is supported");
@@ -41,7 +42,7 @@ export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_locat
 
 export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void {
     rtvk::clear_error();
-    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer);
     if (target == nullptr) { return; }
     if (location != nullptr) {
         rtvk::set_error(rt_error::feature_not_supported, "only the default color attachment is supported");
@@ -61,7 +62,7 @@ export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_te
 
 export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
     rtvk::clear_error();
-    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    mut rtvk::framebuffer* target = checked_framebuffer_public(framebuffer);
     if (target == nullptr) { return; }
     mut rtvk::texture_view* depth = nullptr;
     if (view != nullptr) {
@@ -89,4 +90,17 @@ export extern "C" fn rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_
     if (rtvk::checked_framebuffer(framebuffer) != nullptr) {
         rtvk::set_error(rt_error::feature_not_supported, "stencil attachments not supported");
     }
+}
+
+
+fn checked_framebuffer_public(rt_framebuffer framebuffer) -> mut rtvk::framebuffer* {
+    mut rtvk::framebuffer* target = rtvk::checked_framebuffer(framebuffer);
+    if (target != nullptr) {
+        mut rtvk::swapchain* owner = target->presentation_owner();
+        if (owner != nullptr && owner->retired()) {
+            rtvk::set_error(rt_error::improper_usage, "retired swapchain framebuffer");
+            return nullptr;
+        }
+    }
+    return target;
 }

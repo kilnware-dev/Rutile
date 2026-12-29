@@ -4,6 +4,7 @@ import "error.cb";
 
 import "resource/handles.cb";
 import "resource/resource.cb";
+import "resource/retirement.cb";
 import "resource/texture_view_state.cb";
 import "resource/texture_transfer.cb";
 import "resource/uniform_submission.cb";
@@ -15,6 +16,8 @@ import <std::memory>;
 import "vk/vulkan.cb";
 
 namespace rtvk {
+    export fn finalize_retired_framebuffer(mut void* address) -> void;
+
 
     export class swapchain;
 
@@ -70,8 +73,27 @@ namespace rtvk {
             return true;
         }
 
-        fn retain_recording(mut this) { discard std::atomic::fetch_add<u64>(@this.recordings, 1); }
-        fn release_recording(mut this) { discard std::atomic::fetch_sub<u64>(@this.recordings, 1); }
+        fn retired(this) -> bool { return this.lifetime.retired(); }
+
+        fn retire(mut this) {
+            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+        }
+
+        fn release_lifetime(mut this) {
+            if (@this.lifetime.release()) {
+                retirement_callback finalize = &rtvk::finalize_retired_framebuffer;
+                @this.owner->enqueue_retired(&this.lifetime, &this, finalize, this.last_submission);
+            }
+        }
+
+        fn retain_recording(mut this) {
+            @this.lifetime.retain();
+            discard std::atomic::fetch_add<u64>(@this.recordings, 1);
+        }
+        fn release_recording(mut this) {
+            discard std::atomic::fetch_sub<u64>(@this.recordings, 1);
+            @this.release_lifetime();
+        }
         fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
         fn wait_for_use(this) -> bool { return this.owner->wait_value(this.last_submission); }
@@ -145,7 +167,7 @@ namespace rtvk {
         fn valid_attachment(this, texture_view* view, vk::Format format,
             vk::ImageAspectFlags aspect, texture_view* other) -> bool {
             if (view == nullptr) { return true; }
-            if (!view->owned_by(this.owner) || view->is_borrowed()
+            if (!view->owned_by(this.owner) || view->retired() || view->is_borrowed()
                 || view->native_handle() == nullptr || view->image_handle() == nullptr
                 || view->format() != format || view->aspect() != aspect) {
                 set_error(rt_error::improper_usage, "invalid offscreen framebuffer attachment view");
@@ -171,13 +193,14 @@ namespace rtvk {
         mut swapchain* presentation;
         mut texture_view* color;
         mut texture_view* depth;
+        resource_lifetime lifetime;
         u64 recordings;
     }
 
     export fn checked_framebuffer(rt_framebuffer handle) -> mut framebuffer* {
         mut framebuffer* result = from_handle<framebuffer, rt_framebuffer>(handle);
         mut context* ctx = get_current_context();
-        if (result == nullptr || ctx == nullptr || !result->owned_by(ctx)) {
+        if (result == nullptr || ctx == nullptr || !result->owned_by(ctx) || result->retired()) {
             set_error(rt_error::improper_usage, "invalid framebuffer context");
             return nullptr;
         }
@@ -204,13 +227,15 @@ namespace rtvk {
     }
 
     export fn framebuffer_destroy(mut framebuffer* resource) {
-        if (resource->presentation_owner() != nullptr || resource->recorded()) {
-            set_error(rt_error::improper_usage, "framebuffer is borrowed or retained by recorded commands");
+        if (resource->presentation_owner() != nullptr) {
+            set_error(rt_error::improper_usage, "framebuffer is borrowed");
             return;
         }
-        if (!resource->wait_for_use() && error() != rt_error::device_lost) { return; }
-        discard $*resource;
-        std::free(resource);
+        @resource->retire();
     }
 
+}
+
+namespace rtvk {
+    export fn finalize_retired_framebuffer(mut void* address) -> void { destroy_retired<framebuffer>(address); }
 }

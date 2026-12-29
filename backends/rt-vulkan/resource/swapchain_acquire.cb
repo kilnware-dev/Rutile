@@ -21,7 +21,7 @@ namespace rtvk {
         mut rt_swapchain_acquire_result result;
         result.framebuffer = nullptr;
         result.timepoint = (rt_timepoint)0;
-        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
+        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
             set_error(rt_error::improper_usage, "null swapchain");
             return result;
         }

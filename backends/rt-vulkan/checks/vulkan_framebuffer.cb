@@ -135,15 +135,16 @@ namespace vulkan_framebuffer_checks {
         @target->retain_recording();
         if (@target->set_color_view(nullptr) || !color_view.attached()) { return 11; }
         rtvk::clear_error();
-        rtvk::framebuffer_destroy(target);
-        if (rtvk::error() != rt_error::improper_usage || ctx.live_framebuffers != 1) { return 12; }
-        rtvk::clear_error();
-        @target->release_recording();
         ctx.submitted = 5;
         @target->mark_used(5);
-        if (!@target->set_depth_view(nullptr) || depth_view.attached() || timeline_waits != 1) { return 13; }
         rtvk::framebuffer_destroy(target);
-        if (ctx.live_framebuffers != 0 || color_view.attached() || timeline_waits != 2 || pools_destroyed != 2) { return 14; }
+        if (rtvk::error() != rt_error::success || ctx.live_framebuffers != 1 || !color_view.attached()) { return 12; }
+        @target->release_recording();
+        @ctx.collect_retired(4);
+        if (ctx.live_framebuffers != 1 || !depth_view.attached() || timeline_waits != 0) { return 13; }
+        @ctx.collect_retired(5);
+        if (ctx.live_framebuffers != 0 || color_view.attached() || depth_view.attached()
+            || timeline_waits != 0 || pools_destroyed != 2) { return 14; }
 
         rtvk::swapchain presentation(@ctx);
         if (presentation.frame.presentation_owner() != &presentation || !presentation.frame.owned_by(&ctx)

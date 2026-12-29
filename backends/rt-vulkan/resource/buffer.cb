@@ -3,6 +3,7 @@ import "context/main.cb";
 import "error.cb";
 import "resource/handles.cb";
 import "resource/resource.cb";
+import "resource/retirement.cb";
 import "vk/vulkan.cb";
 import <std::atomic>;
 import <std::memory>;
@@ -13,6 +14,7 @@ export extern "C" fn rtBufferCreate() -> rt_buffer {
 }
 
 export extern "C" fn rtBufferDestroy(rt_buffer handle) -> void {
+    rtvk::clear_error();
     rtvk::buffer_destroy(rtvk::from_handle<rtvk::buffer, rt_buffer>(handle));
 }
 
@@ -44,6 +46,8 @@ export extern "C" fn rtBufferUnmap(rt_buffer handle) -> void {
 }
 
 namespace rtvk {
+    export fn finalize_retired_buffer(mut void* address) -> void;
+
 
     // One allocation owned by a buffer. No implicit copies of native handles.
     class buffer_storage {
@@ -144,12 +148,27 @@ namespace rtvk {
             return this.owner == ctx;
         }
 
+        fn retired(this) -> bool { return this.lifetime.retired(); }
+
+        fn retire(mut this) {
+            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+        }
+
+        fn release_lifetime(mut this) {
+            if (@this.lifetime.release()) {
+                retirement_callback finalize = &rtvk::finalize_retired_buffer;
+                @this.owner->enqueue_retired(&this.lifetime, &this, finalize, this.last_use);
+            }
+        }
+
         fn retain_recording(mut this) {
+            @this.lifetime.retain();
             discard std::atomic::fetch_add<u64>(@this.recordings, 1);
         }
 
         fn release_recording(mut this) {
             discard std::atomic::fetch_sub<u64>(@this.recordings, 1);
+            @this.release_lifetime();
         }
 
         fn recorded(this) -> bool {
@@ -284,13 +303,14 @@ namespace rtvk {
         mut context* owner;
         std::unique<buffer_storage> storage;
         u64 last_use;
+        resource_lifetime lifetime;
         u64 recordings;
     }
 
     export fn checked_buffer(rt_buffer handle) -> mut buffer* {
         mut buffer* resource = from_handle<buffer, rt_buffer>(handle);
         mut context* ctx = get_current_context();
-        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
+        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
             set_error(rt_error::improper_usage, "invalid buffer or context");
             return nullptr;
         }
@@ -315,17 +335,15 @@ namespace rtvk {
     export fn buffer_destroy(mut buffer* resource) {
         if (resource == nullptr) { return; }
         mut context* ctx = get_current_context();
-        if (ctx == nullptr || !resource->owned_by(ctx)) {
+        if (ctx == nullptr || !resource->owned_by(ctx) || resource->retired()) {
             set_error(rt_error::improper_usage, "invalid buffer context");
             return;
         }
-        if (resource->recorded()) {
-            set_error(rt_error::improper_usage, "buffer is retained by a recorded command buffer");
-            return;
-        }
-        if (!resource->wait_for_use() && error() != rt_error::device_lost) { return; }
-        discard $*resource;
-        std::free(resource);
+        @resource->retire();
     }
 
+}
+
+namespace rtvk {
+    export fn finalize_retired_buffer(mut void* address) -> void { destroy_retired<buffer>(address); }
 }

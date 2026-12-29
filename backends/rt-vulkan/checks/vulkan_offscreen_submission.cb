@@ -166,7 +166,10 @@ namespace vulkan_offscreen_submission_checks {
             || waits != 1 || !valid || barriers != 6 || rendering_begins != 3 || rendering_ends != 3) { return 7; }
         rtvk::command_buffer_reset(@commands);
         rtvk::framebuffer_destroy(target);
-        if (ctx.live_framebuffers != 0 || color_view.attached() || depth_view.attached() || waits != 2 || !valid) { return 8; }
+        @ctx.collect_retired(1);
+        if (ctx.live_framebuffers != 1 || !color_view.attached() || waits != 1) { return 8; }
+        @ctx.collect_retired(2);
+        if (ctx.live_framebuffers != 0 || color_view.attached() || depth_view.attached() || waits != 1 || !valid) { return 9; }
         return 0;
     }
 
@@ -189,6 +192,7 @@ namespace vulkan_offscreen_submission_checks {
         vk::vkCmdEndRendering = &check_vulkan_offscreen_submission_end_render;
         vk::vkQueueSubmit = &check_vulkan_offscreen_submission_submit;
         vk::vkWaitSemaphores = &check_vulkan_offscreen_submission_wait_semaphore;
+        vk::vkGetSemaphoreCounterValue = nullptr;
         return exercise(@ctx);
     }
 

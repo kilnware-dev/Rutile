@@ -3,6 +3,7 @@ import "context/main.cb";
 import "error.cb";
 
 import "resource/resource.cb";
+import "resource/retirement.cb";
 import "resource/handles.cb";
 import "resource/program_pipeline.cb";
 import "resource/uniform_submission.cb";
@@ -17,6 +18,8 @@ import <std::error>;
 import "vk/vulkan.cb";
 
 namespace rtvk {
+    export fn finalize_retired_program(mut void* address) -> void;
+
 
     class vertex_attribute {
         std::string name;
@@ -62,12 +65,27 @@ namespace rtvk {
             return this.owner == ctx;
         }
 
+        fn retired(this) -> bool { return this.lifetime.retired(); }
+
+        fn retire(mut this) {
+            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+        }
+
+        fn release_lifetime(mut this) {
+            if (@this.lifetime.release()) {
+                retirement_callback finalize = &rtvk::finalize_retired_program;
+                @this.owner->enqueue_retired(&this.lifetime, &this, finalize, this.last_use);
+            }
+        }
+
         fn retain_recording(mut this) {
+            @this.lifetime.retain();
             discard std::atomic::fetch_add<u64>(@this.recordings, 1);
         }
 
         fn release_recording(mut this) {
             discard std::atomic::fetch_sub<u64>(@this.recordings, 1);
+            @this.release_lifetime();
         }
 
         fn recorded(this) -> bool {
@@ -462,6 +480,7 @@ namespace rtvk {
         u32 uniform_binding;
         vk::Pipeline pipeline;
         u64 last_use;
+        resource_lifetime lifetime;
         u64 recordings;
         vk::Format pipeline_format;
         vk::Format pipeline_depth_format;
@@ -470,11 +489,15 @@ namespace rtvk {
     export fn checked_program(rt_program handle) -> mut program* {
         mut program* resource = from_handle<program, rt_program>(handle);
         mut context* ctx = get_current_context();
-        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
+        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx) || resource->retired()) {
             set_error(rt_error::improper_usage, "invalid shader program");
             return nullptr;
         }
         return resource;
     }
 
+}
+
+namespace rtvk {
+    export fn finalize_retired_program(mut void* address) -> void { destroy_retired<program>(address); }
 }

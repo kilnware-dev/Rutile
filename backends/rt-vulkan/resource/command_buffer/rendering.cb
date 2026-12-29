@@ -21,7 +21,7 @@ namespace rtvk {
             return;
         }
 
-        if (!framebuffer_ready(data.context_owner(), target)) {
+        if (target == nullptr || target->retired() || !framebuffer_ready(data.context_owner(), target)) {
             set_error(rt_error::improper_usage, "framebuffer is invalid, unacquired or belongs to another context");
             return;
         }

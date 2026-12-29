@@ -1,0 +1,45 @@
+import <std::atomic>;
+import <std::memory>;
+
+namespace rtvk {
+    // All dependents own a reference to the resource. The public handle holds
+    // the initial reference; retiring it relinquishes exactly that reference.
+    // The final reference transfers the embedded node to the context's queue.
+    export using retirement_callback = (fn(mut void*) -> void)*;
+
+    export class resource_lifetime {
+        fn resource_lifetime() : this.references = 1 {}
+
+        fn retain(mut this) {
+            discard std::atomic::fetch_add<u64>(@this.references, 1);
+        }
+
+        fn release(mut this) -> bool {
+            return std::atomic::fetch_sub<u64>(@this.references, 1) == 1;
+        }
+
+        fn retire(mut this) -> bool {
+            return std::atomic::exchange<u32>(@this.retired_owner, 1) == 0;
+        }
+
+        fn retired(this) -> bool {
+            return std::atomic::load(this.retired_owner) != 0;
+        }
+
+        mut resource_lifetime* next;
+        mut void* resource;
+        retirement_callback finalize;
+        u64 completion;
+
+      private:
+        u64 references;
+        u32 retired_owner;
+    }
+
+    export template<typename T>
+    fn destroy_retired(mut void* address) {
+        mut T* resource = (mut T*)address;
+        discard $*resource;
+        std::free(resource);
+    }
+}

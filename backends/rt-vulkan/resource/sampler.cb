@@ -4,6 +4,7 @@ import "error.cb";
 
 import "resource/handles.cb";
 import "resource/resource.cb";
+import "resource/retirement.cb";
 
 import <std::atomic>;
 import <std::memory>;
@@ -11,6 +12,8 @@ import <std::memory>;
 import "vk/vulkan.cb";
 
 namespace rtvk {
+    export fn finalize_retired_sampler(mut void* address) -> void;
+
 
     export class sampler {
         fn sampler(mut context& ctx) : this.owner = &ctx {
@@ -35,8 +38,27 @@ namespace rtvk {
 
         fn owned_by(this, context* ctx) -> bool { return this.owner == ctx; }
         fn native_handle(this) -> vk::Sampler { return this.native; }
-        fn retain_recording(mut this) { discard std::atomic::fetch_add<u64>(@this.recordings, 1); }
-        fn release_recording(mut this) { discard std::atomic::fetch_sub<u64>(@this.recordings, 1); }
+        fn retired(this) -> bool { return this.lifetime.retired(); }
+
+        fn retire(mut this) {
+            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+        }
+
+        fn release_lifetime(mut this) {
+            if (@this.lifetime.release()) {
+                retirement_callback finalize = &rtvk::finalize_retired_sampler;
+                @this.owner->enqueue_retired(&this.lifetime, &this, finalize, this.last_use);
+            }
+        }
+
+        fn retain_recording(mut this) {
+            @this.lifetime.retain();
+            discard std::atomic::fetch_add<u64>(@this.recordings, 1);
+        }
+        fn release_recording(mut this) {
+            discard std::atomic::fetch_sub<u64>(@this.recordings, 1);
+            @this.release_lifetime();
+        }
         fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
         fn mark_used(mut this, u64 value) { this.last_use = value; }
         fn wait_for_use(this) -> bool { return this.owner->wait_value(this.last_use); }
@@ -123,6 +145,7 @@ namespace rtvk {
         mut context* owner;
         vk::Sampler native;
         vk::SamplerCreateInfo settings;
+        resource_lifetime lifetime;
         u64 recordings;
         u64 last_use;
     }
@@ -149,7 +172,7 @@ namespace rtvk {
     export fn checked_sampler(rt_sampler handle) -> mut sampler* {
         mut sampler* resource = from_handle<sampler, rt_sampler>(handle);
         mut context* ctx = get_current_context();
-        if (resource == nullptr || ctx == nullptr || !resource->owned_by(ctx)) {
+        if (resource == nullptr || ctx == nullptr || !resource->owned_by(ctx) || resource->retired()) {
             set_error(rt_error::improper_usage, "invalid sampler context");
             return nullptr;
         }
@@ -186,13 +209,7 @@ export extern "C" fn rtSamplerDestroy(rt_sampler handle) -> void {
     if (handle == nullptr) { return; }
     mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
     if (resource == nullptr) { return; }
-    if (resource->recorded()) {
-        rtvk::set_error(rt_error::improper_usage, "sampler is retained by recorded commands");
-        return;
-    }
-    if (!resource->wait_for_use() && rtvk::error() != rt_error::device_lost) { return; }
-    discard $*resource;
-    std::free(resource);
+    @resource->retire();
 }
 
 export extern "C" fn rtSamplerSetFilter(rt_sampler handle, rt_filter mag, rt_filter min, rt_mip_filter mip) -> void {
@@ -217,4 +234,8 @@ export extern "C" fn rtSamplerSetAnisotropy(rt_sampler handle, f32 value) -> voi
     rtvk::clear_error();
     mut rtvk::sampler* resource = rtvk::checked_sampler(handle);
     if (resource != nullptr) { discard @resource->set_anisotropy(value); }
+}
+
+namespace rtvk {
+    export fn finalize_retired_sampler(mut void* address) -> void { destroy_retired<sampler>(address); }
 }

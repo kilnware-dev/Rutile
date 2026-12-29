@@ -3,6 +3,7 @@ import "error.cb";
 import "vk/vulkan.cb";
 import "platform/main.cb";
 import "resource/readback_state.cb";
+import "resource/retirement.cb";
 import "context/synchronization.cb";
 import "context/presentation_features.cb";
 import <std::memory>;
@@ -93,6 +94,66 @@ namespace rtvk {
         submission_mutex queue_lock;
         submission_mutex readback_lock;
         u64 submitted;
+        submission_mutex retirement_lock;
+        mut resource_lifetime* retired_resources;
+
+        // Native submissions are totally ordered on the context timeline.
+        // The last-use value represents all of a retired object's GPU jobs.
+        // Callbacks run outside the list lock: destroying one resource can
+        // release another resource's final dependency reference.
+        fn collect_retired(mut this, u64 completed) {
+            mut resource_lifetime* ready;
+            {
+                submission_guard lock(@this.retirement_lock);
+                mut resource_lifetime* previous = nullptr;
+                mut resource_lifetime* node = this.retired_resources;
+                while (node != nullptr) {
+                    mut resource_lifetime* next = node->next;
+                    if (node->completion <= completed) {
+                        if (previous == nullptr) { this.retired_resources = next; }
+                        else { previous->next = next; }
+                        node->next = ready;
+                        ready = node;
+                    } else {
+                        previous = node;
+                    }
+                    node = next;
+                }
+            }
+            while (ready != nullptr) {
+                mut resource_lifetime* node = ready;
+                ready = node->next;
+                node->finalize(node->resource);
+            }
+        }
+
+        fn collect_retired(mut this) {
+            @this.collect_retired(0);
+            {
+                submission_guard lock(@this.retirement_lock);
+                if (this.retired_resources == nullptr) { return; }
+            }
+            mut u64 completed = 0;
+            if (this.timeline != nullptr && vk::vkGetSemaphoreCounterValue != nullptr) {
+                vk::Result result = vk::vkGetSemaphoreCounterValue(this.device, this.timeline, &completed);
+                if (result == vk::Result::eErrorDeviceLost) { completed = u64::max; }
+                else if (result != vk::Result::eSuccess) { completed = 0; }
+            }
+            @this.collect_retired(completed);
+        }
+
+        fn enqueue_retired(mut this, mut resource_lifetime* node, mut void* resource,
+            retirement_callback finalize, u64 completion) {
+            node->resource = resource;
+            node->finalize = finalize;
+            node->completion = completion;
+            {
+                submission_guard lock(@this.retirement_lock);
+                node->next = this.retired_resources;
+                this.retired_resources = node;
+            }
+            @this.collect_retired();
+        }
 
         fn submission_value(this) -> u64 {
             return std::atomic::load(this.submitted, std::atomic::order::acquire);
@@ -393,6 +454,12 @@ namespace rtvk {
         submission_guard lock(@lifecycle_lock);
         mut context* ctx = get_current_context();
         if (ctx == nullptr) { return; }
+        // Shutdown is an exclusive boundary: retired native jobs may finish
+        // even though their public owners were already released.
+        if (ctx->retired_resources != nullptr) {
+            if (!ctx->wait_value(ctx->submission_value()) && error() != rt_error::device_lost) { return; }
+            @ctx->collect_retired(u64::max);
+        }
         if (std::atomic::load(ctx->live_queues) != 0) {
             set_error(rt_error::improper_usage, "destroy all queues before rtExit");
             return;

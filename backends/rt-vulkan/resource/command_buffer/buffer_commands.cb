@@ -26,7 +26,7 @@ namespace rtvk {
             return;
         }
 
-        if (buffer == nullptr) {
+        if (buffer == nullptr || !buffer->owned_by(data.context_owner()) || buffer->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null buffer"));
             return;
         }
@@ -39,6 +39,7 @@ namespace rtvk {
         mut rtvk::ir_buffer_data* payload = (mut rtvk::ir_buffer_data*)command_payload(record);
         discard new rtvk::ir_buffer_data() @ (payload);
         payload->buffer = buffer;
+        @buffer->retain_recording();
         mut rt_buffer_range& dest_range = payload->range;
         dest_range.size = range.size;
         dest_range.offset = range.offset;
@@ -73,12 +74,12 @@ namespace rtvk {
             return;
         }
 
-        if (src == nullptr) {
+        if (src == nullptr || !src->owned_by(data.context_owner()) || src->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null src"));
             return;
         }
 
-        if (dst == nullptr) {
+        if (dst == nullptr || !dst->owned_by(data.context_owner()) || dst->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null dst"));
             return;
         }
@@ -91,10 +92,12 @@ namespace rtvk {
         mut rtvk::ir_buffer_copy* payload = (mut rtvk::ir_buffer_copy*)command_payload(record);
         discard new rtvk::ir_buffer_copy() @ (payload);
         payload->src = src;
+        @src->retain_recording();
         mut rt_buffer_range& dest_src_range = payload->src_range;
         dest_src_range.size = src_range.size;
         dest_src_range.offset = src_range.offset;
         payload->dst = dst;
+        @dst->retain_recording();
         mut rt_buffer_range& dest_dst_range = payload->dst_range;
         dest_dst_range.size = dst_range.size;
         dest_dst_range.offset = dst_range.offset;
@@ -129,12 +132,12 @@ namespace rtvk {
             return;
         }
 
-        if (src == nullptr) {
+        if (src == nullptr || !src->owned_by(data.context_owner()) || src->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null src"));
             return;
         }
 
-        if (dst == nullptr) {
+        if (dst == nullptr || !dst->owned_by(data.context_owner()) || dst->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null dst"));
             return;
         }
@@ -147,10 +150,12 @@ namespace rtvk {
         mut rtvk::ir_buffer_copy_to_texture* payload = (mut rtvk::ir_buffer_copy_to_texture*)command_payload(record);
         discard new rtvk::ir_buffer_copy_to_texture() @ (payload);
         payload->src = src;
+        @src->retain_recording();
         mut rt_buffer_range& dest_src_range = payload->src_range;
         dest_src_range.size = src_range.size;
         dest_src_range.offset = src_range.offset;
         payload->dst = dst;
+        @dst->retain_recording();
         mut rt_texture_range& dest_dst_range = payload->dst_range;
         dest_dst_range.aspects = dst_range.aspects;
         dest_dst_range.base_mip = dst_range.base_mip;
@@ -198,7 +203,7 @@ namespace rtvk {
             return;
         }
 
-        if (buffer == nullptr) {
+        if (buffer == nullptr || !buffer->owned_by(data.context_owner()) || buffer->retired()) {
             set_error(rt_error::improper_usage, std::string_view("null buffer"));
             return;
         }
@@ -211,6 +216,7 @@ namespace rtvk {
         mut rtvk::ir_buffer_barrier* payload = (mut rtvk::ir_buffer_barrier*)command_payload(record);
         discard new rtvk::ir_buffer_barrier() @ (payload);
         payload->buffer = buffer;
+        @buffer->retain_recording();
         mut rt_buffer_range& dest_range = payload->range;
         dest_range.size = range.size;
         dest_range.offset = range.offset;

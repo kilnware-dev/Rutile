@@ -31,16 +31,11 @@ export extern "C" fn rtTextureCreate() -> rt_texture {
 }
 
 export extern "C" fn rtTextureDestroy(rt_texture texture) -> void {
+    rtvk::clear_error();
     if (texture == nullptr) { return; }
     mut rtvk::texture* resource = rtvk::checked_texture(texture);
     if (resource == nullptr) { return; }
-    if (resource->viewed() || resource->recorded()) {
-        rtvk::set_error(rt_error::improper_usage, "texture is retained by a view or recording");
-        return;
-    }
-    if (!resource->wait_for_use() && rtvk::error() != rt_error::device_lost) { return; }
-    discard $*resource;
-    std::free(resource);
+    @resource->retire();
 }
 
 export extern "C" fn rtTextureSetStorage(
@@ -74,16 +69,15 @@ export extern "C" fn rtTextureViewCreate() -> rt_texture_view {
 }
 
 export extern "C" fn rtTextureViewDestroy(rt_texture_view view) -> void {
+    rtvk::clear_error();
     if (view == nullptr) { return; }
     mut rtvk::texture_view* resource = rtvk::checked_texture_view(view);
     if (resource == nullptr) { return; }
-    if (resource->is_borrowed() || resource->attached() || resource->recorded()) {
-        rtvk::set_error(rt_error::improper_usage, "cannot destroy a borrowed, attached or recorded texture view");
+    if (resource->is_borrowed()) {
+        rtvk::set_error(rt_error::improper_usage, "cannot destroy a borrowed texture view");
         return;
     }
-    if (!resource->wait_for_use() && rtvk::error() != rt_error::device_lost) { return; }
-    discard $*resource;
-    std::free(resource);
+    @resource->retire();
 }
 
 export extern "C" fn rtTextureViewExtent(rt_texture_view view) -> rt_extent_3d {

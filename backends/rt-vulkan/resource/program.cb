@@ -26,16 +26,11 @@ export extern "C" fn rtProgramCreate() -> rt_program {
 }
 
 export extern "C" fn rtProgramDestroy(rt_program program) -> void {
+    rtvk::clear_error();
     if (program == nullptr) { return; }
     mut rtvk::program* resource = rtvk::checked_program(program);
     if (resource == nullptr) { return; }
-    if (resource->recorded()) {
-        rtvk::set_error(rt_error::improper_usage, "program is retained by a recorded command buffer");
-        return;
-    }
-    if (!resource->wait_for_use() && rtvk::error() != rt_error::device_lost) { return; }
-    discard $*resource;
-    std::free(resource);
+    @resource->retire();
 }
 
 export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {

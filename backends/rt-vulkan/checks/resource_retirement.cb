@@ -1,0 +1,140 @@
+import "rutile.cb";
+import "context/main.cb";
+import "error.cb";
+import "resource/resource.cb";
+import "resource/texture_storage.cb";
+import "resource/image.cb";
+import "resource/texture_view_state.cb";
+import "resource/framebuffer_state.cb";
+import "resource/framebuffer.cb";
+import "resource/texture.cb";
+import "resource/program.cb";
+import "resource/command_buffer/api.cb";
+import "resource/queue.cb";
+import "resource/swapchain_api.cb";
+import "api/swapchain.cb";
+import "resource/command_buffer/lifecycle.cb";
+import "resource/command_buffer/records.cb";
+import "resource/buffer.cb";
+import "resource/program_state.cb";
+import "resource/sampler.cb";
+import "vk/vulkan.cb";
+
+include "check_result.cb";
+import "check_result.cb";
+
+namespace retirement_checks {
+    u64 counter;
+    usize images_destroyed;
+    usize views_destroyed;
+    usize pools_destroyed;
+    usize waits;
+
+    extern "system" fn read_counter(vk::Device device, vk::Semaphore timeline, mut u64* output) -> vk::Result {
+        *output = counter;
+        return vk::Result::eSuccess;
+    }
+    extern "system" fn wait_semaphore(vk::Device device, vk::SemaphoreWaitInfo* info, u64 timeout) -> vk::Result {
+        waits += 1;
+        return vk::Result::eErrorUnknown;
+    }
+    extern "system" fn create_view(vk::Device device, vk::ImageViewCreateInfo* info,
+        vk::AllocationCallbacks* allocator, mut vk::ImageView* output) -> vk::Result {
+        *output = (vk::ImageView)(usize)17;
+        return vk::Result::eSuccess;
+    }
+    extern "system" fn destroy_view(vk::Device device, vk::ImageView view, vk::AllocationCallbacks* allocator) {
+        if (view != nullptr) { views_destroyed += 1; }
+    }
+    extern "system" fn destroy_image(vk::Device device, vk::Image image, vk::AllocationCallbacks* allocator) {
+        if (image != nullptr) { images_destroyed += 1; }
+    }
+    extern "system" fn free_memory(vk::Device device, vk::DeviceMemory memory, vk::AllocationCallbacks* allocator) {}
+    extern "system" fn destroy_pool(vk::Device device, vk::CommandPool pool, vk::AllocationCallbacks* allocator) {
+        if (pool != nullptr) { pools_destroyed += 1; }
+    }
+
+    fn exercise() -> i32 {
+        rtBufferDestroy(nullptr);
+        rtProgramDestroy(nullptr);
+        rtSamplerDestroy(nullptr);
+        rtTextureDestroy(nullptr);
+        rtTextureViewDestroy(nullptr);
+        rtFramebufferDestroy(nullptr);
+        rtCommandBufferDestroy(nullptr);
+        rtQueueDestroy(nullptr);
+        rtSwapchainDestroy(nullptr);
+        if (rtvk::error() != rt_error::success) { return 11; }
+        // Only native dispatch is mocked. Actual Cinnabar ownership, IR and
+        // context retirement code run, including dependent destructor cascades.
+        rtvk::context_flags flags;
+        rtvk::context ctx(flags);
+        ctx.timeline = (vk::Semaphore)(usize)3;
+        vk::vkGetSemaphoreCounterValue = &read_counter;
+        vk::vkWaitSemaphores = &wait_semaphore;
+        vk::vkCreateImageView = &create_view;
+        vk::vkDestroyImageView = &destroy_view;
+        vk::vkDestroyImage = &destroy_image;
+        vk::vkFreeMemory = &free_memory;
+        vk::vkDestroyCommandPool = &destroy_pool;
+
+        mut rtvk::texture* texture = (mut rtvk::texture*)rtvk::allocate_storage(#sizeof(rtvk::texture), #alignof(rtvk::texture));
+        mut rtvk::texture_view* view = (mut rtvk::texture_view*)rtvk::allocate_storage(#sizeof(rtvk::texture_view), #alignof(rtvk::texture_view));
+        mut rtvk::framebuffer* target = (mut rtvk::framebuffer*)rtvk::allocate_storage(#sizeof(rtvk::framebuffer), #alignof(rtvk::framebuffer));
+        if (texture == nullptr || view == nullptr || target == nullptr) { return 1; }
+        discard new rtvk::texture(@ctx) @ (texture);
+        discard new rtvk::texture_view(@ctx) @ (view);
+        discard new rtvk::framebuffer(@ctx) @ (target);
+        texture->image = (vk::Image)(usize)9;
+        texture->format = vk::Format::eR8G8B8A8Unorm;
+        texture->width = 64;
+        texture->height = 32;
+        texture->depth = 1;
+        target->pool = (vk::CommandPool)(usize)7;
+        target->command = (vk::CommandBuffer)(usize)8;
+        rt_texture_subresource_range range;
+        range.aspects = rt_texture_aspect_flag::texture_aspect_color;
+        range.mip_count = 1;
+        range.layer_count = 1;
+        if (!@view->set_texture(texture, range) || !@target->set_color_view(view)) { return 2; }
+        @target->retain_recording();
+        @texture->retire();
+        @view->retire();
+        @target->retire();
+        if (ctx.live_textures != 1 || ctx.live_texture_views != 1 || ctx.live_framebuffers != 1
+            || texture->image == nullptr || view->native_handle() == nullptr) { return 3; }
+        // An existing retained recording can still submit after user owners retire.
+        ctx.submitted = 5;
+        @target->mark_used(5);
+        @target->release_recording();
+        counter = 4;
+        @ctx.collect_retired();
+        if (images_destroyed != 0 || views_destroyed != 0 || pools_destroyed != 0 || waits != 0) { return 4; }
+        counter = 5;
+        @ctx.collect_retired();
+        if (ctx.live_textures != 0 || ctx.live_texture_views != 0 || ctx.live_framebuffers != 0
+            || images_destroyed != 1 || views_destroyed != 1 || pools_destroyed != 1 || waits != 0) { return 5; }
+        @ctx.collect_retired();
+        if (images_destroyed != 1 || views_destroyed != 1 || pools_destroyed != 1) { return 6; }
+
+        mut rtvk::command_buffer* secondary = rtvk::command_buffer_create(&ctx);
+        mut rtvk::command_buffer* primary = rtvk::command_buffer_create(&ctx);
+        if (secondary == nullptr || primary == nullptr) { return 7; }
+        rtvk::command_buffer_begin(secondary, rt_command_buffer_mode::command_buffer_secondary);
+        rtvk::command_buffer_end(secondary);
+        rtvk::command_buffer_begin(primary, rt_command_buffer_mode::command_buffer_primary);
+        rtvk::command_buffer_execute(primary, secondary);
+        if (rtvk::error() != rt_error::success || !secondary->retained()) { return 8; }
+        rtvk::command_buffer_destroy(&ctx, secondary);
+        if (rtvk::error() != rt_error::success || ctx.live_command_buffers != 2) { return 9; }
+        rtvk::command_buffer_destroy(&ctx, primary);
+        if (rtvk::error() != rt_error::success || ctx.live_command_buffers != 0) { return 10; }
+        return 0;
+    }
+}
+
+#["test"]
+fn check_resource_retirement() -> void ! test_failure {
+    rtvk::clear_error();
+    check_status(retirement_checks::exercise(), 0);
+}

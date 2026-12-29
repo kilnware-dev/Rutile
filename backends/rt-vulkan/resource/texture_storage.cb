@@ -4,6 +4,7 @@ import "error.cb";
 
 import "resource/image.cb";
 import "resource/resource.cb";
+import "resource/retirement.cb";
 import "resource/handles.cb";
 
 import <std::atomic>;
@@ -13,6 +14,8 @@ import <std::memory>;
 import "vk/vulkan.cb";
 
 namespace rtvk {
+    export fn finalize_retired_texture(mut void* address) -> void;
+
 
     // Native formats presently supported by the 2D image owner. Further
     // formats and dimensionality must be added together with their view rules.
@@ -154,15 +157,40 @@ namespace rtvk {
         fn committed_access(this) -> vk::AccessFlags { return this.access; }
         fn contents_defined(this) -> bool { return this.defined; }
 
-        fn retain_view(mut this) { discard std::atomic::fetch_add<u64>(@this.views, 1); }
+        fn retain_view(mut this) {
+            @this.lifetime.retain();
+            discard std::atomic::fetch_add<u64>(@this.views, 1);
+        }
 
-        fn release_view(mut this) { discard std::atomic::fetch_sub<u64>(@this.views, 1); }
+        fn release_view(mut this) {
+            discard std::atomic::fetch_sub<u64>(@this.views, 1);
+            @this.release_lifetime();
+        }
 
         fn viewed(this) -> bool { return std::atomic::load(this.views) != 0; }
 
-        fn retain_recording(mut this) { discard std::atomic::fetch_add<u64>(@this.recordings, 1); }
+        fn retired(this) -> bool { return this.lifetime.retired(); }
 
-        fn release_recording(mut this) { discard std::atomic::fetch_sub<u64>(@this.recordings, 1); }
+        fn retire(mut this) {
+            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+        }
+
+        fn release_lifetime(mut this) {
+            if (@this.lifetime.release()) {
+                retirement_callback finalize = &rtvk::finalize_retired_texture;
+                @this.owner->enqueue_retired(&this.lifetime, &this, finalize, this.last_use);
+            }
+        }
+
+        fn retain_recording(mut this) {
+            @this.lifetime.retain();
+            discard std::atomic::fetch_add<u64>(@this.recordings, 1);
+        }
+
+        fn release_recording(mut this) {
+            discard std::atomic::fetch_sub<u64>(@this.recordings, 1);
+            @this.release_lifetime();
+        }
 
         fn recorded(this) -> bool { return std::atomic::load(this.recordings) != 0; }
 
@@ -218,6 +246,7 @@ namespace rtvk {
         mut context* owner;
         vk::DeviceMemory memory;
         u64 views;
+        resource_lifetime lifetime;
         u64 recordings;
         u64 last_use;
         vk::ImageLayout layout;
@@ -229,11 +258,15 @@ namespace rtvk {
     export fn checked_texture(rt_texture handle) -> mut texture* {
         mut texture* result = from_handle<texture, rt_texture>(handle);
         mut context* ctx = get_current_context();
-        if (result == nullptr || ctx == nullptr || !result->owned_by(ctx)) {
+        if (result == nullptr || ctx == nullptr || !result->owned_by(ctx) || result->retired()) {
             set_error(rt_error::improper_usage, "invalid texture context");
             return nullptr;
         }
         return result;
     }
 
+}
+
+namespace rtvk {
+    export fn finalize_retired_texture(mut void* address) -> void { destroy_retired<texture>(address); }
 }

@@ -34,6 +34,7 @@ meta if (concept { typename std::build::Tests; }) {
     include "checks/vulkan_texture.cb";
     include "checks/uniform_descriptor.cb";
     include "checks/vulkan_framebuffer.cb";
+    include "checks/resource_retirement.cb";
     include "checks/vulkan_offscreen_submission.cb";
     include "checks/vulkan_texture_transfer.cb";
     include "checks/vulkan_loader.cb";

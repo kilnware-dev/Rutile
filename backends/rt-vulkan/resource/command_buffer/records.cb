@@ -1,3 +1,4 @@
+import "resource/retirement.cb";
 import "rutile.cb";
 import "error.cb";
 import "context/main.cb";
@@ -27,6 +28,8 @@ import <std::vector>;
 import "vk/vulkan.cb";
 
 namespace rtvk {
+    export fn finalize_retired_command_buffer(mut void* address) -> void;
+
 
     export enum class command_opcode : i32 {
         buffer_data = 0,
@@ -247,6 +250,31 @@ namespace rtvk {
             return this.owner == ctx;
         }
 
+        fn retired(this) -> bool { return this.lifetime.retired(); }
+
+        fn retained(this) -> bool { return std::atomic::load(this.parents) != 0; }
+
+        fn retain_parent(mut this) {
+            @this.lifetime.retain();
+            discard std::atomic::fetch_add<u64>(@this.parents, 1);
+        }
+
+        fn release_parent(mut this) {
+            discard std::atomic::fetch_sub<u64>(@this.parents, 1);
+            @this.release_lifetime();
+        }
+
+        fn retire(mut this) {
+            if (@this.lifetime.retire()) { @this.release_lifetime(); }
+        }
+
+        fn release_lifetime(mut this) {
+            if (@this.lifetime.release()) {
+                retirement_callback finalize = &rtvk::finalize_retired_command_buffer;
+                @this.owner->enqueue_retired(&this.lifetime, &this, finalize, 0);
+            }
+        }
+
         fn context_owner(this) -> context* {
             return this.owner;
         }
@@ -271,6 +299,8 @@ namespace rtvk {
 
       private:
         mut context* owner;
+        resource_lifetime lifetime;
+        u64 parents;
     }
 
     export class graphics_resource_use {
@@ -326,7 +356,35 @@ namespace rtvk {
     fn command_records_destroy(mut rtvk::command_header* record) -> void {
         while (record != nullptr) {
             mut rtvk::command_header* next = record->next;
-            if (record->opcode == command_opcode::use_program) {
+            if (record->opcode == command_opcode::execute) {
+                mut ir_execute* payload = (mut ir_execute*)command_payload(record);
+                @payload->secondary->release_parent();
+            } else if (record->opcode == command_opcode::buffer_data) {
+                mut ir_buffer_data* payload = (mut ir_buffer_data*)command_payload(record);
+                @payload->buffer->release_recording();
+            } else if (record->opcode == command_opcode::buffer_copy) {
+                mut ir_buffer_copy* payload = (mut ir_buffer_copy*)command_payload(record);
+                @payload->src->release_recording();
+                @payload->dst->release_recording();
+            } else if (record->opcode == command_opcode::buffer_copy_to_texture) {
+                mut ir_buffer_copy_to_texture* payload = (mut ir_buffer_copy_to_texture*)command_payload(record);
+                @payload->src->release_recording();
+                @payload->dst->release_recording();
+            } else if (record->opcode == command_opcode::buffer_barrier) {
+                mut ir_buffer_barrier* payload = (mut ir_buffer_barrier*)command_payload(record);
+                @payload->buffer->release_recording();
+            } else if (record->opcode == command_opcode::texture_copy) {
+                mut ir_texture_copy* payload = (mut ir_texture_copy*)command_payload(record);
+                @payload->src->release_recording();
+                @payload->dst->release_recording();
+            } else if (record->opcode == command_opcode::texture_copy_to_buffer) {
+                mut ir_texture_copy_to_buffer* payload = (mut ir_texture_copy_to_buffer*)command_payload(record);
+                @payload->src->release_recording();
+                @payload->dst->release_recording();
+            } else if (record->opcode == command_opcode::index_buffer) {
+                mut ir_index_buffer* payload = (mut ir_index_buffer*)command_payload(record);
+                @payload->buffer->release_recording();
+            } else if (record->opcode == command_opcode::use_program) {
                 mut ir_program* payload = (mut ir_program*)command_payload(record);
                 @payload->program->release_recording();
             } else if (record->opcode == command_opcode::vertex_buffer) {
@@ -364,4 +422,8 @@ namespace rtvk {
         data.last = nullptr;
     }
 
+}
+
+namespace rtvk {
+    export fn finalize_retired_command_buffer(mut void* address) -> void { destroy_retired<command_buffer>(address); }
 }
