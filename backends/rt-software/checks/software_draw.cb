@@ -131,9 +131,11 @@ namespace software_draw_checks {
         if (!ok()) { return 32; }
         rtCommandBufferEnd(commands);
         if (!ok()) { return 33; }
-        rtProgramDestroy(program);
-        if (rtError() != rt_error::improper_usage) { return 34; }
         if (rtBufferMap(vertices, binding) != nullptr || rtError() != rt_error::improper_usage) { return 35; }
+        rtProgramDestroy(program);
+        if (!ok()) { return 34; }
+        rtBufferDestroy(vertices);
+        if (!ok()) { return 49; }
 
         rt_texture_range whole;
         whole.aspects = rt_texture_aspect_flag::texture_aspect_color;
@@ -178,10 +180,6 @@ namespace software_draw_checks {
         if (!ok()) { return 46; }
         rtTextureDestroy(texture);
         if (!ok()) { return 47; }
-        rtProgramDestroy(program);
-        if (!ok()) { return 48; }
-        rtBufferDestroy(vertices);
-        if (!ok()) { return 49; }
         rtExit();
         if (!ok()) { return 50; }
         return 0;

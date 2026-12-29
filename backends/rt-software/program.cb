@@ -33,11 +33,19 @@ namespace rtsoft {
         bool uniform_present;
         u08 uniform_marker;
         usize recordings;
+        bool retired;
     }
 
     registry<program> programs;
 
     export fn programs_live() -> bool { return !programs.empty(); }
+
+    export fn release_program_recording(mut program* resource) {
+        resource->recordings -= 1;
+        if (resource->retired && resource->recordings == 0) {
+            @programs.destroy(resource);
+        }
+    }
 
     export fn checked_program(rt_program handle) -> mut program* {
         return programs.find((mut void*)handle);
@@ -277,10 +285,13 @@ export extern "C" fn rtProgramCreate() -> rt_program {
 }
 
 export extern "C" fn rtProgramDestroy(rt_program program) -> void {
-    if (!rtsoft::ready() || program == nullptr) { return; }
+    rtsoft::clear_error();
+    if (program == nullptr) { return; }
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr || !rtsoft::editable(*resource)) { return; }
-    @rtsoft::programs.destroy(resource);
+    if (resource == nullptr) { return; }
+    resource->retired = true;
+    if (resource->recordings == 0) { @rtsoft::programs.destroy(resource); }
 }
 
 export extern "C" fn rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {

@@ -26,7 +26,7 @@ export extern "C" fn rtCmdTextureCopy(rt_command_buffer command_buffer, rt_textu
 export extern "C" fn rtCmdTextureCopyToBuffer(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void { rtsoft::unsupported("rtCmdTextureCopyToBuffer is not implemented by software backend"); }
 export extern "C" fn rtCmdTextureBarrier(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, rt_access src, rt_access dst) -> void { rtsoft::unsupported("rtCmdTextureBarrier is not implemented by software backend"); }
 export extern "C" fn rtSamplerCreate() -> rt_sampler { rtsoft::unsupported("rtSamplerCreate is not implemented by software backend"); return nullptr; }
-export extern "C" fn rtSamplerDestroy(rt_sampler sampler) -> void { rtsoft::unsupported("rtSamplerDestroy is not implemented by software backend"); }
+export extern "C" fn rtSamplerDestroy(rt_sampler sampler) -> void { rtsoft::clear_error(); if (sampler != nullptr) { rtsoft::unsupported("rtSamplerDestroy is not implemented by software backend"); } }
 export extern "C" fn rtSamplerSetFilter(rt_sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void { rtsoft::unsupported("rtSamplerSetFilter is not implemented by software backend"); }
 export extern "C" fn rtSamplerSetAddress(rt_sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void { rtsoft::unsupported("rtSamplerSetAddress is not implemented by software backend"); }
 export extern "C" fn rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy) -> void { rtsoft::unsupported("rtSamplerSetAnisotropy is not implemented by software backend"); }

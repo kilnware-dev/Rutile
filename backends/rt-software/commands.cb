@@ -23,6 +23,7 @@ namespace rtsoft {
     }
 
     class command_buffer {
+        bool retired;
         bool recording;
         bool executable;
         mut framebuffer* active;
@@ -39,7 +40,7 @@ namespace rtsoft {
 
         fn release_vertices(mut this) {
             if (this.vertices == nullptr) { return; }
-            this.vertices->recordings -= 1;
+            release_buffer_recording(this.vertices);
             this.vertices = nullptr;
         }
 
@@ -47,14 +48,14 @@ namespace rtsoft {
             @this.release_vertices();
             this.uniform_set = false;
             if (this.shader != nullptr) {
-                this.shader->recordings -= 1;
+                release_program_recording(this.shader);
                 this.shader = nullptr;
             }
         }
 
         fn release_active(mut this) {
             if (this.active == nullptr) { return; }
-            this.active->recordings -= 1;
+            release_framebuffer_recording(this.active);
             this.active = nullptr;
             @this.release_bindings();
             this.viewport_set = false;
@@ -65,10 +66,10 @@ namespace rtsoft {
             @this.release_active();
             for (usize index = 0; index < this.records.size(); ++index) {
                 command_record& record = this.records.data()[index];
-                record.target->recordings -= 1;
+                release_framebuffer_recording(record.target);
                 if (record.drawing) {
-                    record.packet.shader->recordings -= 1;
-                    record.packet.vertices->recordings -= 1;
+                    release_program_recording(record.packet.shader);
+                    release_buffer_recording(record.packet.vertices);
                 }
             }
             @this.records.clear();
@@ -79,7 +80,7 @@ namespace rtsoft {
         }
     }
 
-    class queue {}
+    class queue { bool retired; }
 
     registry<command_buffer> commands;
     registry<queue> queues;
@@ -111,7 +112,9 @@ export extern "C" fn rtCommandBufferCreate() -> rt_command_buffer {
 }
 
 export extern "C" fn rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void {
-    if (!rtsoft::ready() || command_buffer == nullptr) { return; }
+    rtsoft::clear_error();
+    if (command_buffer == nullptr) { return; }
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::command_buffer* target = rtsoft::commands.find((mut void*)command_buffer);
     if (target == nullptr) { return; }
     @target->reset();
@@ -233,7 +236,9 @@ export extern "C" fn rtQueueCreate(rt_queue_capability capability) -> rt_queue {
 }
 
 export extern "C" fn rtQueueDestroy(rt_queue queue) -> void {
-    if (!rtsoft::ready() || queue == nullptr) { return; }
+    rtsoft::clear_error();
+    if (queue == nullptr) { return; }
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::queue* resource = rtsoft::queues.find((mut void*)queue);
     if (resource != nullptr) { @rtsoft::queues.destroy(resource); }
 }

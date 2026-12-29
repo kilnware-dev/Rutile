@@ -77,12 +77,8 @@ namespace software_clear_checks {
         if (!ok()) { return 18; }
         rtTextureViewRead(view, whole, &data[0], #sizeof(u08[48]));
         if (!ok() || !rgba(&data[0], 12, 0, 0, 0, 0)) { return 19; }
-        rtFramebufferDestroy(framebuffer);
-        if (rtError() != rt_error::improper_usage) { return 20; }
-        rtTextureViewDestroy(view);
-        if (rtError() != rt_error::improper_usage) { return 21; }
         rtTextureDestroy(texture);
-        if (rtError() != rt_error::improper_usage) { return 22; }
+        if (!ok()) { return 22; }
         rtExit();
         if (rtError() != rt_error::improper_usage) { return 23; }
 
@@ -130,18 +126,16 @@ namespace software_clear_checks {
         if (!ok() || (u64)second <= (u64)first) { return 39; }
         rtTextureViewRead(view, whole, &data[0], #sizeof(u08[48]));
         if (!ok() || !rgba(&data[0], 12, 0, 255, 0, 255)) { return 40; }
-        rtCommandBufferReset(commands);
-        if (!ok()) { return 41; }
-        rtFramebufferSetColorView(framebuffer, nullptr, nullptr);
-        if (!ok()) { return 42; }
         rtFramebufferDestroy(framebuffer);
         if (!ok()) { return 43; }
         rtTextureViewDestroy(view);
         if (!ok()) { return 44; }
+        rt_timepoint third = rtQueueSubmit(queue, commands);
+        if (!ok() || (u64)third <= (u64)second) { return 42; }
+        rtCommandBufferReset(commands);
+        if (!ok()) { return 41; }
         rt_extent_3d stale = rtTextureViewExtent(view);
         if (rtError() != rt_error::improper_usage || stale.width != 0) { return 45; }
-        rtTextureDestroy(texture);
-        if (!ok()) { return 46; }
         rtCommandBufferDestroy(commands);
         if (!ok()) { return 47; }
         rtQueueDestroy(queue);

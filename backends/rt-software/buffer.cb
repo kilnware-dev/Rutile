@@ -11,6 +11,7 @@ namespace rtsoft {
         std::vector<u08> bytes;
         bool mapped;
         usize recordings;
+        bool retired;
     }
 
     registry<buffer> buffers;
@@ -19,6 +20,13 @@ namespace rtsoft {
 
     export fn checked_buffer(rt_buffer handle) -> mut buffer* {
         return buffers.find((mut void*)handle);
+    }
+
+    export fn release_buffer_recording(mut buffer* resource) {
+        resource->recordings -= 1;
+        if (resource->retired && resource->recordings == 0) {
+            @buffers.destroy(resource);
+        }
     }
 
     export fn valid_range(buffer& resource, rt_buffer_range range) -> bool {
@@ -33,14 +41,17 @@ export extern "C" fn rtBufferCreate() -> rt_buffer {
 }
 
 export extern "C" fn rtBufferDestroy(rt_buffer buffer) -> void {
-    if (!rtsoft::ready() || buffer == nullptr) { return; }
+    rtsoft::clear_error();
+    if (buffer == nullptr) { return; }
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
     if (resource == nullptr) { return; }
-    if (resource->mapped || resource->recordings != 0) {
-        rtsoft::set_error(rt_error::improper_usage, "software buffer is mapped or recorded");
+    if (resource->mapped) {
+        rtsoft::set_error(rt_error::improper_usage, "software buffer is mapped");
         return;
     }
-    @rtsoft::buffers.destroy(resource);
+    resource->retired = true;
+    if (resource->recordings == 0) { @rtsoft::buffers.destroy(resource); }
 }
 
 export extern "C" fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size) -> void {

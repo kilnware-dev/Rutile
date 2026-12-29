@@ -14,17 +14,20 @@ namespace rtsoft {
         rt_format format;
         std::vector<u08> pixels;
         usize views;
+        bool retired;
     }
 
     export class image_view {
         mut image* source;
         usize attachments;
+        bool retired;
     }
 
     export class framebuffer {
         mut image_view* color;
         mut image_view* depth;
         usize recordings;
+        bool retired;
     }
 
     registry<image> images;
@@ -80,23 +83,46 @@ namespace rtsoft {
 
     fn release_view(mut image_view& view) {
         if (view.source != nullptr) {
-            view.source->views -= 1;
+            mut image* source = view.source;
             view.source = nullptr;
+            source->views -= 1;
+            if (source->retired && source->views == 0) { @images.destroy(source); }
+        }
+    }
+
+    fn release_attachment(mut image_view* view) {
+        view->attachments -= 1;
+        if (view->retired && view->attachments == 0) {
+            release_view(@*view);
+            @views.destroy(view);
         }
     }
 
     fn release_color(mut framebuffer& target) {
         if (target.color != nullptr) {
-            target.color->attachments -= 1;
+            mut image_view* view = target.color;
             target.color = nullptr;
+            release_attachment(view);
         }
     }
 
     fn release_depth(mut framebuffer& target) {
         if (target.depth != nullptr) {
-            target.depth->attachments -= 1;
+            mut image_view* view = target.depth;
             target.depth = nullptr;
+            release_attachment(view);
         }
+    }
+
+    fn finalize_framebuffer(mut framebuffer* target) {
+        release_color(@*target);
+        release_depth(@*target);
+        @framebuffers.destroy(target);
+    }
+
+    export fn release_framebuffer_recording(mut framebuffer* target) {
+        target->recordings -= 1;
+        if (target->retired && target->recordings == 0) { finalize_framebuffer(target); }
     }
 
     fn same_extent(image_view& first, image_view& second) -> bool {
@@ -151,14 +177,13 @@ export extern "C" fn rtTextureCreate() -> rt_texture {
 }
 
 export extern "C" fn rtTextureDestroy(rt_texture texture) -> void {
-    if (!rtsoft::ready() || texture == nullptr) { return; }
+    rtsoft::clear_error();
+    if (texture == nullptr) { return; }
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::image* resource = rtsoft::images.find((mut void*)texture);
     if (resource == nullptr) { return; }
-    if (resource->views != 0) {
-        rtsoft::set_error(rt_error::improper_usage, "destroy software texture views first");
-        return;
-    }
-    @rtsoft::images.destroy(resource);
+    resource->retired = true;
+    if (resource->views == 0) { @rtsoft::images.destroy(resource); }
 }
 
 export extern "C" fn rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void {
@@ -174,15 +199,16 @@ export extern "C" fn rtTextureViewCreate() -> rt_texture_view {
 }
 
 export extern "C" fn rtTextureViewDestroy(rt_texture_view view) -> void {
-    if (!rtsoft::ready() || view == nullptr) { return; }
+    rtsoft::clear_error();
+    if (view == nullptr) { return; }
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view);
     if (resource == nullptr) { return; }
-    if (resource->attachments != 0) {
-        rtsoft::set_error(rt_error::improper_usage, "detach software framebuffer view first");
-        return;
+    resource->retired = true;
+    if (resource->attachments == 0) {
+        rtsoft::release_view(@*resource);
+        @rtsoft::views.destroy(resource);
     }
-    rtsoft::release_view(@*resource);
-    @rtsoft::views.destroy(resource);
 }
 
 export extern "C" fn rtTextureViewSetTexture(rt_texture_view view, rt_texture texture, rt_texture_subresource_range range) -> void {
@@ -237,16 +263,13 @@ export extern "C" fn rtFramebufferCreate() -> rt_framebuffer {
 }
 
 export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {
-    if (!rtsoft::ready() || framebuffer == nullptr) { return; }
+    rtsoft::clear_error();
+    if (framebuffer == nullptr) { return; }
+    if (!rtsoft::ready()) { return; }
     mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer);
     if (target == nullptr) { return; }
-    if (target->recordings != 0) {
-        rtsoft::set_error(rt_error::improper_usage, "reset software commands retaining the framebuffer");
-        return;
-    }
-    rtsoft::release_color(@*target);
-    rtsoft::release_depth(@*target);
-    @rtsoft::framebuffers.destroy(target);
+    target->retired = true;
+    if (target->recordings == 0) { rtsoft::finalize_framebuffer(target); }
 }
 
 export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view {

@@ -19,7 +19,7 @@ namespace rtsoft {
         fn find(this, mut void* handle) -> mut resource_t* {
             for (usize index = 0; index < this.entries.size(); ++index) {
                 mut resource_t* resource = this.entries.data()[index];
-                if ((mut void*)resource == handle) { return resource; }
+                if ((mut void*)resource == handle && !resource->retired) { return resource; }
             }
             set_error(rt_error::improper_usage, "invalid software resource handle");
             return nullptr;
