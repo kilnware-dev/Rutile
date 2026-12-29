@@ -1,53 +1,49 @@
 import <std::error>;
 import <std::string>;
-import <std::string_view>;
 import "api/constants.cb";
-import "detail/core.cb";
 import "error.cb";
 
 namespace rt {
-    // Backend errors belong to the calling thread. Clear any previous raw
-    // operation's state before calling, then copy and consume the new failure
-    // before another backend call can invalidate its message.
-    export fn begin_operation() {
-        rtClearError();
-    }
-
-    fn take_message() -> std::string {
+    fn copy_diagnostic(rt_diagnostic& diagnostic) -> std::string {
         mut std::string message;
-        char* text = rtErrorMessage();
-        if (text != nullptr) {
-            std::string_view view = text;
-            // Even if allocation fails, the typed code survives; never borrow backend storage.
-            @message.assign(view.data(), view.size()) ?? {
+        if (diagnostic.message_size != 0) {
+            @message.assign(diagnostic.message, diagnostic.message_size) ?? {
                 case void: yield;
                 default: yield;
             };
         }
-        rtClearError();
+        if (diagnostic.operation_size != 0) {
+            if (!message.empty()) {
+                @message.append(": ", 2) ?? { case void: yield; default: yield; };
+            }
+            @message.append(diagnostic.operation, diagnostic.operation_size) ?? {
+                case void: yield;
+                default: yield;
+            };
+        }
         return $message;
     }
 
-    export fn end_operation() -> void | rt::failure {
-        rt_error code = rtError();
+    // Converts the explicit per-call result. No backend state is accessed.
+    export fn failure_from(rt_error code, rt_diagnostic& diagnostic) -> void | rt::failure {
         if (code == rt_error::success) { return; }
         switch (code) {
-            case rt_error::out_of_host_memory: return rt::out_of_host_memory(take_message());
-            case rt_error::out_of_device_memory: return rt::out_of_device_memory(take_message());
-            case rt_error::improper_usage: return rt::improper_usage(take_message());
-            case rt_error::platform_failure: return rt::platform_failure(take_message());
-            case rt_error::device_lost: return rt::device_lost(take_message());
-            case rt_error::already_initialized: return rt::already_initialized(take_message());
-            case rt_error::unsupported_platform: return rt::unsupported_platform(take_message());
-            case rt_error::unsupported_feature: return rt::unsupported_feature(take_message());
-            case rt_error::initialization_failed: return rt::initialization_failed(take_message());
-            case rt_error::layer_not_present: return rt::layer_not_present(take_message());
-            case rt_error::extension_not_present: return rt::extension_not_present(take_message());
-            case rt_error::incompatible_driver: return rt::incompatible_driver(take_message());
-            case rt_error::shader_compilation_failed: return rt::shader_compilation_failed(take_message());
-            case rt_error::shader_link_failed: return rt::shader_link_failed(take_message());
-            case rt_error::feature_not_supported: return rt::feature_not_supported(take_message());
-            default: return rt::unknown_backend_error(code, take_message());
+            case rt_error::out_of_host_memory: return rt::out_of_host_memory(copy_diagnostic(diagnostic));
+            case rt_error::out_of_device_memory: return rt::out_of_device_memory(copy_diagnostic(diagnostic));
+            case rt_error::improper_usage: return rt::improper_usage(copy_diagnostic(diagnostic));
+            case rt_error::platform_failure: return rt::platform_failure(copy_diagnostic(diagnostic));
+            case rt_error::device_lost: return rt::device_lost(copy_diagnostic(diagnostic));
+            case rt_error::already_initialized: return rt::already_initialized(copy_diagnostic(diagnostic));
+            case rt_error::unsupported_platform: return rt::unsupported_platform(copy_diagnostic(diagnostic));
+            case rt_error::unsupported_feature: return rt::unsupported_feature(copy_diagnostic(diagnostic));
+            case rt_error::initialization_failed: return rt::initialization_failed(copy_diagnostic(diagnostic));
+            case rt_error::layer_not_present: return rt::layer_not_present(copy_diagnostic(diagnostic));
+            case rt_error::extension_not_present: return rt::extension_not_present(copy_diagnostic(diagnostic));
+            case rt_error::incompatible_driver: return rt::incompatible_driver(copy_diagnostic(diagnostic));
+            case rt_error::shader_compilation_failed: return rt::shader_compilation_failed(copy_diagnostic(diagnostic));
+            case rt_error::shader_link_failed: return rt::shader_link_failed(copy_diagnostic(diagnostic));
+            case rt_error::feature_not_supported: return rt::feature_not_supported(copy_diagnostic(diagnostic));
+            default: return rt::unknown_backend_error(code, copy_diagnostic(diagnostic));
         }
     }
 }

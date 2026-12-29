@@ -18,11 +18,11 @@ namespace rt {
     export fn rtLoad_EXT_SWAPCHAIN() -> void | rt::failure | rt::no_backend {
         if (rtSwapchainCreate != nullptr) { return; }
         if (!Loaded()) { return rt::no_backend(); }
-        var create = ((extern "C" fn() -> rt_swapchain)*)GetProcAddress("rtSwapchainCreate");
-        var destroy = ((extern "C" fn(rt_swapchain) -> void)*)GetProcAddress("rtSwapchainDestroy");
-        var resize = ((extern "C" fn(rt_swapchain, u32, u32) -> void)*)GetProcAddress("rtSwapchainResize");
-        var acquire = ((extern "C" fn(rt_swapchain) -> rt_swapchain_acquire_result)*)GetProcAddress("rtSwapchainAcquire");
-        var present = ((extern "C" fn(rt_swapchain, rt_timepoint) -> void)*)GetProcAddress("rtSwapchainPresent");
+        var create = ((extern "C" fn(mut rt_swapchain*, mut rt_diagnostic*) -> rt_error)*)GetProcAddress("rtSwapchainCreate");
+        var destroy = ((extern "C" fn(rt_swapchain, mut rt_diagnostic*) -> rt_error)*)GetProcAddress("rtSwapchainDestroy");
+        var resize = ((extern "C" fn(rt_swapchain, u32, u32, mut rt_diagnostic*) -> rt_error)*)GetProcAddress("rtSwapchainResize");
+        var acquire = ((extern "C" fn(rt_swapchain, mut rt_swapchain_acquire_result*, mut rt_diagnostic*) -> rt_error)*)GetProcAddress("rtSwapchainAcquire");
+        var present = ((extern "C" fn(rt_swapchain, rt_timepoint, mut rt_diagnostic*) -> rt_error)*)GetProcAddress("rtSwapchainPresent");
         if (create == nullptr || destroy == nullptr || resize == nullptr || acquire == nullptr || present == nullptr) {
             return rt::extension_not_present();
         }

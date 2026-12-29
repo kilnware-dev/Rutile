@@ -14,8 +14,8 @@ import "shared/backend.cb";
 export class cube_draw {
     std::unique<rt::program> program;
     std::unique<rt::buffer> vertices;
-    rt::location vertex_binding;
-    rt::location scene_binding;
+    std::view<rt::location> vertex_binding;
+    std::view<rt::location> scene_binding;
     rt_buffer_range range;
 
     delete fn cube_draw(cube_draw& other);
@@ -45,29 +45,29 @@ export class cube_draw {
         this.range.size = #sizeof(Point[36]);
 
         this.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
-        rt::Program::SetSource(this.program.get(), "main", shader, shader_size) ?? void;
-        rt::Program::SetLayout(this.program.get(), &layout) ?? void;
-        rt::Program::SetRasterState(this.program.get(), rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
-        rt::Program::Finalize(this.program.get()) ?? void;
-        this.vertex_binding = rt::Program::InputLocation(this.program.get(), &attributes[0], Point::attribute_count) ?? rt::location;
-        if (this.vertex_binding == nullptr) { return example_error("Missing render resource"); }
-        this.scene_binding = rt::Program::UniformLocation(this.program.get(), "scene") ?? rt::location;
-        if (this.scene_binding == nullptr) { return example_error("Missing render resource"); }
+        rt::Program::SetSource(this.program, "main", shader, shader_size) ?? void;
+        rt::Program::SetLayout(this.program, &layout) ?? void;
+        rt::Program::SetRasterState(this.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
+        rt::Program::Finalize(this.program) ?? void;
+        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::attribute_count) ?? std::view<rt::location>;
+        if (this.vertex_binding.get() == nullptr) { return example_error("Missing render resource"); }
+        this.scene_binding = rt::Program::UniformLocation(this.program, "scene") ?? std::view<rt::location>;
+        if (this.scene_binding.get() == nullptr) { return example_error("Missing render resource"); }
 
         this.vertices = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
-        rt::Buffer::SetStorage(this.vertices.get(), rt_memory_type::host_memory, this.range.size) ?? void;
-        mut u08* mapped = rt::Buffer::Map(this.vertices.get(), this.range) ?? (mut u08*);
+        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.range.size) ?? void;
+        mut u08* mapped = rt::Buffer::Map(this.vertices, this.range) ?? (mut u08*);
         if (mapped == nullptr) { return example_error("Buffer mapping returned no storage"); }
         std::bytes::copy(mapped, &vertex_data[0], this.range.size);
-        rt::Buffer::Unmap(this.vertices.get()) ?? void;
+        rt::Buffer::Unmap(this.vertices) ?? void;
 
         return;
     }
 
-    fn record(this, rt::command_buffer commands, std::math::mat4& scene) -> void | example_failure {
-        rt::CommandBuffer::UseProgram(commands, this.program.get()) ?? void;
+    fn record(this, std::view<rt::command_buffer> commands, std::math::mat4& scene) -> void | example_failure {
+        rt::CommandBuffer::UseProgram(commands, this.program) ?? void;
         rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.columns[0].x, #sizeof(std::math::mat4)) ?? void;
-        rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices.get(), this.range) ?? void;
+        rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices, this.range) ?? void;
         rt::CommandBuffer::Draw(commands, 36, 0) ?? void;
         return;
     }

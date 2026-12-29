@@ -4,57 +4,58 @@ import <std::memory>;
 import "api/swapchain.cb";
 import "binding.cb";
 import "slots.cb";
+import "ownership.cb";
 
-namespace rt {
-    namespace Swapchain {
-        export fn Create() -> rt::swapchain | rt::failure {
-            if (rtSwapchainCreate == nullptr) { return rt::extension_not_present(); }
-            begin_operation();
-            var result = rtSwapchainCreate();
-            end_operation() ?? void;
-            if (result == nullptr) { return rt::initialization_failed(); }
-            return result;
-        }
-
-        export fn Destroy(rt::swapchain swapchain) -> void | rt::failure {
-            if (swapchain == nullptr) { return; }
-            if (rtSwapchainDestroy == nullptr) { return rt::extension_not_present(); }
-            begin_operation();
-            rtSwapchainDestroy(swapchain);
-            end_operation() ?? void;
-            return;
-        }
-
-        export fn Resize(rt::swapchain swapchain, u32 width, u32 height) -> void | rt::failure {
-            if (rtSwapchainResize == nullptr) { return rt::extension_not_present(); }
-            begin_operation();
-            rtSwapchainResize(swapchain, width, height);
-            end_operation() ?? void;
-            return;
-        }
-
-        export fn Acquire(rt::swapchain swapchain) -> rt_swapchain_acquire_result | rt::failure {
-            if (rtSwapchainAcquire == nullptr) { return rt::extension_not_present(); }
-            begin_operation();
-            var result = rtSwapchainAcquire(swapchain);
-            end_operation() ?? void;
-            return result;
-        }
-
-        export fn Present(rt::swapchain swapchain, rt::timepoint rendered) -> void | rt::failure {
-            if (rtSwapchainPresent == nullptr) { return rt::extension_not_present(); }
-            begin_operation();
-            rtSwapchainPresent(swapchain, rendered);
-            end_operation() ?? void;
-            return;
-        }
+export namespace rt {
+    class swapchain_acquire_result {
+        std::view<rt::framebuffer> framebuffer;
+        rt::timepoint timepoint;
     }
 }
 
-namespace std {
-    export template<> class handle<rt::swapchain> {
-        using failure = rt::failure;
-        fn create() -> rt::swapchain | rt::failure { return rt::Swapchain::Create(); }
-        fn destroy(rt::swapchain value) -> void | rt::failure { return rt::Swapchain::Destroy(value); }
+export namespace rt::Swapchain {
+    fn Create() -> rt::swapchain | rt::failure {
+        if (rtSwapchainCreate == nullptr) { return rt::extension_not_present(); }
+        rt_swapchain result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtSwapchainCreate(&result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
+    }
+
+    fn Destroy(rt::swapchain swapchain) -> void | rt::failure {
+        if (rtSwapchainDestroy == nullptr) { return rt::extension_not_present(); }
+        rt_diagnostic diagnostic;
+        rt_error status = rtSwapchainDestroy(swapchain, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
+
+    fn Resize(std::view<rt::swapchain> swapchain, u32 width, u32 height) -> void | rt::failure {
+        if (rtSwapchainResize == nullptr) { return rt::extension_not_present(); }
+        rt_diagnostic diagnostic;
+        rt_error status = rtSwapchainResize(swapchain.get(), width, height, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
+
+    fn Acquire(std::view<rt::swapchain> swapchain) -> rt::swapchain_acquire_result | rt::failure {
+        if (rtSwapchainAcquire == nullptr) { return rt::extension_not_present(); }
+        rt_swapchain_acquire_result result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtSwapchainAcquire(swapchain.get(), &result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        rt::swapchain_acquire_result view_result;
+        view_result.framebuffer = result.framebuffer;
+        view_result.timepoint = result.timepoint;
+        return view_result;
+    }
+
+    fn Present(std::view<rt::swapchain> swapchain, rt::timepoint rendered) -> void | rt::failure {
+        if (rtSwapchainPresent == nullptr) { return rt::extension_not_present(); }
+        rt_diagnostic diagnostic;
+        rt_error status = rtSwapchainPresent(swapchain.get(), rendered, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
     }
 }

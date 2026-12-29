@@ -1,4 +1,5 @@
 import "api/constants.cb";
+import <std::memory>;
 
 namespace rt {
     export using command_buffer = rt_command_buffer;
@@ -11,4 +12,15 @@ namespace rt {
     export using texture_view = rt_texture_view;
     export using sampler = rt_sampler;
     export using location = rt_location;
+}
+
+namespace std {
+    export template<> class view<rt::location> {
+      public:
+        fn view() {}
+        implicit fn view(rt::location value) : this.value = value {}
+        fn get(this) -> rt::location { return this.value; }
+      private:
+        rt::location value;
+    }
 }

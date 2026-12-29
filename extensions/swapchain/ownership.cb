@@ -1,0 +1,12 @@
+import <rutile>;
+import <std::memory>;
+import "binding.cb";
+import "swapchain.cb";
+
+namespace std {
+    export template<> class handle<rt::swapchain> {
+        using failure = rt::failure;
+        fn create() -> rt::swapchain | rt::failure { return rt::Swapchain::Create(); }
+        fn destroy(rt::swapchain value) -> void | rt::failure { return rt::Swapchain::Destroy(value); }
+    }
+}

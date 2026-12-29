@@ -35,11 +35,8 @@ fn check_swapchain_extension() -> void ! test_failure {
         default: raise test_failure();
     };
     expect(swapchain_clear(), "Partial extension published functions");
-    u64 version = rt::Version() ?? {
-        case u64 value: yield value;
-        default: raise test_failure();
-    };
-    expect(version == 42, "Partial optional extension invalidated the core ABI");
+    u64 version = rt::Version();
+    expect(version == rt_abi_version, "Partial optional extension invalidated the core ABI");
     @backend.finish();
 
     @backend.load(&rt::presentation_test_backend);

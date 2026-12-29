@@ -5,131 +5,125 @@ import "api/swapchain.cb";
 import "api/glfw.cb";
 import <std::string_view>;
 
-rt_error fixture_error;
-mut char[4] fixture_error_message;
 mut u08 fixture_program_storage;
 
-extern "C" fn fixture_rtInit(char** features, usize feature_count) -> void {  }
-extern "C" fn fixture_rtSettingSet(char* name, char* value) -> void {  }
-extern "C" fn fixture_rtExit() -> void {  }
-extern "C" fn fixture_rtVersion() -> u64 { return 42; }
+extern "C" fn fixture_rtInit(char** features, usize feature_count, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSettingSet(char* name, char* value, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtExit(mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtVersion() -> u64 { return rt_abi_version; }
 extern "C" fn fixture_rtSetOutput(rt_output output, mut void* user_data) -> void {  }
-extern "C" fn fixture_rtError() -> rt_error { return fixture_error; }
-extern "C" fn fixture_rtErrorMessage() -> char* { return &fixture_error_message[0]; }
-extern "C" fn fixture_rtClearError() -> void {
-    fixture_error = rt_error::success;
-    fixture_error_message[0] = char();
-}
+
 extern "C" fn fixture_rtGetName() -> char* { return "headless fixture"; }
-extern "C" fn fixture_rtCommandBufferCreate() -> rt_command_buffer { return nullptr; }
-extern "C" fn fixture_rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void {  }
-extern "C" fn fixture_rtCommandBufferReset(rt_command_buffer command_buffer) -> void {  }
-extern "C" fn fixture_rtCommandBufferBegin(rt_command_buffer command_buffer, rt_command_buffer_mode mode) -> void {  }
-extern "C" fn fixture_rtCommandBufferEnd(rt_command_buffer command_buffer) -> void {  }
-extern "C" fn fixture_rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary) -> void {  }
-extern "C" fn fixture_rtCmdBeginRendering(rt_command_buffer command_buffer, rt_framebuffer framebuffer) -> void {  }
-extern "C" fn fixture_rtCmdEndRendering(rt_command_buffer command_buffer) -> void {  }
-extern "C" fn fixture_rtCmdClearColor(rt_command_buffer command_buffer, rt_location location, f32 r, f32 g, f32 b, f32 a) -> void {  }
-extern "C" fn fixture_rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth) -> void {  }
-extern "C" fn fixture_rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil) -> void {  }
-extern "C" fn fixture_rtCmdSetViewport(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void {  }
-extern "C" fn fixture_rtCmdSetScissor(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height) -> void {  }
-extern "C" fn fixture_rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program) -> void {  }
-extern "C" fn fixture_rtCmdSetUniformData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void {  }
-extern "C" fn fixture_rtCmdSetStorageData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void {  }
-extern "C" fn fixture_rtCmdBindBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void {  }
-extern "C" fn fixture_rtCmdBindTexture(rt_command_buffer command_buffer, rt_location location, rt_texture_view texture_view) -> void {  }
-extern "C" fn fixture_rtCmdBindSampler(rt_command_buffer command_buffer, rt_location location, rt_sampler sampler) -> void {  }
-extern "C" fn fixture_rtCmdSetVertexBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void {  }
-extern "C" fn fixture_rtCmdSetIndexBuffer(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_index_format format) -> void {  }
-extern "C" fn fixture_rtCmdDraw(rt_command_buffer command_buffer, usize vertex_count, usize first_vertex) -> void {  }
-extern "C" fn fixture_rtCmdDrawInstanced(rt_command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance) -> void {  }
-extern "C" fn fixture_rtCmdDrawIndexed(rt_command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void {  }
-extern "C" fn fixture_rtCmdDrawIndexedInstanced(rt_command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void {  }
-extern "C" fn fixture_rtCmdDispatch(rt_command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void {  }
-extern "C" fn fixture_rtQueueCreate(rt_queue_capability capability) -> rt_queue { return nullptr; }
-extern "C" fn fixture_rtQueueDestroy(rt_queue queue) -> void {  }
-extern "C" fn fixture_rtQueueWait(rt_queue queue, rt_timepoint timepoint) -> void {  }
-extern "C" fn fixture_rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer) -> rt_timepoint { return (rt_timepoint)0; }
-extern "C" fn fixture_rtQueueFlush(rt_queue queue) -> rt_timepoint { return (rt_timepoint)0; }
-extern "C" fn fixture_rtTimepointWait(rt_timepoint timepoint) -> void {  }
-extern "C" fn fixture_rtTimepointReached(rt_timepoint timepoint) -> bool { return false; }
-extern "C" fn fixture_rtFramebufferCreate() -> rt_framebuffer { return nullptr; }
-extern "C" fn fixture_rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {  }
-extern "C" fn fixture_rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view { return nullptr; }
-extern "C" fn fixture_rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void {  }
-extern "C" fn fixture_rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {  }
-extern "C" fn fixture_rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void {  }
-extern "C" fn fixture_rtProgramCreate() -> rt_program { return (rt_program)(&fixture_program_storage); }
-extern "C" fn fixture_rtProgramDestroy(rt_program program) -> void {  }
-extern "C" fn fixture_rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {  }
-extern "C" fn fixture_rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {  }
-extern "C" fn fixture_rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void {  }
-extern "C" fn fixture_rtProgramSetBlendState(rt_program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void {  }
-extern "C" fn fixture_rtProgramFinalize(rt_program program) -> void {
+extern "C" fn fixture_rtCommandBufferCreate(mut rt_command_buffer* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtCommandBufferDestroy(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCommandBufferReset(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCommandBufferBegin(rt_command_buffer command_buffer, rt_command_buffer_mode mode, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCommandBufferEnd(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdBeginRendering(rt_command_buffer command_buffer, rt_framebuffer framebuffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdEndRendering(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdClearColor(rt_command_buffer command_buffer, rt_location location, f32 r, f32 g, f32 b, f32 a, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdSetViewport(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdSetScissor(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdSetUniformData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdSetStorageData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdBindBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdBindTexture(rt_command_buffer command_buffer, rt_location location, rt_texture_view texture_view, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdBindSampler(rt_command_buffer command_buffer, rt_location location, rt_sampler sampler, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdSetVertexBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdSetIndexBuffer(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_index_format format, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdDraw(rt_command_buffer command_buffer, usize vertex_count, usize first_vertex, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdDrawInstanced(rt_command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdDrawIndexed(rt_command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdDrawIndexedInstanced(rt_command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdDispatch(rt_command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtQueueCreate(rt_queue_capability capability, mut rt_queue* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtQueueDestroy(rt_queue queue, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtQueueWait(rt_queue queue, rt_timepoint timepoint, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer, mut rt_timepoint* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = (rt_timepoint)0; return rt_error::success; }
+extern "C" fn fixture_rtQueueFlush(rt_queue queue, mut rt_timepoint* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = (rt_timepoint)0; return rt_error::success; }
+extern "C" fn fixture_rtTimepointWait(rt_timepoint timepoint, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTimepointReached(rt_timepoint timepoint, mut bool* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = false; return rt_error::success; }
+extern "C" fn fixture_rtFramebufferCreate(mut rt_framebuffer* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtFramebufferDestroy(rt_framebuffer framebuffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location, mut rt_texture_view* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtProgramCreate(mut rt_program* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = (rt_program)(&fixture_program_storage); return rt_error::success; }
+extern "C" fn fixture_rtProgramDestroy(rt_program program, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtProgramSetLayout(rt_program program, rt_vertex_layout* layout, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtProgramSetBlendState(rt_program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtProgramFinalize(rt_program program, mut rt_diagnostic* diagnostic) -> rt_error {
     if (program == nullptr) {
-        fixture_error = rt_error::improper_usage;
-        fixture_error_message[0] = 'b';
-        fixture_error_message[1] = 'a';
-        fixture_error_message[2] = 'd';
-        fixture_error_message[3] = char();
+        if (diagnostic != nullptr) {
+            diagnostic->message = "bad";
+            diagnostic->message_size = 3;
+        }
+        return rt_error::improper_usage;
     }
+    return rt_error::success;
 }
-extern "C" fn fixture_rtProgramUniformLocation(rt_program program, char* name) -> rt_location { return nullptr; }
-extern "C" fn fixture_rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt_location { return nullptr; }
-extern "C" fn fixture_rtProgramOutputLocation(rt_program program, char* name) -> rt_location { return nullptr; }
-extern "C" fn fixture_rtBufferCreate() -> rt_buffer { return nullptr; }
-extern "C" fn fixture_rtBufferDestroy(rt_buffer buffer) -> void {  }
-extern "C" fn fixture_rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size) -> void {  }
-extern "C" fn fixture_rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size) -> void {  }
-extern "C" fn fixture_rtBufferMap(rt_buffer buffer, rt_buffer_range range) -> mut u08* { return nullptr; }
-extern "C" fn fixture_rtBufferUnmap(rt_buffer buffer) -> void {  }
-extern "C" fn fixture_rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data) -> void {  }
-extern "C" fn fixture_rtCmdBufferCopy(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void {  }
-extern "C" fn fixture_rtCmdBufferCopyToTexture(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_texture dst, rt_texture_range dst_range) -> void {  }
-extern "C" fn fixture_rtCmdBufferBarrier(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_access src, rt_access dst) -> void {  }
-extern "C" fn fixture_rtTextureCreate() -> rt_texture { return nullptr; }
-extern "C" fn fixture_rtTextureDestroy(rt_texture texture) -> void {  }
-extern "C" fn fixture_rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void {  }
-extern "C" fn fixture_rtCmdTextureData(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, u08* data) -> void {  }
-extern "C" fn fixture_rtCmdTextureCopy(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_texture dst, rt_texture_range dst_range) -> void {  }
-extern "C" fn fixture_rtCmdTextureCopyToBuffer(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void {  }
-extern "C" fn fixture_rtCmdTextureBarrier(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, rt_access src, rt_access dst) -> void {  }
-extern "C" fn fixture_rtTextureViewCreate() -> rt_texture_view { return nullptr; }
-extern "C" fn fixture_rtTextureViewDestroy(rt_texture_view texture_view) -> void {  }
-extern "C" fn fixture_rtTextureViewExtent(rt_texture_view texture_view) -> rt_extent_3d { rt_extent_3d result; return result; }
-extern "C" fn fixture_rtTextureViewSetTexture(rt_texture_view texture_view, rt_texture texture, rt_texture_subresource_range range) -> void {  }
-extern "C" fn fixture_rtTextureViewRead(rt_texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void {  }
-extern "C" fn fixture_rtSamplerCreate() -> rt_sampler { return nullptr; }
-extern "C" fn fixture_rtSamplerDestroy(rt_sampler sampler) -> void {  }
-extern "C" fn fixture_rtSamplerSetFilter(rt_sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {  }
-extern "C" fn fixture_rtSamplerSetAddress(rt_sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {  }
-extern "C" fn fixture_rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy) -> void {  }
-extern "C" fn fixture_rtSamplerSetLod(rt_sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {  }
-extern "C" fn fixture_rtCommandBufferContinue(rt_command_buffer command_buffer) -> void {  }
-extern "C" fn fixture_rtCommandBufferContinueRendering(rt_command_buffer command_buffer) -> void {  }
-extern "C" fn fixture_rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void {  }
-extern "C" fn fixture_rtTextureViewSetFilter(rt_texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {  }
-extern "C" fn fixture_rtTextureViewSetAddress(rt_texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {  }
-extern "C" fn fixture_rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy) -> void {  }
-extern "C" fn fixture_rtTextureViewSetLod(rt_texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {  }
+extern "C" fn fixture_rtProgramUniformLocation(rt_program program, char* name, mut rt_location* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count, mut rt_location* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtProgramOutputLocation(rt_program program, char* name, mut rt_location* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtBufferCreate(mut rt_buffer* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtBufferDestroy(rt_buffer buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtBufferMap(rt_buffer buffer, rt_buffer_range range, mut u08** output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtBufferUnmap(rt_buffer buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdBufferCopy(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_buffer dst, rt_buffer_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdBufferCopyToTexture(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_texture dst, rt_texture_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdBufferBarrier(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_access src, rt_access dst, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureCreate(mut rt_texture* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtTextureDestroy(rt_texture texture, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdTextureData(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, u08* data, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdTextureCopy(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_texture dst, rt_texture_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdTextureCopyToBuffer(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_buffer dst, rt_buffer_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdTextureBarrier(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, rt_access src, rt_access dst, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureViewCreate(mut rt_texture_view* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtTextureViewDestroy(rt_texture_view texture_view, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureViewExtent(rt_texture_view texture_view, mut rt_extent_3d* output, mut rt_diagnostic* diagnostic) -> rt_error { rt_extent_3d result; *output = result; return rt_error::success; }
+extern "C" fn fixture_rtTextureViewSetTexture(rt_texture_view texture_view, rt_texture texture, rt_texture_subresource_range range, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureViewRead(rt_texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSamplerCreate(mut rt_sampler* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtSamplerDestroy(rt_sampler sampler, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSamplerSetFilter(rt_sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSamplerSetAddress(rt_sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSamplerSetLod(rt_sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCommandBufferContinue(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCommandBufferContinueRendering(rt_command_buffer command_buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureViewSetFilter(rt_texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureViewSetAddress(rt_texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtTextureViewSetLod(rt_texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
 
-extern "C" fn fixture_rtSwapchainCreate() -> rt_swapchain { return nullptr; }
-extern "C" fn fixture_rtSwapchainDestroy(rt_swapchain swapchain) {}
-extern "C" fn fixture_rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) {}
-extern "C" fn fixture_rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result {
+extern "C" fn fixture_rtSwapchainCreate(mut rt_swapchain* output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtSwapchainDestroy(rt_swapchain swapchain, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSwapchainAcquire(rt_swapchain swapchain, mut rt_swapchain_acquire_result* output, mut rt_diagnostic* diagnostic) -> rt_error {
     rt_swapchain_acquire_result result;
-    return result;
+    *output = result; return rt_error::success;
 }
 
-extern "C" fn fixture_rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) {}
-extern "C" fn fixture_rtInit_EXT_GLFW(get_proc resolver) -> bool { return true; }
-extern "C" fn fixture_rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) {}
+extern "C" fn fixture_rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtInit_EXT_GLFW(get_proc resolver, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
 
 meta if (concept { typename std::platform::Windows; }) {
     import <std::desktop>;
     extern "C" fn fixture_rtSwapchainBindDesktop(rt_swapchain swapchain,
-        std::desktop::native_window window, u32 width, u32 height) {}
+    std::desktop::native_window window, u32 width, u32 height, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
 }
 
 namespace rt {
@@ -146,9 +140,7 @@ namespace rt {
         if (symbol == "rtExit") { return (rt_proc_t)(&fixture_rtExit); }
         if (symbol == "rtVersion") { return (rt_proc_t)(&fixture_rtVersion); }
         if (symbol == "rtSetOutput") { return (rt_proc_t)(&fixture_rtSetOutput); }
-        if (symbol == "rtError") { return (rt_proc_t)(&fixture_rtError); }
-        if (symbol == "rtErrorMessage") { return (rt_proc_t)(&fixture_rtErrorMessage); }
-        if (symbol == "rtClearError") { return (rt_proc_t)(&fixture_rtClearError); }
+
         if (symbol == "rtGetName") { return (rt_proc_t)(&fixture_rtGetName); }
         if (symbol == "rtCommandBufferCreate") { return (rt_proc_t)(&fixture_rtCommandBufferCreate); }
         if (symbol == "rtCommandBufferDestroy") { return (rt_proc_t)(&fixture_rtCommandBufferDestroy); }

@@ -3,30 +3,29 @@ import "detail/core.cb";
 import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
+import "ownership.cb";
+import <std::memory>;
 
-namespace rt {
-    namespace Texture {
-        export fn Create() -> rt::texture | rt::failure {
-            begin_operation();
-            var result = rtTextureCreate();
-            end_operation() ?? void;
-            if (result == nullptr) { return rt::initialization_failed(); }
-            return result;
-        }
+export namespace rt::Texture {
+    fn Create() -> rt::texture | rt::failure {
+        rt_texture result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureCreate(&result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
+    }
 
-        export fn Destroy(rt::texture texture) -> void | rt::failure {
-            if (texture == nullptr) { return; }
-            begin_operation();
-            rtTextureDestroy(texture);
-            end_operation() ?? void;
-            return;
-        }
+    fn Destroy(rt::texture texture) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureDestroy(texture, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetStorage(rt::texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void | rt::failure {
-            begin_operation();
-            rtTextureSetStorage(texture, type, format, extent, mip_count);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetStorage(std::view<rt::texture> texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureSetStorage(texture.get(), type, format, extent, mip_count, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
     }
 }

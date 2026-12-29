@@ -3,21 +3,22 @@ import "detail/core.cb";
 import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
+import "ownership.cb";
+import <std::memory>;
 
-namespace rt {
-    namespace Timepoint {
-        export fn Wait(rt::timepoint timepoint) -> void | rt::failure {
-            begin_operation();
-            rtTimepointWait(timepoint);
-            end_operation() ?? void;
-            return;
-        }
+export namespace rt::Timepoint {
+    fn Wait(rt::timepoint timepoint) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTimepointWait(timepoint, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Reached(rt::timepoint timepoint) -> bool | rt::failure {
-            begin_operation();
-            var result = rtTimepointReached(timepoint);
-            end_operation() ?? void;
-            return result;
-        }
+    fn Reached(rt::timepoint timepoint) -> bool | rt::failure {
+        bool result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtTimepointReached(timepoint, &result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
     }
 }

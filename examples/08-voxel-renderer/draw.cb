@@ -14,8 +14,8 @@ export class voxel_draw {
     std::unique<rt::program> program;
     std::unique<rt::buffer> vertices;
     std::unique<rt::buffer> transform;
-    rt::location vertex_binding;
-    rt::location transform_binding;
+    std::view<rt::location> vertex_binding;
+    std::view<rt::location> transform_binding;
     rt_buffer_range vertex_range;
     rt_buffer_range transform_range;
     usize vertex_count;
@@ -44,48 +44,48 @@ export class voxel_draw {
         layout.input_count = 1;
 
         this.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
-        if (water) { rt::Program::SetSource(this.program.get(), "water", shader, shader_size) ?? void; }
-        else { rt::Program::SetSource(this.program.get(), "terrain", shader, shader_size) ?? void; }
-        rt::Program::SetLayout(this.program.get(), &layout) ?? void;
-        rt::Program::SetRasterState(this.program.get(), rt_cull_mode::back, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
+        if (water) { rt::Program::SetSource(this.program, "water", shader, shader_size) ?? void; }
+        else { rt::Program::SetSource(this.program, "terrain", shader, shader_size) ?? void; }
+        rt::Program::SetLayout(this.program, &layout) ?? void;
+        rt::Program::SetRasterState(this.program, rt_cull_mode::back, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
         if (water) {
-            rt::Program::SetBlendState(this.program.get(), true, rt_blend_factor::src_alpha,
+            rt::Program::SetBlendState(this.program, true, rt_blend_factor::src_alpha,
                 rt_blend_factor::one_minus_src_alpha, rt_blend_op::add,
                 rt_blend_factor::one, rt_blend_factor::one_minus_src_alpha, rt_blend_op::add) ?? void;
         }
-        rt::Program::Finalize(this.program.get()) ?? void;
-        this.vertex_binding = rt::Program::InputLocation(this.program.get(), &attributes[0], Point::attribute_count) ?? rt::location;
-        if (this.vertex_binding == nullptr) { return example_error("Missing render resource"); }
-        this.transform_binding = rt::Program::UniformLocation(this.program.get(), "mvp") ?? rt::location;
-        if (this.transform_binding == nullptr) { return example_error("Missing render resource"); }
+        rt::Program::Finalize(this.program) ?? void;
+        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::attribute_count) ?? std::view<rt::location>;
+        if (this.vertex_binding.get() == nullptr) { return example_error("Missing render resource"); }
+        this.transform_binding = rt::Program::UniformLocation(this.program, "mvp") ?? std::view<rt::location>;
+        if (this.transform_binding.get() == nullptr) { return example_error("Missing render resource"); }
 
         this.vertex_count = vertex_count;
         this.vertex_range.size = vertex_count * #sizeof(voxel_vertex);
         this.transform_range.size = 16 * #sizeof(f32);
         this.vertices = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
-        rt::Buffer::SetStorage(this.vertices.get(), rt_memory_type::host_memory, this.vertex_range.size) ?? void;
-        mut u08* storage = rt::Buffer::Map(this.vertices.get(), this.vertex_range) ?? (mut u08*);
+        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.vertex_range.size) ?? void;
+        mut u08* storage = rt::Buffer::Map(this.vertices, this.vertex_range) ?? (mut u08*);
         if (storage == nullptr) { return example_error("Buffer mapping returned no storage"); }
         std::bytes::copy(storage, mesh, this.vertex_range.size);
-        rt::Buffer::Unmap(this.vertices.get()) ?? void;
+        rt::Buffer::Unmap(this.vertices) ?? void;
 
         this.transform = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
-        rt::Buffer::SetStorage(this.transform.get(), rt_memory_type::host_memory, this.transform_range.size) ?? void;
+        rt::Buffer::SetStorage(this.transform, rt_memory_type::host_memory, this.transform_range.size) ?? void;
         return;
     }
 
     fn update_transform(this, std::math::mat4& matrix) -> void | example_failure {
-        mut u08* storage = rt::Buffer::Map(this.transform.get(), this.transform_range) ?? (mut u08*);
+        mut u08* storage = rt::Buffer::Map(this.transform, this.transform_range) ?? (mut u08*);
         if (storage == nullptr) { return example_error("Buffer mapping returned no storage"); }
         std::bytes::copy(storage, &matrix.columns[0].x, this.transform_range.size);
-        rt::Buffer::Unmap(this.transform.get()) ?? void;
+        rt::Buffer::Unmap(this.transform) ?? void;
         return;
     }
 
-    fn record(this, rt::command_buffer commands) -> void | example_failure {
-        rt::CommandBuffer::UseProgram(commands, this.program.get()) ?? void;
-        rt::CommandBuffer::BindBuffer(commands, this.transform_binding, this.transform.get(), this.transform_range) ?? void;
-        rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices.get(), this.vertex_range) ?? void;
+    fn record(this, std::view<rt::command_buffer> commands) -> void | example_failure {
+        rt::CommandBuffer::UseProgram(commands, this.program) ?? void;
+        rt::CommandBuffer::BindBuffer(commands, this.transform_binding, this.transform, this.transform_range) ?? void;
+        rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices, this.vertex_range) ?? void;
         rt::CommandBuffer::Draw(commands, this.vertex_count, 0) ?? void;
         return;
     }

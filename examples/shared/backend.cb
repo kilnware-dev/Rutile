@@ -8,7 +8,7 @@ export class example_error {
     fn example_error(char* message) : this.message = message {}
 }
 
-export using example_failure = rt::failure | rt::no_backend | example_error | std::allocation_failure | std::overflow;
+export using example_failure = rt::failure | rt::no_backend | rt::incompatible_backend | example_error | std::allocation_failure | std::overflow;
 
 export template<typename failure_t>
 fn report_failure(failure_t& failure) {
@@ -19,3 +19,5 @@ fn report_failure(failure_t& failure) {
 export fn report_failure(example_error& failure) { clib::puts(failure.message); }
 export fn report_failure(std::allocation_failure& failure) { clib::puts("Host allocation failed"); }
 export fn report_failure(std::overflow& failure) { clib::puts("Resource size overflow"); }
+
+export fn report_failure(rt::incompatible_backend& failure) { clib::puts("Incompatible Rutile backend ABI"); }

@@ -62,13 +62,13 @@ class cube_resources {
         @this.depth_view.reset() ?? void;
         @this.depth.reset() ?? void;
         this.depth = std::unique<rt::texture>::make() ?? std::unique<rt::texture>;
-        rt::Texture::SetStorage(this.depth.get(), rt_texture_type::texture_2d, rt_format::d32_sfloat, extent, 1) ?? void;
+        rt::Texture::SetStorage(this.depth, rt_texture_type::texture_2d, rt_format::d32_sfloat, extent, 1) ?? void;
         this.depth_view = std::unique<rt::texture_view>::make() ?? std::unique<rt::texture_view>;
         rt_texture_subresource_range range;
         range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
         range.mip_count = 1;
         range.layer_count = 1;
-        rt::TextureView::SetTexture(this.depth_view.get(), this.depth.get(), range) ?? void;
+        rt::TextureView::SetTexture(this.depth_view, this.depth, range) ?? void;
         this.depth_width = extent.width;
         this.depth_height = extent.height;
         return;
@@ -96,7 +96,7 @@ fn render_cube(mut GLFWwindow* window, usize frame_limit) -> void | example_fail
     i32 last_width = 0;
     i32 last_height = 0;
     glfwGetFramebufferSize(window, &last_width, &last_height);
-    rt::SwapchainBindGLFW(resources.swapchain.get(), window) ?? void;
+    rt::SwapchainBindGLFW(resources.swapchain, window) ?? void;
 
     @resources.mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? void;
 
@@ -139,42 +139,42 @@ fn render_cube(mut GLFWwindow* window, usize frame_limit) -> void | example_fail
         glfwGetFramebufferSize(window, &width, &height);
         if (width <= 0 || height <= 0) { continue; }
         if (width != last_width || height != last_height) {
-            rt::Swapchain::Resize(resources.swapchain.get(), (u32)width, (u32)height) ?? void;
+            rt::Swapchain::Resize(resources.swapchain, (u32)width, (u32)height) ?? void;
             last_width = width;
             last_height = height;
         }
 
-        rt_swapchain_acquire_result image = rt::Swapchain::Acquire(resources.swapchain.get()) ?? rt_swapchain_acquire_result;
-        if (image.framebuffer == nullptr) {
+        rt::swapchain_acquire_result image = rt::Swapchain::Acquire(resources.swapchain) ?? rt::swapchain_acquire_result;
+        if (image.framebuffer.get() == nullptr) {
             last_width = 0;
             last_height = 0;
             continue;
         }
-        rt::texture_view color_view = rt::Framebuffer::ColorView(image.framebuffer, nullptr) ?? rt::texture_view;
-        if (color_view == nullptr) { return example_error("Missing render resource"); }
+        std::view<rt::texture_view> color_view = rt::Framebuffer::ColorView(image.framebuffer, std::view<rt::location>()) ?? std::view<rt::texture_view>;
+        if (color_view.get() == nullptr) { return example_error("Missing render resource"); }
         rt_extent_3d extent = rt::TextureView::Extent(color_view) ?? rt_extent_3d;
         if (extent.width == 0 || extent.height == 0) { return example_error("Invalid render extent"); }
         @resources.set_depth_extent(extent) ?? void;
-        rt::Framebuffer::SetDepthView(image.framebuffer, resources.depth_view.get()) ?? void;
-        rt::Queue::Wait(resources.queue.get(), image.timepoint) ?? void;
+        rt::Framebuffer::SetDepthView(image.framebuffer, resources.depth_view) ?? void;
+        rt::Queue::Wait(resources.queue, image.timepoint) ?? void;
 
         std::math::mat4 scene = scene_matrix(camera, (f32)extent.width / (f32)extent.height, elapsed);
-        rt::CommandBuffer::Begin(resources.commands.get(), rt_command_buffer_mode::command_buffer_primary) ?? void;
-        rt::CommandBuffer::BeginRendering(resources.commands.get(), image.framebuffer) ?? void;
-        rt::CommandBuffer::ClearColor(resources.commands.get(), nullptr, 0.035, 0.045, 0.075, 1.0) ?? void;
-        rt::CommandBuffer::ClearDepth(resources.commands.get(), 1.0) ?? void;
-        rt::CommandBuffer::Clear(resources.commands.get(), (rt_clear_flag)((i32)rt_clear_flag::color | (i32)rt_clear_flag::depth)) ?? void;
-        rt::CommandBuffer::SetViewport(resources.commands.get(), 0, 0, extent.width, extent.height, 0.0, 1.0) ?? void;
-        rt::CommandBuffer::SetScissor(resources.commands.get(), 0, 0, extent.width, extent.height) ?? void;
-        resources.mesh.record(resources.commands.get(), scene) ?? void;
-        rt::CommandBuffer::EndRendering(resources.commands.get()) ?? void;
-        rt::CommandBuffer::End(resources.commands.get()) ?? void;
+        rt::CommandBuffer::Begin(resources.commands, rt_command_buffer_mode::command_buffer_primary) ?? void;
+        rt::CommandBuffer::BeginRendering(resources.commands, image.framebuffer) ?? void;
+        rt::CommandBuffer::ClearColor(resources.commands, std::view<rt::location>(), 0.035, 0.045, 0.075, 1.0) ?? void;
+        rt::CommandBuffer::ClearDepth(resources.commands, 1.0) ?? void;
+        rt::CommandBuffer::Clear(resources.commands, (rt_clear_flag)((i32)rt_clear_flag::color | (i32)rt_clear_flag::depth)) ?? void;
+        rt::CommandBuffer::SetViewport(resources.commands, 0, 0, extent.width, extent.height, 0.0, 1.0) ?? void;
+        rt::CommandBuffer::SetScissor(resources.commands, 0, 0, extent.width, extent.height) ?? void;
+        resources.mesh.record(resources.commands, scene) ?? void;
+        rt::CommandBuffer::EndRendering(resources.commands) ?? void;
+        rt::CommandBuffer::End(resources.commands) ?? void;
 
-        rt_timepoint rendered = rt::Queue::Submit(resources.queue.get(), resources.commands.get()) ?? rt::timepoint;
-        rt::Queue::Wait(resources.queue.get(), rendered) ?? void;
-        rt::CommandBuffer::Reset(resources.commands.get()) ?? void;
-        rt::Framebuffer::SetDepthView(image.framebuffer, nullptr) ?? void;
-        rt::Swapchain::Present(resources.swapchain.get(), rendered) ?? void;
+        rt_timepoint rendered = rt::Queue::Submit(resources.queue, resources.commands) ?? rt::timepoint;
+        rt::Queue::Wait(resources.queue, rendered) ?? void;
+        rt::CommandBuffer::Reset(resources.commands) ?? void;
+        rt::Framebuffer::SetDepthView(image.framebuffer, std::view<rt::texture_view>()) ?? void;
+        rt::Swapchain::Present(resources.swapchain, rendered) ?? void;
         ++rendered_frames;
     }
     if (frame_limit != 0 && rendered_frames != frame_limit) {

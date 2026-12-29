@@ -3,268 +3,267 @@ import "detail/core.cb";
 import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
+import "ownership.cb";
+import <std::memory>;
 
-namespace rt {
-    namespace CommandBuffer {
-        export fn Create() -> rt::command_buffer | rt::failure {
-            begin_operation();
-            var result = rtCommandBufferCreate();
-            end_operation() ?? void;
-            if (result == nullptr) { return rt::initialization_failed(); }
-            return result;
-        }
+export namespace rt::CommandBuffer {
+    fn Create() -> rt::command_buffer | rt::failure {
+        rt_command_buffer result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtCommandBufferCreate(&result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
+    }
 
-        export fn Destroy(rt::command_buffer command_buffer) -> void | rt::failure {
-            if (command_buffer == nullptr) { return; }
-            begin_operation();
-            rtCommandBufferDestroy(command_buffer);
-            end_operation() ?? void;
-            return;
-        }
+    fn Destroy(rt::command_buffer command_buffer) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCommandBufferDestroy(command_buffer, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Reset(rt::command_buffer command_buffer) -> void | rt::failure {
-            begin_operation();
-            rtCommandBufferReset(command_buffer);
-            end_operation() ?? void;
-            return;
-        }
+    fn Reset(std::view<rt::command_buffer> command_buffer) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCommandBufferReset(command_buffer.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Begin(rt::command_buffer command_buffer, rt_command_buffer_mode mode) -> void | rt::failure {
-            begin_operation();
-            rtCommandBufferBegin(command_buffer, mode);
-            end_operation() ?? void;
-            return;
-        }
+    fn Begin(std::view<rt::command_buffer> command_buffer, rt_command_buffer_mode mode) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCommandBufferBegin(command_buffer.get(), mode, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn End(rt::command_buffer command_buffer) -> void | rt::failure {
-            begin_operation();
-            rtCommandBufferEnd(command_buffer);
-            end_operation() ?? void;
-            return;
-        }
+    fn End(std::view<rt::command_buffer> command_buffer) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCommandBufferEnd(command_buffer.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Execute(rt::command_buffer command_buffer, rt::command_buffer secondary) -> void | rt::failure {
-            begin_operation();
-            rtCmdExecute(command_buffer, secondary);
-            end_operation() ?? void;
-            return;
-        }
+    fn Execute(std::view<rt::command_buffer> command_buffer, std::view<rt::command_buffer> secondary) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdExecute(command_buffer.get(), secondary.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn BeginRendering(rt::command_buffer command_buffer, rt::framebuffer framebuffer) -> void | rt::failure {
-            begin_operation();
-            rtCmdBeginRendering(command_buffer, framebuffer);
-            end_operation() ?? void;
-            return;
-        }
+    fn BeginRendering(std::view<rt::command_buffer> command_buffer, std::view<rt::framebuffer> framebuffer) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdBeginRendering(command_buffer.get(), framebuffer.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn EndRendering(rt::command_buffer command_buffer) -> void | rt::failure {
-            begin_operation();
-            rtCmdEndRendering(command_buffer);
-            end_operation() ?? void;
-            return;
-        }
+    fn EndRendering(std::view<rt::command_buffer> command_buffer) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdEndRendering(command_buffer.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn ClearColor(rt::command_buffer command_buffer, rt::location location, f32 r, f32 g, f32 b, f32 a) -> void | rt::failure {
-            begin_operation();
-            rtCmdClearColor(command_buffer, location, r, g, b, a);
-            end_operation() ?? void;
-            return;
-        }
+    fn ClearColor(std::view<rt::command_buffer> command_buffer, std::view<rt::location> location, f32 r, f32 g, f32 b, f32 a) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdClearColor(command_buffer.get(), location.get(), r, g, b, a, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn ClearDepth(rt::command_buffer command_buffer, f32 depth) -> void | rt::failure {
-            begin_operation();
-            rtCmdClearDepth(command_buffer, depth);
-            end_operation() ?? void;
-            return;
-        }
+    fn ClearDepth(std::view<rt::command_buffer> command_buffer, f32 depth) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdClearDepth(command_buffer.get(), depth, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn ClearStencil(rt::command_buffer command_buffer, usize stencil) -> void | rt::failure {
-            begin_operation();
-            rtCmdClearStencil(command_buffer, stencil);
-            end_operation() ?? void;
-            return;
-        }
+    fn ClearStencil(std::view<rt::command_buffer> command_buffer, usize stencil) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdClearStencil(command_buffer.get(), stencil, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetViewport(rt::command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void | rt::failure {
-            begin_operation();
-            rtCmdSetViewport(command_buffer, x, y, width, height, min_depth, max_depth);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetViewport(std::view<rt::command_buffer> command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdSetViewport(command_buffer.get(), x, y, width, height, min_depth, max_depth, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetScissor(rt::command_buffer command_buffer, usize x, usize y, usize width, usize height) -> void | rt::failure {
-            begin_operation();
-            rtCmdSetScissor(command_buffer, x, y, width, height);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetScissor(std::view<rt::command_buffer> command_buffer, usize x, usize y, usize width, usize height) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdSetScissor(command_buffer.get(), x, y, width, height, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn UseProgram(rt::command_buffer command_buffer, rt::program program) -> void | rt::failure {
-            begin_operation();
-            rtCmdUseProgram(command_buffer, program);
-            end_operation() ?? void;
-            return;
-        }
+    fn UseProgram(std::view<rt::command_buffer> command_buffer, std::view<rt::program> program) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdUseProgram(command_buffer.get(), program.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetUniformData(rt::command_buffer command_buffer, rt::location location, u08* data, usize size) -> void | rt::failure {
-            begin_operation();
-            rtCmdSetUniformData(command_buffer, location, data, size);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetUniformData(std::view<rt::command_buffer> command_buffer, std::view<rt::location> location, u08* data, usize size) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdSetUniformData(command_buffer.get(), location.get(), data, size, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetStorageData(rt::command_buffer command_buffer, rt::location location, u08* data, usize size) -> void | rt::failure {
-            begin_operation();
-            rtCmdSetStorageData(command_buffer, location, data, size);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetStorageData(std::view<rt::command_buffer> command_buffer, std::view<rt::location> location, u08* data, usize size) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdSetStorageData(command_buffer.get(), location.get(), data, size, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn BindBuffer(rt::command_buffer command_buffer, rt::location location, rt::buffer buffer, rt_buffer_range range) -> void | rt::failure {
-            begin_operation();
-            rtCmdBindBuffer(command_buffer, location, buffer, range);
-            end_operation() ?? void;
-            return;
-        }
+    fn BindBuffer(std::view<rt::command_buffer> command_buffer, std::view<rt::location> location, std::view<rt::buffer> buffer, rt_buffer_range range) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdBindBuffer(command_buffer.get(), location.get(), buffer.get(), range, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn BindTexture(rt::command_buffer command_buffer, rt::location location, rt::texture_view texture_view) -> void | rt::failure {
-            begin_operation();
-            rtCmdBindTexture(command_buffer, location, texture_view);
-            end_operation() ?? void;
-            return;
-        }
+    fn BindTexture(std::view<rt::command_buffer> command_buffer, std::view<rt::location> location, std::view<rt::texture_view> texture_view) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdBindTexture(command_buffer.get(), location.get(), texture_view.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn BindSampler(rt::command_buffer command_buffer, rt::location location, rt::sampler sampler) -> void | rt::failure {
-            begin_operation();
-            rtCmdBindSampler(command_buffer, location, sampler);
-            end_operation() ?? void;
-            return;
-        }
+    fn BindSampler(std::view<rt::command_buffer> command_buffer, std::view<rt::location> location, std::view<rt::sampler> sampler) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdBindSampler(command_buffer.get(), location.get(), sampler.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetVertexBuffer(rt::command_buffer command_buffer, rt::location location, rt::buffer buffer, rt_buffer_range range) -> void | rt::failure {
-            begin_operation();
-            rtCmdSetVertexBuffer(command_buffer, location, buffer, range);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetVertexBuffer(std::view<rt::command_buffer> command_buffer, std::view<rt::location> location, std::view<rt::buffer> buffer, rt_buffer_range range) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdSetVertexBuffer(command_buffer.get(), location.get(), buffer.get(), range, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetIndexBuffer(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, rt_index_format format) -> void | rt::failure {
-            begin_operation();
-            rtCmdSetIndexBuffer(command_buffer, buffer, range, format);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetIndexBuffer(std::view<rt::command_buffer> command_buffer, std::view<rt::buffer> buffer, rt_buffer_range range, rt_index_format format) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdSetIndexBuffer(command_buffer.get(), buffer.get(), range, format, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Draw(rt::command_buffer command_buffer, usize vertex_count, usize first_vertex) -> void | rt::failure {
-            begin_operation();
-            rtCmdDraw(command_buffer, vertex_count, first_vertex);
-            end_operation() ?? void;
-            return;
-        }
+    fn Draw(std::view<rt::command_buffer> command_buffer, usize vertex_count, usize first_vertex) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdDraw(command_buffer.get(), vertex_count, first_vertex, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn DrawInstanced(rt::command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance) -> void | rt::failure {
-            begin_operation();
-            rtCmdDrawInstanced(command_buffer, vertex_count, instance_count, first_vertex, first_instance);
-            end_operation() ?? void;
-            return;
-        }
+    fn DrawInstanced(std::view<rt::command_buffer> command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdDrawInstanced(command_buffer.get(), vertex_count, instance_count, first_vertex, first_instance, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn DrawIndexed(rt::command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void | rt::failure {
-            begin_operation();
-            rtCmdDrawIndexed(command_buffer, index_count, first_index, vertex_offset);
-            end_operation() ?? void;
-            return;
-        }
+    fn DrawIndexed(std::view<rt::command_buffer> command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdDrawIndexed(command_buffer.get(), index_count, first_index, vertex_offset, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn DrawIndexedInstanced(rt::command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void | rt::failure {
-            begin_operation();
-            rtCmdDrawIndexedInstanced(command_buffer, index_count, instance_count, first_index, vertex_offset, first_instance);
-            end_operation() ?? void;
-            return;
-        }
+    fn DrawIndexedInstanced(std::view<rt::command_buffer> command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdDrawIndexedInstanced(command_buffer.get(), index_count, instance_count, first_index, vertex_offset, first_instance, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Dispatch(rt::command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void | rt::failure {
-            begin_operation();
-            rtCmdDispatch(command_buffer, group_count_x, group_count_y, group_count_z);
-            end_operation() ?? void;
-            return;
-        }
+    fn Dispatch(std::view<rt::command_buffer> command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdDispatch(command_buffer.get(), group_count_x, group_count_y, group_count_z, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn BufferData(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, u08* data) -> void | rt::failure {
-            begin_operation();
-            rtCmdBufferData(command_buffer, buffer, range, data);
-            end_operation() ?? void;
-            return;
-        }
+    fn BufferData(std::view<rt::command_buffer> command_buffer, std::view<rt::buffer> buffer, rt_buffer_range range, u08* data) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdBufferData(command_buffer.get(), buffer.get(), range, data, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn BufferCopy(rt::command_buffer command_buffer, rt::buffer src, rt_buffer_range src_range, rt::buffer dst, rt_buffer_range dst_range) -> void | rt::failure {
-            begin_operation();
-            rtCmdBufferCopy(command_buffer, src, src_range, dst, dst_range);
-            end_operation() ?? void;
-            return;
-        }
+    fn BufferCopy(std::view<rt::command_buffer> command_buffer, std::view<rt::buffer> src, rt_buffer_range src_range, std::view<rt::buffer> dst, rt_buffer_range dst_range) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdBufferCopy(command_buffer.get(), src.get(), src_range, dst.get(), dst_range, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn BufferCopyToTexture(rt::command_buffer command_buffer, rt::buffer src, rt_buffer_range src_range, rt::texture dst, rt_texture_range dst_range) -> void | rt::failure {
-            begin_operation();
-            rtCmdBufferCopyToTexture(command_buffer, src, src_range, dst, dst_range);
-            end_operation() ?? void;
-            return;
-        }
+    fn BufferCopyToTexture(std::view<rt::command_buffer> command_buffer, std::view<rt::buffer> src, rt_buffer_range src_range, std::view<rt::texture> dst, rt_texture_range dst_range) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdBufferCopyToTexture(command_buffer.get(), src.get(), src_range, dst.get(), dst_range, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn BufferBarrier(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, rt_access src, rt_access dst) -> void | rt::failure {
-            begin_operation();
-            rtCmdBufferBarrier(command_buffer, buffer, range, src, dst);
-            end_operation() ?? void;
-            return;
-        }
+    fn BufferBarrier(std::view<rt::command_buffer> command_buffer, std::view<rt::buffer> buffer, rt_buffer_range range, rt_access src, rt_access dst) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdBufferBarrier(command_buffer.get(), buffer.get(), range, src, dst, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn TextureData(rt::command_buffer command_buffer, rt::texture texture, rt_texture_range range, u08* data) -> void | rt::failure {
-            begin_operation();
-            rtCmdTextureData(command_buffer, texture, range, data);
-            end_operation() ?? void;
-            return;
-        }
+    fn TextureData(std::view<rt::command_buffer> command_buffer, std::view<rt::texture> texture, rt_texture_range range, u08* data) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdTextureData(command_buffer.get(), texture.get(), range, data, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn TextureCopy(rt::command_buffer command_buffer, rt::texture src, rt_texture_range src_range, rt::texture dst, rt_texture_range dst_range) -> void | rt::failure {
-            begin_operation();
-            rtCmdTextureCopy(command_buffer, src, src_range, dst, dst_range);
-            end_operation() ?? void;
-            return;
-        }
+    fn TextureCopy(std::view<rt::command_buffer> command_buffer, std::view<rt::texture> src, rt_texture_range src_range, std::view<rt::texture> dst, rt_texture_range dst_range) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdTextureCopy(command_buffer.get(), src.get(), src_range, dst.get(), dst_range, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn TextureCopyToBuffer(rt::command_buffer command_buffer, rt::texture src, rt_texture_range src_range, rt::buffer dst, rt_buffer_range dst_range) -> void | rt::failure {
-            begin_operation();
-            rtCmdTextureCopyToBuffer(command_buffer, src, src_range, dst, dst_range);
-            end_operation() ?? void;
-            return;
-        }
+    fn TextureCopyToBuffer(std::view<rt::command_buffer> command_buffer, std::view<rt::texture> src, rt_texture_range src_range, std::view<rt::buffer> dst, rt_buffer_range dst_range) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdTextureCopyToBuffer(command_buffer.get(), src.get(), src_range, dst.get(), dst_range, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn TextureBarrier(rt::command_buffer command_buffer, rt::texture texture, rt_texture_range range, rt_access src, rt_access dst) -> void | rt::failure {
-            begin_operation();
-            rtCmdTextureBarrier(command_buffer, texture, range, src, dst);
-            end_operation() ?? void;
-            return;
-        }
+    fn TextureBarrier(std::view<rt::command_buffer> command_buffer, std::view<rt::texture> texture, rt_texture_range range, rt_access src, rt_access dst) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdTextureBarrier(command_buffer.get(), texture.get(), range, src, dst, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Continue(rt::command_buffer command_buffer) -> void | rt::failure {
-            begin_operation();
-            rtCommandBufferContinue(command_buffer);
-            end_operation() ?? void;
-            return;
-        }
+    fn Continue(std::view<rt::command_buffer> command_buffer) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCommandBufferContinue(command_buffer.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn ContinueRendering(rt::command_buffer command_buffer) -> void | rt::failure {
-            begin_operation();
-            rtCommandBufferContinueRendering(command_buffer);
-            end_operation() ?? void;
-            return;
-        }
+    fn ContinueRendering(std::view<rt::command_buffer> command_buffer) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCommandBufferContinueRendering(command_buffer.get(), &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Clear(rt::command_buffer command_buffer, rt_clear_flag attachments) -> void | rt::failure {
-            begin_operation();
-            rtCmdClear(command_buffer, attachments);
-            end_operation() ?? void;
-            return;
-        }
+    fn Clear(std::view<rt::command_buffer> command_buffer, rt_clear_flag attachments) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtCmdClear(command_buffer.get(), attachments, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
     }
 }

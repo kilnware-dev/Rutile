@@ -3,50 +3,51 @@ import "detail/core.cb";
 import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
+import "ownership.cb";
+import <std::memory>;
 
-namespace rt {
-    namespace Queue {
-        export fn Create(rt_queue_capability capability) -> rt::queue | rt::failure {
-            begin_operation();
-            var result = rtQueueCreate(capability);
-            end_operation() ?? void;
-            if (result == nullptr) { return rt::initialization_failed(); }
-            return result;
-        }
+export namespace rt::Queue {
+    fn Create(rt_queue_capability capability) -> rt::queue | rt::failure {
+        rt_queue result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtQueueCreate(capability, &result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
+    }
 
-        export fn Destroy(rt::queue queue) -> void | rt::failure {
-            if (queue == nullptr) { return; }
-            begin_operation();
-            rtQueueDestroy(queue);
-            end_operation() ?? void;
-            return;
-        }
+    fn Destroy(rt::queue queue) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtQueueDestroy(queue, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Wait(rt::queue queue, rt::timepoint timepoint) -> void | rt::failure {
-            begin_operation();
-            rtQueueWait(queue, timepoint);
-            end_operation() ?? void;
-            return;
-        }
+    fn Wait(std::view<rt::queue> queue, rt::timepoint timepoint) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtQueueWait(queue.get(), timepoint, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        // Vulkan serializes the native queue's host submission operations.
-        // Separate command buffers may record concurrently; accessing one
-        // mutable handle requires external synchronization. Submit each
-        // primary rendering level of an acquired swapchain image after
-        // Queue::Wait on the preceding level's timepoint. Present selects
-        // the final submitted level.
-        export fn Submit(rt::queue queue, rt::command_buffer command_buffer) -> rt::timepoint | rt::failure {
-            begin_operation();
-            var result = rtQueueSubmit(queue, command_buffer);
-            end_operation() ?? void;
-            return result;
-        }
+    // Vulkan serializes the native queue's host submission operations.
+    // Separate command buffers may record concurrently; accessing one
+    // mutable handle requires external synchronization. Submit each
+    // primary rendering level of an acquired swapchain image after
+    // Queue::Wait on the preceding level's timepoint. Present selects
+    // the final submitted level.
+    fn Submit(std::view<rt::queue> queue, std::view<rt::command_buffer> command_buffer) -> rt::timepoint | rt::failure {
+        rt_timepoint result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtQueueSubmit(queue.get(), command_buffer.get(), &result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
+    }
 
-        export fn Flush(rt::queue queue) -> rt::timepoint | rt::failure {
-            begin_operation();
-            var result = rtQueueFlush(queue);
-            end_operation() ?? void;
-            return result;
-        }
+    fn Flush(std::view<rt::queue> queue) -> rt::timepoint | rt::failure {
+        rt_timepoint result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtQueueFlush(queue.get(), &result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
     }
 }

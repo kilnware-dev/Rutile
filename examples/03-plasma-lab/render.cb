@@ -85,32 +85,32 @@ fn render_plasma(mut GLFWwindow* window, u08* shader, usize shader_size, usize f
     i32 last_width = 0;
     i32 last_height = 0;
     glfwGetFramebufferSize(window, &last_width, &last_height);
-    rt::SwapchainBindGLFW(resources.swapchain.get(), window) ?? void;
+    rt::SwapchainBindGLFW(resources.swapchain, window) ?? void;
 
     resources.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
-    rt::Program::SetSource(resources.program.get(), "main", shader, shader_size) ?? void;
-    rt::Program::SetLayout(resources.program.get(), &layout) ?? void;
-    rt::Program::SetRasterState(resources.program.get(), rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
-    rt::Program::Finalize(resources.program.get()) ?? void;
-    rt::location vertex_binding = rt::Program::InputLocation(resources.program.get(), &attributes[0], 2) ?? rt::location;
-    if (vertex_binding == nullptr) { return example_error("Missing render resource"); }
-    rt::location plasma_binding = rt::Program::UniformLocation(resources.program.get(), "plasma") ?? rt::location;
-    if (plasma_binding == nullptr) { return example_error("Missing render resource"); }
+    rt::Program::SetSource(resources.program, "main", shader, shader_size) ?? void;
+    rt::Program::SetLayout(resources.program, &layout) ?? void;
+    rt::Program::SetRasterState(resources.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
+    rt::Program::Finalize(resources.program) ?? void;
+    std::view<rt::location> vertex_binding = rt::Program::InputLocation(resources.program, &attributes[0], 2) ?? std::view<rt::location>;
+    if (vertex_binding.get() == nullptr) { return example_error("Missing render resource"); }
+    std::view<rt::location> plasma_binding = rt::Program::UniformLocation(resources.program, "plasma") ?? std::view<rt::location>;
+    if (plasma_binding.get() == nullptr) { return example_error("Missing render resource"); }
 
     resources.vertices = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
-    rt::Buffer::SetStorage(resources.vertices.get(), rt_memory_type::host_memory, range.size) ?? void;
-    mut u08* mapped = rt::Buffer::Map(resources.vertices.get(), range) ?? (mut u08*);
+    rt::Buffer::SetStorage(resources.vertices, rt_memory_type::host_memory, range.size) ?? void;
+    mut u08* mapped = rt::Buffer::Map(resources.vertices, range) ?? (mut u08*);
     if (mapped == nullptr) { return example_error("Buffer mapping returned no storage"); }
     std::bytes::copy(mapped, &vertex_data[0], range.size);
-    rt::Buffer::Unmap(resources.vertices.get()) ?? void;
+    rt::Buffer::Unmap(resources.vertices) ?? void;
 
     resources.texture = std::unique<rt::texture>::make() ?? std::unique<rt::texture>;
-    rt::Texture::SetStorage(resources.texture.get(), rt_texture_type::texture_2d, rt_format::rgba8_unorm, texture_extent, 1) ?? void;
+    rt::Texture::SetStorage(resources.texture, rt_texture_type::texture_2d, rt_format::rgba8_unorm, texture_extent, 1) ?? void;
     resources.view = std::unique<rt::texture_view>::make() ?? std::unique<rt::texture_view>;
-    rt::TextureView::SetTexture(resources.view.get(), resources.texture.get(), view_range) ?? void;
+    rt::TextureView::SetTexture(resources.view, resources.texture, view_range) ?? void;
     resources.sampler = std::unique<rt::sampler>::make() ?? std::unique<rt::sampler>;
-    rt::Sampler::SetFilter(resources.sampler.get(), rt_filter::linear, rt_filter::linear, rt_mip_filter::none) ?? void;
-    rt::Sampler::SetAddress(resources.sampler.get(), rt_address_mode::clamp, rt_address_mode::clamp, rt_address_mode::clamp) ?? void;
+    rt::Sampler::SetFilter(resources.sampler, rt_filter::linear, rt_filter::linear, rt_mip_filter::none) ?? void;
+    rt::Sampler::SetAddress(resources.sampler, rt_address_mode::clamp, rt_address_mode::clamp, rt_address_mode::clamp) ?? void;
 
     resources.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? std::unique<rt::queue>;
     resources.commands = std::unique<rt::command_buffer>::make() ?? std::unique<rt::command_buffer>;
@@ -134,7 +134,7 @@ fn render_plasma(mut GLFWwindow* window, u08* shader, usize shader_size, usize f
         glfwGetFramebufferSize(window, &width, &height);
         if (width <= 0 || height <= 0) { continue; }
         if (width != last_width || height != last_height) {
-            rt::Swapchain::Resize(resources.swapchain.get(), (u32)width, (u32)height) ?? void;
+            rt::Swapchain::Resize(resources.swapchain, (u32)width, (u32)height) ?? void;
             last_width = width;
             last_height = height;
         }
@@ -162,40 +162,40 @@ fn render_plasma(mut GLFWwindow* window, u08* shader, usize shader_size, usize f
             elapsed = (f32)rendered_frames / 60.0;
         }
 
-        rt_swapchain_acquire_result image = rt::Swapchain::Acquire(resources.swapchain.get()) ?? rt_swapchain_acquire_result;
-        if (image.framebuffer == nullptr) {
+        rt::swapchain_acquire_result image = rt::Swapchain::Acquire(resources.swapchain) ?? rt::swapchain_acquire_result;
+        if (image.framebuffer.get() == nullptr) {
             last_width = 0;
             last_height = 0;
             continue;
         }
-        rt::texture_view color_view = rt::Framebuffer::ColorView(image.framebuffer, nullptr) ?? rt::texture_view;
-        if (color_view == nullptr) { return example_error("Missing render resource"); }
+        std::view<rt::texture_view> color_view = rt::Framebuffer::ColorView(image.framebuffer, std::view<rt::location>()) ?? std::view<rt::texture_view>;
+        if (color_view.get() == nullptr) { return example_error("Missing render resource"); }
         rt_extent_3d extent = rt::TextureView::Extent(color_view) ?? rt_extent_3d;
         if (extent.width == 0 || extent.height == 0) { return example_error("Invalid render extent"); }
-        rt::Queue::Wait(resources.queue.get(), image.timepoint) ?? void;
+        rt::Queue::Wait(resources.queue, image.timepoint) ?? void;
         update_plasma(@pixels.data(), elapsed, mouse_x, mouse_y, mouse_down);
 
-        rt::CommandBuffer::Begin(resources.commands.get(), rt_command_buffer_mode::command_buffer_primary) ?? void;
-        rt::CommandBuffer::TextureBarrier(resources.commands.get(), resources.texture.get(), texture_range, texture_previous, transfer_write) ?? void;
-        rt::CommandBuffer::TextureData(resources.commands.get(), resources.texture.get(), texture_range, pixels.data()) ?? void;
-        rt::CommandBuffer::TextureBarrier(resources.commands.get(), resources.texture.get(), texture_range, transfer_write, fragment_read) ?? void;
-        rt::CommandBuffer::BeginRendering(resources.commands.get(), image.framebuffer) ?? void;
-        rt::CommandBuffer::ClearColor(resources.commands.get(), nullptr, 0.0, 0.0, 0.0, 1.0) ?? void;
-        rt::CommandBuffer::Clear(resources.commands.get(), rt_clear_flag::color) ?? void;
-        rt::CommandBuffer::SetViewport(resources.commands.get(), 0, 0, extent.width, extent.height, 0.0, 1.0) ?? void;
-        rt::CommandBuffer::SetScissor(resources.commands.get(), 0, 0, extent.width, extent.height) ?? void;
-        rt::CommandBuffer::UseProgram(resources.commands.get(), resources.program.get()) ?? void;
-        rt::CommandBuffer::BindTexture(resources.commands.get(), plasma_binding, resources.view.get()) ?? void;
-        rt::CommandBuffer::BindSampler(resources.commands.get(), plasma_binding, resources.sampler.get()) ?? void;
-        rt::CommandBuffer::SetVertexBuffer(resources.commands.get(), vertex_binding, resources.vertices.get(), range) ?? void;
-        rt::CommandBuffer::Draw(resources.commands.get(), 6, 0) ?? void;
-        rt::CommandBuffer::EndRendering(resources.commands.get()) ?? void;
-        rt::CommandBuffer::End(resources.commands.get()) ?? void;
+        rt::CommandBuffer::Begin(resources.commands, rt_command_buffer_mode::command_buffer_primary) ?? void;
+        rt::CommandBuffer::TextureBarrier(resources.commands, resources.texture, texture_range, texture_previous, transfer_write) ?? void;
+        rt::CommandBuffer::TextureData(resources.commands, resources.texture, texture_range, pixels.data()) ?? void;
+        rt::CommandBuffer::TextureBarrier(resources.commands, resources.texture, texture_range, transfer_write, fragment_read) ?? void;
+        rt::CommandBuffer::BeginRendering(resources.commands, image.framebuffer) ?? void;
+        rt::CommandBuffer::ClearColor(resources.commands, std::view<rt::location>(), 0.0, 0.0, 0.0, 1.0) ?? void;
+        rt::CommandBuffer::Clear(resources.commands, rt_clear_flag::color) ?? void;
+        rt::CommandBuffer::SetViewport(resources.commands, 0, 0, extent.width, extent.height, 0.0, 1.0) ?? void;
+        rt::CommandBuffer::SetScissor(resources.commands, 0, 0, extent.width, extent.height) ?? void;
+        rt::CommandBuffer::UseProgram(resources.commands, resources.program) ?? void;
+        rt::CommandBuffer::BindTexture(resources.commands, plasma_binding, resources.view) ?? void;
+        rt::CommandBuffer::BindSampler(resources.commands, plasma_binding, resources.sampler) ?? void;
+        rt::CommandBuffer::SetVertexBuffer(resources.commands, vertex_binding, resources.vertices, range) ?? void;
+        rt::CommandBuffer::Draw(resources.commands, 6, 0) ?? void;
+        rt::CommandBuffer::EndRendering(resources.commands) ?? void;
+        rt::CommandBuffer::End(resources.commands) ?? void;
 
-        rt_timepoint rendered = rt::Queue::Submit(resources.queue.get(), resources.commands.get()) ?? rt::timepoint;
-        rt::Queue::Wait(resources.queue.get(), rendered) ?? void;
-        rt::CommandBuffer::Reset(resources.commands.get()) ?? void;
-        rt::Swapchain::Present(resources.swapchain.get(), rendered) ?? void;
+        rt_timepoint rendered = rt::Queue::Submit(resources.queue, resources.commands) ?? rt::timepoint;
+        rt::Queue::Wait(resources.queue, rendered) ?? void;
+        rt::CommandBuffer::Reset(resources.commands) ?? void;
+        rt::Swapchain::Present(resources.swapchain, rendered) ?? void;
         texture_previous = fragment_read;
         ++rendered_frames;
     }

@@ -1,6 +1,7 @@
 import <std::desktop>;
 
 import <rutile>;
+import <std::memory>;
 import <rutile_internal>;
 import <rutile_ext_swapchain>;
 import <rutile_swapchain_internal>;
@@ -26,7 +27,7 @@ namespace rt {
         }
 
         if (!Loaded()) { return rt::no_backend(); }
-        var bind = ((extern "C" fn(rt_swapchain, std::desktop::native_window, u32, u32) -> void)*)
+        var bind = ((extern "C" fn(rt_swapchain, std::desktop::native_window, u32, u32, mut rt_diagnostic*) -> rt_error)*)
             GetProcAddress("rtSwapchainBindDesktop");
         if (bind == nullptr) { return rt::extension_not_present(); }
         retain_swapchain_dependency() ?? void;
@@ -41,11 +42,11 @@ namespace rt {
         return;
     }
 
-    export fn SwapchainBindDesktop(rt::swapchain swapchain, std::desktop::native_window window, u32 width, u32 height) -> void | rt::failure {
+    export fn SwapchainBindDesktop(std::view<rt::swapchain> swapchain, std::desktop::native_window window, u32 width, u32 height) -> void | rt::failure {
         if (rtSwapchainBindDesktop == nullptr) { return rt::extension_not_present(); }
-        begin_operation();
-        rtSwapchainBindDesktop(swapchain, window, width, height);
-        end_operation() ?? void;
+        rt_diagnostic diagnostic;
+        rt_error status = rtSwapchainBindDesktop(swapchain.get(), window, width, height, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
         return;
     }
 }

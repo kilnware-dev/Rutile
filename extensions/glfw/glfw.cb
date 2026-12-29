@@ -1,4 +1,5 @@
 import <rutile>;
+import <std::memory>;
 import <rutile_internal>;
 import <rutile_ext_swapchain>;
 import <rutile_swapchain_internal>;
@@ -17,8 +18,8 @@ namespace rt {
     export fn rtLoad_EXT_GLFW() -> void | rt::failure | rt::no_backend {
         if (rtInit_EXT_GLFW != nullptr) { return; }
         if (!Loaded()) { return rt::no_backend(); }
-        var init = ((extern "C" fn(get_proc) -> bool)*)GetProcAddress("rtInit_EXT_GLFW");
-        var bind = ((extern "C" fn(rt_swapchain, mut GLFWwindow*) -> void)*)GetProcAddress("rtSwapchainBindGLFW");
+        var init = ((extern "C" fn(get_proc, mut rt_diagnostic*) -> rt_error)*)GetProcAddress("rtInit_EXT_GLFW");
+        var bind = ((extern "C" fn(rt_swapchain, mut GLFWwindow*, mut rt_diagnostic*) -> rt_error)*)GetProcAddress("rtSwapchainBindGLFW");
         if (init == nullptr || bind == nullptr) { return rt::extension_not_present(); }
         retain_swapchain_dependency() ?? void;
         register_extension_cleanup(&rtUnload_EXT_GLFW) ?? {
@@ -33,17 +34,17 @@ namespace rt {
     }
     export fn Init_EXT_GLFW(get_proc resolver) -> void | rt::failure {
         if (rtInit_EXT_GLFW == nullptr) { return rt::extension_not_present(); }
-        begin_operation();
-        bool initialized = rtInit_EXT_GLFW(resolver);
-        end_operation() ?? void;
-        if (!initialized) { return rt::initialization_failed(); }
+        rt_diagnostic diagnostic;
+        rt_error status = rtInit_EXT_GLFW(resolver, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
     }
 
-    export fn SwapchainBindGLFW(rt::swapchain swapchain, mut GLFWwindow* window) -> void | rt::failure {
+    export fn SwapchainBindGLFW(std::view<rt::swapchain> swapchain, mut GLFWwindow* window) -> void | rt::failure {
         if (rtSwapchainBindGLFW == nullptr) { return rt::extension_not_present(); }
-        begin_operation();
-        rtSwapchainBindGLFW(swapchain, window);
-        end_operation() ?? void;
+        rt_diagnostic diagnostic;
+        rt_error status = rtSwapchainBindGLFW(swapchain.get(), window, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
         return;
     }
 }

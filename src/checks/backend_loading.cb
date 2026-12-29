@@ -11,6 +11,33 @@ import <std::memory>;
 import <std::string>;
 import "check_result.cb";
 
+fn check_typed_backend_operations() -> void ! test_failure {
+    // The suite already loaded the fixture; all nonnull and null backend
+    // operations require a loaded backend. Empty owners own nothing.
+    std::unique<rt::program> empty;
+    discard $empty;
+    rt::Program::Destroy(nullptr) ?? { case void: yield; default: raise test_failure(); };
+    rt_diagnostic raw_diagnostic;
+    rt_error raw_status = rtProgramFinalize(nullptr, &raw_diagnostic);
+    expect(raw_status == rt_error::improper_usage && raw_diagnostic.message_size == 3,
+        "Missing explicit raw diagnostic");
+    rt::Program::Finalize(std::view<rt::program>()) ?? {
+        case rt::improper_usage failure:
+            expect(failure.message.size() == 3 && failure.message.data()[0] == 'b', "Lost backend diagnostic");
+            expect(failure.message.data() != raw_diagnostic.message, "Failure borrowed backend storage");
+            expect(rt::Version() == rt_abi_version, "Unrelated query inherited a previous error");
+            yield;
+        default: raise test_failure();
+    };
+    var owner = std::unique<rt::program>::make() ?? {
+        case std::unique<rt::program> value: yield $value;
+        default: raise test_failure();
+    };
+    expect(owner.get() != nullptr, "Native handle policy did not create an owner");
+    rt::Program::Finalize(owner) ?? { case void: yield; default: raise test_failure(); };
+    discard $owner;
+}
+
 #["test"]
 fn check_backend_loader() -> void ! test_failure {
     expect(!rt::Loaded(), "A previous check leaked its backend");
@@ -27,45 +54,10 @@ fn check_backend_loader() -> void ! test_failure {
     };
     bool loaded = rt::Loaded() && rt::GetProcAddress("rtInit") != nullptr;
     bool unknown = rt::GetProcAddress("not_a_rutile_function") == nullptr;
-    u64 version = rt::Version() ?? {
-        case u64 value: yield value;
-        default: yield 0;
-    };
+    u64 version = rt::Version();
+    check_typed_backend_operations();
     rt::Unload();
-    expect(loaded && unknown && version == 42, "Core ABI could not recover from rejected backend");
+    expect(loaded && unknown && version == rt_abi_version, "Core ABI could not recover from rejected backend");
     expect(!rt::Loaded() && rt::GetProcAddress("rtInit") == nullptr,
         "Unloaded core ABI retained a function");
-}
-
-#["test"]
-fn check_typed_backend_operations() -> void ! test_failure {
-    expect(!rt::Loaded(), "A previous check leaked its backend");
-    // Null owners are safe without a loaded backend. All nonnull operations
-    // require the caller to load a backend first.
-    std::unique<rt::program> empty;
-    discard $empty;
-    rt::Program::Destroy(nullptr) ?? { case void: yield; default: raise test_failure(); };
-    rt::LoadTestBackend(&rt::headless_test_backend) ?? { case void: yield; default: raise test_failure(); };
-
-    rt::Program::Finalize(nullptr) ?? {
-        case rt::improper_usage failure:
-            expect(failure.message.size() == 3 && failure.message.data()[0] == 'b', "Lost backend diagnostic");
-            // Deliberately leave a stale raw diagnostic; the next typed call
-            // clears it, and the previous owned message remains intact.
-            rtProgramFinalize(nullptr);
-            u64 version = rt::Version() ?? { case u64 value: yield value; default: raise test_failure(); };
-            expect(version == 42 && rtError() == rt_error::success, "Stale backend error escaped into next operation");
-            expect(failure.message.data()[0] == 'b', "Previous diagnostic borrowed backend storage");
-            yield;
-        default: raise test_failure();
-    };
-    var owner = std::unique<rt::program>::make() ?? {
-        case std::unique<rt::program> value: yield $value;
-        default: raise test_failure();
-    };
-    expect(owner.get() != nullptr, "Native handle policy did not create an owner");
-    rt::Program::Finalize(owner.get()) ?? { case void: yield; default: raise test_failure(); };
-    discard $owner;
-    rt::Unload();
-    expect(!rt::Loaded(), "Typed operation fixture leaked its backend");
 }

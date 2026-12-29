@@ -3,72 +3,72 @@ import "detail/core.cb";
 import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
+import "ownership.cb";
+import <std::memory>;
 
-namespace rt {
-    namespace TextureView {
-        export fn Create() -> rt::texture_view | rt::failure {
-            begin_operation();
-            var result = rtTextureViewCreate();
-            end_operation() ?? void;
-            if (result == nullptr) { return rt::initialization_failed(); }
-            return result;
-        }
+export namespace rt::TextureView {
+    fn Create() -> rt::texture_view | rt::failure {
+        rt_texture_view result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewCreate(&result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
+    }
 
-        export fn Destroy(rt::texture_view texture_view) -> void | rt::failure {
-            if (texture_view == nullptr) { return; }
-            begin_operation();
-            rtTextureViewDestroy(texture_view);
-            end_operation() ?? void;
-            return;
-        }
+    fn Destroy(rt::texture_view texture_view) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewDestroy(texture_view, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Extent(rt::texture_view texture_view) -> rt_extent_3d | rt::failure {
-            begin_operation();
-            var result = rtTextureViewExtent(texture_view);
-            end_operation() ?? void;
-            return result;
-        }
+    fn Extent(std::view<rt::texture_view> texture_view) -> rt_extent_3d | rt::failure {
+        rt_extent_3d result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewExtent(texture_view.get(), &result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
+    }
 
-        export fn SetTexture(rt::texture_view texture_view, rt::texture texture, rt_texture_subresource_range range) -> void | rt::failure {
-            begin_operation();
-            rtTextureViewSetTexture(texture_view, texture, range);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetTexture(std::view<rt::texture_view> texture_view, std::view<rt::texture> texture, rt_texture_subresource_range range) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewSetTexture(texture_view.get(), texture.get(), range, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn Read(rt::texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void | rt::failure {
-            begin_operation();
-            rtTextureViewRead(texture_view, range, data, data_size);
-            end_operation() ?? void;
-            return;
-        }
+    fn Read(std::view<rt::texture_view> texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewRead(texture_view.get(), range, data, data_size, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetFilter(rt::texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void | rt::failure {
-            begin_operation();
-            rtTextureViewSetFilter(texture_view, mag_filter, min_filter, mip_filter);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetFilter(std::view<rt::texture_view> texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewSetFilter(texture_view.get(), mag_filter, min_filter, mip_filter, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetAddress(rt::texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void | rt::failure {
-            begin_operation();
-            rtTextureViewSetAddress(texture_view, address_u, address_v, address_w);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetAddress(std::view<rt::texture_view> texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewSetAddress(texture_view.get(), address_u, address_v, address_w, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetAnisotropy(rt::texture_view texture_view, usize max_anisotropy) -> void | rt::failure {
-            begin_operation();
-            rtTextureViewSetAnisotropy(texture_view, max_anisotropy);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetAnisotropy(std::view<rt::texture_view> texture_view, usize max_anisotropy) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewSetAnisotropy(texture_view.get(), max_anisotropy, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetLod(rt::texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void | rt::failure {
-            begin_operation();
-            rtTextureViewSetLod(texture_view, min_lod, max_lod, lod_bias);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetLod(std::view<rt::texture_view> texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtTextureViewSetLod(texture_view.get(), min_lod, max_lod, lod_bias, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
     }
 }

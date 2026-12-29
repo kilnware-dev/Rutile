@@ -3,51 +3,50 @@ import "detail/core.cb";
 import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
+import "ownership.cb";
+import <std::memory>;
 
-namespace rt {
-    namespace Sampler {
-        export fn Create() -> rt::sampler | rt::failure {
-            begin_operation();
-            var result = rtSamplerCreate();
-            end_operation() ?? void;
-            if (result == nullptr) { return rt::initialization_failed(); }
-            return result;
-        }
+export namespace rt::Sampler {
+    fn Create() -> rt::sampler | rt::failure {
+        rt_sampler result;
+        rt_diagnostic diagnostic;
+        rt_error status = rtSamplerCreate(&result, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return result;
+    }
 
-        export fn Destroy(rt::sampler sampler) -> void | rt::failure {
-            if (sampler == nullptr) { return; }
-            begin_operation();
-            rtSamplerDestroy(sampler);
-            end_operation() ?? void;
-            return;
-        }
+    fn Destroy(rt::sampler sampler) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtSamplerDestroy(sampler, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetFilter(rt::sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void | rt::failure {
-            begin_operation();
-            rtSamplerSetFilter(sampler, mag_filter, min_filter, mip_filter);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetFilter(std::view<rt::sampler> sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtSamplerSetFilter(sampler.get(), mag_filter, min_filter, mip_filter, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetAddress(rt::sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void | rt::failure {
-            begin_operation();
-            rtSamplerSetAddress(sampler, address_u, address_v, address_w);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetAddress(std::view<rt::sampler> sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtSamplerSetAddress(sampler.get(), address_u, address_v, address_w, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetAnisotropy(rt::sampler sampler, f32 max_anisotropy) -> void | rt::failure {
-            begin_operation();
-            rtSamplerSetAnisotropy(sampler, max_anisotropy);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetAnisotropy(std::view<rt::sampler> sampler, f32 max_anisotropy) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtSamplerSetAnisotropy(sampler.get(), max_anisotropy, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
+    }
 
-        export fn SetLod(rt::sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void | rt::failure {
-            begin_operation();
-            rtSamplerSetLod(sampler, min_lod, max_lod, lod_bias);
-            end_operation() ?? void;
-            return;
-        }
+    fn SetLod(std::view<rt::sampler> sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void | rt::failure {
+        rt_diagnostic diagnostic;
+        rt_error status = rtSamplerSetLod(sampler.get(), min_lod, max_lod, lod_bias, &diagnostic);
+        if (status != rt_error::success) { rt::failure_from(status, diagnostic) ?? void; }
+        return;
     }
 }

@@ -15,7 +15,7 @@ mut std::optional<std::lib> backend_library;
 namespace rt {
 
 
-    export fn LoadDevelopment(char* backend) -> void | rt::failure | rt::no_backend {
+    export fn LoadDevelopment(char* backend) -> void | rt::failure | rt::no_backend | rt::incompatible_backend {
         if (Loaded()) { return already_initialized(); }
 
 
@@ -36,6 +36,9 @@ namespace rt {
             case std::not_found:
                 clear_core_functions();
                 return no_backend();
+            case rt::incompatible_backend failure:
+                clear_core_functions();
+                return failure;
         };
 
         @backend_library.set($library);
@@ -76,7 +79,7 @@ namespace rt {
 
         // The native loader and in-process fixture share the exact validation and
         // publication pass. No fixture resolver or state exists in release builds.
-        export fn LoadTestBackend(test_backend_resolver lookup) -> void | rt::failure | rt::no_backend {
+        export fn LoadTestBackend(test_backend_resolver lookup) -> void | rt::failure | rt::no_backend | rt::incompatible_backend {
             if (Loaded()) { return already_initialized(); }
             if (lookup == nullptr) { return no_backend(); }
             test_symbol_source source(lookup);
@@ -90,13 +93,20 @@ namespace rt {
                 case std::not_found:
                     clear_core_functions();
                     return no_backend();
+                case rt::incompatible_backend failure:
+                    clear_core_functions();
+                    return failure;
             };
             test_backend_lookup = lookup;
         }
     }
 
     template<typename source_t>
-    fn prepare_core(source_t& library) ! std::not_found | std::allocation_failure | std::overflow {
+    fn prepare_core(source_t& library) ! std::not_found | std::allocation_failure | std::overflow | rt::incompatible_backend {
+        (extern "C" fn() -> u64)* version = nullptr;
+        resolve_core(library, @version, "rtVersion", true);
+        u64 actual = version();
+        if (actual != rt_abi_version) { raise rt::incompatible_backend(actual); }
         bind_core(library, false);
         bind_core(library, true);
     }
@@ -108,9 +118,9 @@ namespace rt {
         resolve_core(library, @rtExit, "rtExit", publish);
         resolve_core(library, @rtVersion, "rtVersion", publish);
         resolve_core(library, @rtSetOutput, "rtSetOutput", publish);
-        resolve_core(library, @rtError, "rtError", publish);
-        resolve_core(library, @rtErrorMessage, "rtErrorMessage", publish);
-        resolve_core(library, @rtClearError, "rtClearError", publish);
+
+
+
         resolve_core(library, @rtGetName, "rtGetName", publish);
         resolve_core(library, @rtCommandBufferCreate, "rtCommandBufferCreate", publish);
         resolve_core(library, @rtCommandBufferDestroy, "rtCommandBufferDestroy", publish);
@@ -214,9 +224,9 @@ namespace rt {
         rtExit = nullptr;
         rtVersion = nullptr;
         rtSetOutput = nullptr;
-        rtError = nullptr;
-        rtErrorMessage = nullptr;
-        rtClearError = nullptr;
+
+
+
         rtGetName = nullptr;
         rtCommandBufferCreate = nullptr;
         rtCommandBufferDestroy = nullptr;

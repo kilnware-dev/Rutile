@@ -94,22 +94,22 @@ fn render_window(mut GLFWwindow* window, usize frame_limit) -> void | example_fa
     i32 last_width = 0;
     i32 last_height = 0;
     glfwGetFramebufferSize(window, &last_width, &last_height);
-    rt::SwapchainBindGLFW(resources.swapchain.get(), window) ?? void;
+    rt::SwapchainBindGLFW(resources.swapchain, window) ?? void;
 
     resources.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
-    rt::Program::SetSource(resources.program.get(), "main", &bytes[0], shader_byte_count(bytes)) ?? void;
-    rt::Program::SetLayout(resources.program.get(), &layout) ?? void;
-    rt::Program::SetRasterState(resources.program.get(), rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
-    rt::Program::Finalize(resources.program.get()) ?? void;
-    rt::location vertex_binding = rt::Program::InputLocation(resources.program.get(), &attributes[0], Point::attribute_count) ?? rt::location;
-    if (vertex_binding == nullptr) { return example_error("Missing render resource"); }
+    rt::Program::SetSource(resources.program, "main", &bytes[0], shader_byte_count(bytes)) ?? void;
+    rt::Program::SetLayout(resources.program, &layout) ?? void;
+    rt::Program::SetRasterState(resources.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
+    rt::Program::Finalize(resources.program) ?? void;
+    std::view<rt::location> vertex_binding = rt::Program::InputLocation(resources.program, &attributes[0], Point::attribute_count) ?? std::view<rt::location>;
+    if (vertex_binding.get() == nullptr) { return example_error("Missing render resource"); }
 
     resources.vertices = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
-    rt::Buffer::SetStorage(resources.vertices.get(), rt_memory_type::host_memory, range.size) ?? void;
-    mut u08* mapped = rt::Buffer::Map(resources.vertices.get(), range) ?? (mut u08*);
+    rt::Buffer::SetStorage(resources.vertices, rt_memory_type::host_memory, range.size) ?? void;
+    mut u08* mapped = rt::Buffer::Map(resources.vertices, range) ?? (mut u08*);
     if (mapped == nullptr) { return example_error("Buffer mapping returned no storage"); }
     std::bytes::copy(mapped, &vertex_data[0], range.size);
-    rt::Buffer::Unmap(resources.vertices.get()) ?? void;
+    rt::Buffer::Unmap(resources.vertices) ?? void;
 
     resources.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? std::unique<rt::queue>;
     resources.commands = std::unique<rt::command_buffer>::make() ?? std::unique<rt::command_buffer>;
@@ -123,33 +123,33 @@ fn render_window(mut GLFWwindow* window, usize frame_limit) -> void | example_fa
         if (width <= 0 || height <= 0) { continue; }
 
         if (width != last_width || height != last_height) {
-            rt::Swapchain::Resize(resources.swapchain.get(), (u32)width, (u32)height) ?? void;
+            rt::Swapchain::Resize(resources.swapchain, (u32)width, (u32)height) ?? void;
             last_width = width;
             last_height = height;
         }
 
-        var image = rt::Swapchain::Acquire(resources.swapchain.get()) ?? rt_swapchain_acquire_result;
-        if (image.framebuffer == nullptr) {
+        var image = rt::Swapchain::Acquire(resources.swapchain) ?? rt::swapchain_acquire_result;
+        if (image.framebuffer.get() == nullptr) {
             last_width = 0;
             last_height = 0;
             continue;
         }
 
-        rt::CommandBuffer::Begin(resources.commands.get(), rt_command_buffer_mode::command_buffer_primary) ?? void;
-        rt::CommandBuffer::BeginRendering(resources.commands.get(), image.framebuffer) ?? void;
-        rt::CommandBuffer::ClearColor(resources.commands.get(), nullptr, 0.1, 0.3, 0.65, 1.0) ?? void;
-        rt::CommandBuffer::Clear(resources.commands.get(), rt_clear_flag::color) ?? void;
-        rt::CommandBuffer::SetViewport(resources.commands.get(), 0, 0, (usize)width, (usize)height, 0.0, 1.0) ?? void;
-        rt::CommandBuffer::SetScissor(resources.commands.get(), 0, 0, (usize)width, (usize)height) ?? void;
-        rt::CommandBuffer::UseProgram(resources.commands.get(), resources.program.get()) ?? void;
-        rt::CommandBuffer::SetVertexBuffer(resources.commands.get(), vertex_binding, resources.vertices.get(), range) ?? void;
-        rt::CommandBuffer::Draw(resources.commands.get(), 3, 0) ?? void;
-        rt::CommandBuffer::EndRendering(resources.commands.get()) ?? void;
-        rt::CommandBuffer::End(resources.commands.get()) ?? void;
+        rt::CommandBuffer::Begin(resources.commands, rt_command_buffer_mode::command_buffer_primary) ?? void;
+        rt::CommandBuffer::BeginRendering(resources.commands, image.framebuffer) ?? void;
+        rt::CommandBuffer::ClearColor(resources.commands, std::view<rt::location>(), 0.1, 0.3, 0.65, 1.0) ?? void;
+        rt::CommandBuffer::Clear(resources.commands, rt_clear_flag::color) ?? void;
+        rt::CommandBuffer::SetViewport(resources.commands, 0, 0, (usize)width, (usize)height, 0.0, 1.0) ?? void;
+        rt::CommandBuffer::SetScissor(resources.commands, 0, 0, (usize)width, (usize)height) ?? void;
+        rt::CommandBuffer::UseProgram(resources.commands, resources.program) ?? void;
+        rt::CommandBuffer::SetVertexBuffer(resources.commands, vertex_binding, resources.vertices, range) ?? void;
+        rt::CommandBuffer::Draw(resources.commands, 3, 0) ?? void;
+        rt::CommandBuffer::EndRendering(resources.commands) ?? void;
+        rt::CommandBuffer::End(resources.commands) ?? void;
 
-        var rendered = rt::Queue::Submit(resources.queue.get(), resources.commands.get()) ?? rt::timepoint;
-        var presented = rt::Swapchain::Present(resources.swapchain.get(), rendered);
-        rt::Queue::Wait(resources.queue.get(), rendered) ?? void;
+        var rendered = rt::Queue::Submit(resources.queue, resources.commands) ?? rt::timepoint;
+        var presented = rt::Swapchain::Present(resources.swapchain, rendered);
+        rt::Queue::Wait(resources.queue, rendered) ?? void;
         $presented ?? void;
         ++rendered_frames;
     }

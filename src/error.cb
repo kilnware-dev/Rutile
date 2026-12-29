@@ -18,6 +18,12 @@ namespace rt {
     export using already_initialized = backend_failure<rt_error::already_initialized>;
     export using unsupported_platform = backend_failure<rt_error::unsupported_platform>;
     export using no_backend = backend_failure<rt_error::no_backend>;
+    export class incompatible_backend {
+        u64 expected;
+        u64 actual;
+        fn incompatible_backend(u64 actual) : this.expected = rt_abi_version, this.actual = actual {}
+    }
+
     export using unsupported_feature = backend_failure<rt_error::unsupported_feature>;
     export using initialization_failed = backend_failure<rt_error::initialization_failed>;
     export using layer_not_present = backend_failure<rt_error::layer_not_present>;

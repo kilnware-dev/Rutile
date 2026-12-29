@@ -123,10 +123,10 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> void | example_fai
         glfwGetFramebufferSize(window, &width, &height);
         if (width <= 0 || height <= 0) { continue; }
         @scene.resize((u32)width, (u32)height) ?? void;
-        rt_swapchain_acquire_result image;
+        rt::swapchain_acquire_result image;
         rt_extent_3d extent;
         @scene.acquire(@image, @extent) ?? void;
-        if (image.framebuffer == nullptr) { continue; }
+        if (image.framebuffer.get() == nullptr) { continue; }
         std::math::mat4 terrain_matrix = voxel_scene_matrix(camera, (f32)extent.width / (f32)extent.height);
         std::math::mat4 water_matrix = water_scene_matrix(terrain_matrix, elapsed);
         @scene.render(image, extent, terrain_matrix, water_matrix) ?? void;

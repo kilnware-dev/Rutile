@@ -4,6 +4,7 @@ include "api/swapchain.cb";
 include "binding.cb";
 include "slots.cb";
 include "swapchain.cb";
+include "ownership.cb";
 include "dependency.cb";
 
 meta if (concept { typename std::build::Tests; }) {
@@ -18,6 +19,7 @@ module rutile_ext_swapchain {
     import "binding.cb";
     import "slots.cb";
     import "swapchain.cb";
+    import "ownership.cb";
 }
 
 module rutile_swapchain_internal {
