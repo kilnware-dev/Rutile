@@ -11,16 +11,16 @@ import <rutile_swapchain_internal>;
 export extern "C" dynamic fn rtSwapchainBindDesktop(rt_swapchain swapchain,
     std::desktop::native_window window, u32 width, u32 height) -> void;
 
-export namespace rt {
+namespace rt {
 
     export fn rtUnload_EXT_DESKTOP() {
         if (rtSwapchainBindDesktop != nullptr) {
-            detail::release_swapchain_dependency();
+            release_swapchain_dependency();
         }
         rtSwapchainBindDesktop = nullptr;
     }
 
-    export fn rtLoad_EXT_DESKTOP() -> void | rt::failure {
+    export fn rtLoad_EXT_DESKTOP() -> void | rt::failure | rt::no_backend {
         if (rtSwapchainBindDesktop != nullptr) {
             return;
         }
@@ -29,14 +29,11 @@ export namespace rt {
         var bind = ((extern "C" fn(rt_swapchain, std::desktop::native_window, u32, u32) -> void)*)
             GetProcAddress("rtSwapchainBindDesktop");
         if (bind == nullptr) { return rt::extension_not_present(); }
-        detail::retain_swapchain_dependency() ?? {
-            case void: yield;
-            default failure: return $failure;
-        };
-        detail::register_extension_cleanup(&rtUnload_EXT_DESKTOP) ?? {
+        retain_swapchain_dependency() ?? void;
+        register_extension_cleanup(&rtUnload_EXT_DESKTOP) ?? {
             case void: yield;
             default failure:
-                detail::release_swapchain_dependency();
+                release_swapchain_dependency();
                 return $failure;
         };
 
@@ -46,11 +43,9 @@ export namespace rt {
 
     export fn SwapchainBindDesktop(rt::swapchain swapchain, std::desktop::native_window window, u32 width, u32 height) -> void | rt::failure {
         if (rtSwapchainBindDesktop == nullptr) { return rt::extension_not_present(); }
-        detail::begin_operation() ?? {
-            case void: yield;
-            default failure: return $failure;
-        };
+        begin_operation();
         rtSwapchainBindDesktop(swapchain, window, width, height);
-        return detail::end_operation();
+        end_operation() ?? void;
+        return;
     }
 }

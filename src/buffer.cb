@@ -4,70 +4,50 @@ import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
 
-export namespace rt {
-    export namespace Buffer {
+namespace rt {
+    namespace Buffer {
         export fn Create() -> rt::buffer | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             var result = rtBufferCreate();
-            detail::end_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            end_operation() ?? void;
             if (result == nullptr) { return rt::initialization_failed(); }
             return result;
         }
 
         export fn Destroy(rt::buffer buffer) -> void | rt::failure {
             if (buffer == nullptr) { return; }
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtBufferDestroy(buffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetStorage(rt::buffer buffer, rt_memory_type memory_type, usize size) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtBufferSetStorage(buffer, memory_type, size);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Read(rt::buffer buffer, rt_buffer_range range, mut u08* data, usize data_size) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtBufferRead(buffer, range, data, data_size);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Map(rt::buffer buffer, rt_buffer_range range) -> mut u08* | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             var result = rtBufferMap(buffer, range);
-            detail::end_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            end_operation() ?? void;
             return result;
         }
 
         export fn Unmap(rt::buffer buffer) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtBufferUnmap(buffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
     }
 }

@@ -12,10 +12,10 @@ import <clib>;
 
 mut std::optional<std::lib> backend_library;
 
-export namespace rt {
+namespace rt {
 
 
-    export fn LoadDevelopment(char* backend) -> void | rt::failure {
+    export fn LoadDevelopment(char* backend) -> void | rt::failure | rt::no_backend {
         if (Loaded()) { return already_initialized(); }
 
 
@@ -76,7 +76,7 @@ export namespace rt {
 
         // The native loader and in-process fixture share the exact validation and
         // publication pass. No fixture resolver or state exists in release builds.
-        export fn LoadTestBackend(test_backend_resolver lookup) -> void | rt::failure {
+        export fn LoadTestBackend(test_backend_resolver lookup) -> void | rt::failure | rt::no_backend {
             if (Loaded()) { return already_initialized(); }
             if (lookup == nullptr) { return no_backend(); }
             test_symbol_source source(lookup);
@@ -304,7 +304,7 @@ export namespace rt {
         rtTextureViewSetLod = nullptr;
     }
     fn release_backend() -> void {
-        detail::clear_extension_cleanups();
+        clear_extension_cleanups();
         clear_core_functions();
         @backend_library.reset();
         meta if (concept { typename std::build::Tests; }) {

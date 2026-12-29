@@ -2,7 +2,7 @@ import "slots.cb";
 import <rutile>;
 import <std::limits>;
 
-namespace rt::detail {
+namespace rt {
     usize swapchain_dependents;
 
     export fn swapchain_has_dependents() -> bool {

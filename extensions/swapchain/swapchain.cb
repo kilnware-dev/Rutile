@@ -5,19 +5,13 @@ import "api/swapchain.cb";
 import "binding.cb";
 import "slots.cb";
 
-export namespace rt {
-    export namespace Swapchain {
+namespace rt {
+    namespace Swapchain {
         export fn Create() -> rt::swapchain | rt::failure {
             if (rtSwapchainCreate == nullptr) { return rt::extension_not_present(); }
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             var result = rtSwapchainCreate();
-            detail::end_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            end_operation() ?? void;
             if (result == nullptr) { return rt::initialization_failed(); }
             return result;
         }
@@ -25,46 +19,34 @@ export namespace rt {
         export fn Destroy(rt::swapchain swapchain) -> void | rt::failure {
             if (swapchain == nullptr) { return; }
             if (rtSwapchainDestroy == nullptr) { return rt::extension_not_present(); }
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtSwapchainDestroy(swapchain);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Resize(rt::swapchain swapchain, u32 width, u32 height) -> void | rt::failure {
             if (rtSwapchainResize == nullptr) { return rt::extension_not_present(); }
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtSwapchainResize(swapchain, width, height);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Acquire(rt::swapchain swapchain) -> rt_swapchain_acquire_result | rt::failure {
             if (rtSwapchainAcquire == nullptr) { return rt::extension_not_present(); }
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             var result = rtSwapchainAcquire(swapchain);
-            detail::end_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            end_operation() ?? void;
             return result;
         }
 
         export fn Present(rt::swapchain swapchain, rt::timepoint rendered) -> void | rt::failure {
             if (rtSwapchainPresent == nullptr) { return rt::extension_not_present(); }
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtSwapchainPresent(swapchain, rendered);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
     }
 }

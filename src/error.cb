@@ -42,7 +42,6 @@ namespace rt {
         device_lost |
         already_initialized |
         unsupported_platform |
-        no_backend |
         unsupported_feature |
         initialization_failed |
         layer_not_present |

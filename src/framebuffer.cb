@@ -4,70 +4,50 @@ import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
 
-export namespace rt {
-    export namespace Framebuffer {
+namespace rt {
+    namespace Framebuffer {
         export fn Create() -> rt::framebuffer | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             var result = rtFramebufferCreate();
-            detail::end_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            end_operation() ?? void;
             if (result == nullptr) { return rt::initialization_failed(); }
             return result;
         }
 
         export fn Destroy(rt::framebuffer framebuffer) -> void | rt::failure {
             if (framebuffer == nullptr) { return; }
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtFramebufferDestroy(framebuffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn ColorView(rt::framebuffer framebuffer, rt::location location) -> rt::texture_view | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             var result = rtFramebufferColorView(framebuffer, location);
-            detail::end_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            end_operation() ?? void;
             return result;
         }
 
         export fn SetColorView(rt::framebuffer framebuffer, rt::texture_view view, rt::location location) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtFramebufferSetColorView(framebuffer, view, location);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetDepthView(rt::framebuffer framebuffer, rt::texture_view view) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtFramebufferSetDepthView(framebuffer, view);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetStencilView(rt::framebuffer framebuffer, rt::texture_view view) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtFramebufferSetStencilView(framebuffer, view);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
     }
 }

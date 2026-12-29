@@ -4,345 +4,267 @@ import "handles.cb";
 import "error.cb";
 import "detail/result.cb";
 
-export namespace rt {
-    export namespace CommandBuffer {
+namespace rt {
+    namespace CommandBuffer {
         export fn Create() -> rt::command_buffer | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             var result = rtCommandBufferCreate();
-            detail::end_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            end_operation() ?? void;
             if (result == nullptr) { return rt::initialization_failed(); }
             return result;
         }
 
         export fn Destroy(rt::command_buffer command_buffer) -> void | rt::failure {
             if (command_buffer == nullptr) { return; }
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCommandBufferDestroy(command_buffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Reset(rt::command_buffer command_buffer) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCommandBufferReset(command_buffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Begin(rt::command_buffer command_buffer, rt_command_buffer_mode mode) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCommandBufferBegin(command_buffer, mode);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn End(rt::command_buffer command_buffer) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCommandBufferEnd(command_buffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Execute(rt::command_buffer command_buffer, rt::command_buffer secondary) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdExecute(command_buffer, secondary);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn BeginRendering(rt::command_buffer command_buffer, rt::framebuffer framebuffer) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdBeginRendering(command_buffer, framebuffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn EndRendering(rt::command_buffer command_buffer) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdEndRendering(command_buffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn ClearColor(rt::command_buffer command_buffer, rt::location location, f32 r, f32 g, f32 b, f32 a) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdClearColor(command_buffer, location, r, g, b, a);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn ClearDepth(rt::command_buffer command_buffer, f32 depth) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdClearDepth(command_buffer, depth);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn ClearStencil(rt::command_buffer command_buffer, usize stencil) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdClearStencil(command_buffer, stencil);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetViewport(rt::command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdSetViewport(command_buffer, x, y, width, height, min_depth, max_depth);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetScissor(rt::command_buffer command_buffer, usize x, usize y, usize width, usize height) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdSetScissor(command_buffer, x, y, width, height);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn UseProgram(rt::command_buffer command_buffer, rt::program program) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdUseProgram(command_buffer, program);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetUniformData(rt::command_buffer command_buffer, rt::location location, u08* data, usize size) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdSetUniformData(command_buffer, location, data, size);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetStorageData(rt::command_buffer command_buffer, rt::location location, u08* data, usize size) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdSetStorageData(command_buffer, location, data, size);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn BindBuffer(rt::command_buffer command_buffer, rt::location location, rt::buffer buffer, rt_buffer_range range) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdBindBuffer(command_buffer, location, buffer, range);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn BindTexture(rt::command_buffer command_buffer, rt::location location, rt::texture_view texture_view) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdBindTexture(command_buffer, location, texture_view);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn BindSampler(rt::command_buffer command_buffer, rt::location location, rt::sampler sampler) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdBindSampler(command_buffer, location, sampler);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetVertexBuffer(rt::command_buffer command_buffer, rt::location location, rt::buffer buffer, rt_buffer_range range) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdSetVertexBuffer(command_buffer, location, buffer, range);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn SetIndexBuffer(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, rt_index_format format) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdSetIndexBuffer(command_buffer, buffer, range, format);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Draw(rt::command_buffer command_buffer, usize vertex_count, usize first_vertex) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdDraw(command_buffer, vertex_count, first_vertex);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn DrawInstanced(rt::command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdDrawInstanced(command_buffer, vertex_count, instance_count, first_vertex, first_instance);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn DrawIndexed(rt::command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdDrawIndexed(command_buffer, index_count, first_index, vertex_offset);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn DrawIndexedInstanced(rt::command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdDrawIndexedInstanced(command_buffer, index_count, instance_count, first_index, vertex_offset, first_instance);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Dispatch(rt::command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdDispatch(command_buffer, group_count_x, group_count_y, group_count_z);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn BufferData(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, u08* data) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdBufferData(command_buffer, buffer, range, data);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn BufferCopy(rt::command_buffer command_buffer, rt::buffer src, rt_buffer_range src_range, rt::buffer dst, rt_buffer_range dst_range) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdBufferCopy(command_buffer, src, src_range, dst, dst_range);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn BufferCopyToTexture(rt::command_buffer command_buffer, rt::buffer src, rt_buffer_range src_range, rt::texture dst, rt_texture_range dst_range) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdBufferCopyToTexture(command_buffer, src, src_range, dst, dst_range);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn BufferBarrier(rt::command_buffer command_buffer, rt::buffer buffer, rt_buffer_range range, rt_access src, rt_access dst) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdBufferBarrier(command_buffer, buffer, range, src, dst);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn TextureData(rt::command_buffer command_buffer, rt::texture texture, rt_texture_range range, u08* data) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdTextureData(command_buffer, texture, range, data);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn TextureCopy(rt::command_buffer command_buffer, rt::texture src, rt_texture_range src_range, rt::texture dst, rt_texture_range dst_range) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdTextureCopy(command_buffer, src, src_range, dst, dst_range);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn TextureCopyToBuffer(rt::command_buffer command_buffer, rt::texture src, rt_texture_range src_range, rt::buffer dst, rt_buffer_range dst_range) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdTextureCopyToBuffer(command_buffer, src, src_range, dst, dst_range);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn TextureBarrier(rt::command_buffer command_buffer, rt::texture texture, rt_texture_range range, rt_access src, rt_access dst) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdTextureBarrier(command_buffer, texture, range, src, dst);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Continue(rt::command_buffer command_buffer) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCommandBufferContinue(command_buffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn ContinueRendering(rt::command_buffer command_buffer) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCommandBufferContinueRendering(command_buffer);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
 
         export fn Clear(rt::command_buffer command_buffer, rt_clear_flag attachments) -> void | rt::failure {
-            detail::begin_operation() ?? {
-                case void: yield;
-                default failure: return $failure;
-            };
+            begin_operation();
             rtCmdClear(command_buffer, attachments);
-            return detail::end_operation();
+            end_operation() ?? void;
+            return;
         }
     }
 }

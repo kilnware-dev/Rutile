@@ -5,14 +5,21 @@ import "api/swapchain.cb";
 import "api/glfw.cb";
 import <std::string_view>;
 
+rt_error fixture_error;
+mut char[4] fixture_error_message;
+mut u08 fixture_program_storage;
+
 extern "C" fn fixture_rtInit(char** features, usize feature_count) -> void {  }
 extern "C" fn fixture_rtSettingSet(char* name, char* value) -> void {  }
 extern "C" fn fixture_rtExit() -> void {  }
 extern "C" fn fixture_rtVersion() -> u64 { return 42; }
 extern "C" fn fixture_rtSetOutput(rt_output output, mut void* user_data) -> void {  }
-extern "C" fn fixture_rtError() -> rt_error { return rt_error::success; }
-extern "C" fn fixture_rtErrorMessage() -> char* { return "headless fixture"; }
-extern "C" fn fixture_rtClearError() -> void {  }
+extern "C" fn fixture_rtError() -> rt_error { return fixture_error; }
+extern "C" fn fixture_rtErrorMessage() -> char* { return &fixture_error_message[0]; }
+extern "C" fn fixture_rtClearError() -> void {
+    fixture_error = rt_error::success;
+    fixture_error_message[0] = char();
+}
 extern "C" fn fixture_rtGetName() -> char* { return "headless fixture"; }
 extern "C" fn fixture_rtCommandBufferCreate() -> rt_command_buffer { return nullptr; }
 extern "C" fn fixture_rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void {  }
@@ -53,13 +60,21 @@ extern "C" fn fixture_rtFramebufferColorView(rt_framebuffer framebuffer, rt_loca
 extern "C" fn fixture_rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void {  }
 extern "C" fn fixture_rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {  }
 extern "C" fn fixture_rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void {  }
-extern "C" fn fixture_rtProgramCreate() -> rt_program { return nullptr; }
+extern "C" fn fixture_rtProgramCreate() -> rt_program { return (rt_program)(&fixture_program_storage); }
 extern "C" fn fixture_rtProgramDestroy(rt_program program) -> void {  }
 extern "C" fn fixture_rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {  }
 extern "C" fn fixture_rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {  }
 extern "C" fn fixture_rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void {  }
 extern "C" fn fixture_rtProgramSetBlendState(rt_program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void {  }
-extern "C" fn fixture_rtProgramFinalize(rt_program program) -> void {  }
+extern "C" fn fixture_rtProgramFinalize(rt_program program) -> void {
+    if (program == nullptr) {
+        fixture_error = rt_error::improper_usage;
+        fixture_error_message[0] = 'b';
+        fixture_error_message[1] = 'a';
+        fixture_error_message[2] = 'd';
+        fixture_error_message[3] = char();
+    }
+}
 extern "C" fn fixture_rtProgramUniformLocation(rt_program program, char* name) -> rt_location { return nullptr; }
 extern "C" fn fixture_rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt_location { return nullptr; }
 extern "C" fn fixture_rtProgramOutputLocation(rt_program program, char* name) -> rt_location { return nullptr; }
@@ -117,7 +132,7 @@ meta if (concept { typename std::platform::Windows; }) {
         std::desktop::native_window window, u32 width, u32 height) {}
 }
 
-namespace rt::detail {
+namespace rt {
     export fn incomplete_test_backend(char* name) -> rt_proc_t {
         std::string_view symbol = name;
         if (symbol == "rtInit") { return (rt_proc_t)(&fixture_rtInit); }

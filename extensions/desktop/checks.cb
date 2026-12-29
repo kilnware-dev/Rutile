@@ -13,7 +13,7 @@ fn check_desktop_extension() -> void ! test_failure {
     };
     expect(rtSwapchainBindDesktop == nullptr, "Desktop loaded without a backend");
     fixture_backend backend;
-    @backend.load(&rt::detail::headless_test_backend);
+    @backend.load(&rt::headless_test_backend);
     rt::rtLoad_EXT_DESKTOP() ?? {
         case rt::extension_not_present: yield;
         default: raise test_failure();
@@ -21,7 +21,7 @@ fn check_desktop_extension() -> void ! test_failure {
     expect(rtSwapchainBindDesktop == nullptr, "Headless backend provides desktop binding");
     @backend.finish();
 
-    @backend.load(&rt::detail::presentation_test_backend);
+    @backend.load(&rt::presentation_test_backend);
     rt::rtLoad_EXT_DESKTOP() ?? {
         case rt::extension_not_present: yield;
         default: raise test_failure();

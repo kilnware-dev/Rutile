@@ -4,7 +4,7 @@ import "error.cb";
 
 // Internal library-to-library seam. Only static extension wrappers register;
 // callbacks clear their own published function slots, never invoke backend code.
-namespace rt::detail {
+namespace rt {
     export using extension_cleanup = (fn() -> void)*;
     std::vector<extension_cleanup> extension_cleanups;
 
