@@ -139,10 +139,10 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
 }
 
 fn main(i32 argc, char** argv) -> i32 {
-    example_options options(nullptr);
+    example_options options(std::string_view(""));
     example_parse_result parsed = parse_example_options(argc, argv, @options);
     if (parsed != example_parse_result::success) {
-        print_example_help("08_voxel_renderer", false);
+        print_example_help(std::string_view("08_voxel_renderer"), false);
         if (parsed == example_parse_result::help) {
             return 0;
         }
@@ -150,7 +150,7 @@ fn main(i32 argc, char** argv) -> i32 {
     }
 
     presentation_window app;
-    if (!@app.initialize(options.backend, 1280, 720, "Rutile 08 Voxel Renderer")) {
+    if (!@app.initialize(options.backend, 1280, 720, std::string_view("Rutile 08 Voxel Renderer"))) {
         return 1;
     }
     i32 status = render_voxel(app.window, options.frame_limit);

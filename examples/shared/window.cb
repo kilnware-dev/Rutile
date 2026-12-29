@@ -1,10 +1,13 @@
 include <clib>;
+include <std>;
 include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 include "examples/shared/backend.cb";
 
 import <clib>;
+import <std::string>;
+import <std::string_view>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
@@ -26,16 +29,32 @@ export class presentation_window {
 
     fn presentation_window() {}
 
-    fn initialize(mut this, char* backend, i32 width, i32 height, char* title) -> bool {
+    fn initialize(mut this, std::string_view backend, i32 width, i32 height, std::string_view title) -> bool {
+        // The native interfaces below require zero-terminated strings. Own
+        // only those boundary copies; callers may pass arbitrary counted views.
+        std::string backend_name;
+        @backend_name.append(backend.data(), backend.size()) ?? {
+            case void: yield;
+            default:
+                clib::puts("Could not allocate backend name");
+                return false;
+        };
+        std::string window_title;
+        @window_title.append(title.data(), title.size()) ?? {
+            case void: yield;
+            default:
+                clib::puts("Could not allocate window title");
+                return false;
+        };
         if (glfwInit() == 0) {
             clib::puts("Failed to initialize GLFW");
             return false;
         }
         this.glfw_initialized = true;
 
-        if (rt::LoadDevelopment(backend) != rt_error::success) {
+        if (rt::LoadDevelopment(backend_name.data()) != rt_error::success) {
             clib::puts("Failed to load backend:");
-            clib::puts(backend);
+            clib::puts(backend_name.data());
             return false;
         }
         this.backend_loaded = true;
@@ -53,7 +72,7 @@ export class presentation_window {
         }
 
         glfwWindowHint(glfw_client_api, glfw_no_api);
-        this.window = glfwCreateWindow(width, height, title, nullptr, nullptr);
+        this.window = glfwCreateWindow(width, height, window_title.data(), nullptr, nullptr);
         if (this.window == nullptr) {
             clib::puts("Failed to create window");
             return false;

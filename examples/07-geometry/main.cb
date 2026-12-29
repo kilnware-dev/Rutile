@@ -13,6 +13,7 @@ import <std::fs>;
 import <std::limits>;
 import <std::numbers>;
 import <std::string_view>;
+import <std::io>;
 import <std::vector>;
 import <std::bytes>;
 import <std::error>;
@@ -205,10 +206,10 @@ fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize
 
 
 fn main(i32 argc, char** argv) -> i32 {
-    example_options options("examples/07-geometry/geometry.rtslp");
+    example_options options(std::string_view("examples/07-geometry/geometry.rtslp"));
     example_parse_result parsed = parse_example_options(argc, argv, @options);
     if (parsed != example_parse_result::success) {
-        print_example_help("07_geometry", true);
+        print_example_help(std::string_view("07_geometry"), true);
         if (parsed == example_parse_result::help) {
             return 0;
         }
@@ -216,10 +217,10 @@ fn main(i32 argc, char** argv) -> i32 {
     }
 
     std::vector<std::byte> shader;
-    bool loaded = load_shader(std::string_view(options.shader_path), @shader) ?? {
+    bool loaded = load_shader(options.shader_path, @shader) ?? {
         default:
-            clib::puts("Could not read the linked RTSL shader artifact:");
-            clib::puts(options.shader_path);
+            discard std::println_text(std::out, "Could not read the linked RTSL shader artifact:");
+            discard std::println_text(std::out, options.shader_path);
             return 1;
     };
     if (!loaded) {
@@ -228,7 +229,7 @@ fn main(i32 argc, char** argv) -> i32 {
     }
 
     presentation_window app;
-    if (!@app.initialize(options.backend, 960, 540, "Rutile 07 Geometry")) {
+    if (!@app.initialize(options.backend, 960, 540, std::string_view("Rutile 07 Geometry"))) {
         return 1;
     }
     i32 status = render_geometry(app.window, shader, options.frame_limit);

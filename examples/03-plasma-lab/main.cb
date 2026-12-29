@@ -18,6 +18,7 @@ import <std::chrono>;
 import <std::limits>;
 import <std::numbers>;
 import <std::string_view>;
+import <std::io>;
 import <std::vector>;
 import <std::bytes>;
 import <std::error>;
@@ -296,10 +297,10 @@ fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize f
 }
 
 fn main(i32 argc, char** argv) -> i32 {
-    example_options options("examples/03-plasma-lab/plasma.rtslp");
+    example_options options(std::string_view("examples/03-plasma-lab/plasma.rtslp"));
     example_parse_result parsed = parse_example_options(argc, argv, @options);
     if (parsed != example_parse_result::success) {
-        print_example_help("03_plasma_lab", true);
+        print_example_help(std::string_view("03_plasma_lab"), true);
         if (parsed == example_parse_result::help) {
             return 0;
         }
@@ -307,10 +308,10 @@ fn main(i32 argc, char** argv) -> i32 {
     }
 
     std::vector<std::byte> shader;
-    bool loaded = load_shader(std::string_view(options.shader_path), @shader) ?? {
+    bool loaded = load_shader(options.shader_path, @shader) ?? {
         default:
-            clib::puts("Could not read the linked RTSL shader artifact:");
-            clib::puts(options.shader_path);
+            discard std::println_text(std::out, "Could not read the linked RTSL shader artifact:");
+            discard std::println_text(std::out, options.shader_path);
             return 1;
     };
     if (!loaded) {
@@ -319,7 +320,7 @@ fn main(i32 argc, char** argv) -> i32 {
     }
 
     presentation_window app;
-    if (!@app.initialize(options.backend, 1280, 720, "Rutile 03 Plasma Lab")) {
+    if (!@app.initialize(options.backend, 1280, 720, std::string_view("Rutile 03 Plasma Lab"))) {
         return 1;
     }
     i32 status = render_plasma(app.window, shader, options.frame_limit);

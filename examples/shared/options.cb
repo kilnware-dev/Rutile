@@ -1,8 +1,7 @@
-include <clib>;
 include <std>;
 
-import <clib>;
 import <std::limits>;
+import <std::io>;
 import <std::string_view>;
 
 export enum class example_parse_result : i32 {
@@ -13,11 +12,11 @@ export enum class example_parse_result : i32 {
 
 export class example_options {
     usize frame_limit;
-    char* backend;
-    char* shader_path;
+    std::string_view backend;
+    std::string_view shader_path;
 
-    fn example_options(char* shader_default)
-        : this.backend = "rt_vulkan", this.shader_path = shader_default {}
+    fn example_options(std::string_view shader_default)
+        : this.backend = std::string_view("rt_vulkan"), this.shader_path = shader_default {}
 }
 
 fn parse_frame_count(std::string_view text, mut usize& count) -> bool {
@@ -39,6 +38,9 @@ fn parse_frame_count(std::string_view text, mut usize& count) -> bool {
     return count != 0;
 }
 
+// std::cli currently accepts boolean flags and required positional descriptors;
+// options carrying a following value and optional positional defaults are not
+// available. Keep the adapter local until those descriptors are supported.
 export fn parse_example_options(i32 argc, char** argv, mut example_options& options) -> example_parse_result {
     bool backend_selected = false;
     bool shader_selected = false;
@@ -51,7 +53,7 @@ export fn parse_example_options(i32 argc, char** argv, mut example_options& opti
         if (argument == "--frames") {
             if (options.frame_limit != 0 || index + 1 >= argc ||
                 !parse_frame_count(std::string_view(argv[index + 1]), @options.frame_limit)) {
-                clib::puts("--frames requires one positive frame count");
+                discard std::println_text(std::out, "--frames requires one positive frame count");
                 return example_parse_result::invalid;
             }
             ++index;
@@ -60,31 +62,32 @@ export fn parse_example_options(i32 argc, char** argv, mut example_options& opti
         if (argument == "--backend") {
             if (backend_selected || index + 1 >= argc ||
                 std::string_view(argv[index + 1]).empty() || std::string_view(argv[index + 1]).starts_with("-")) {
-                clib::puts("--backend requires one library name");
+                discard std::println_text(std::out, "--backend requires one library name");
                 return example_parse_result::invalid;
             }
-            options.backend = argv[++index];
+            ++index;
+            options.backend = std::string_view(argv[index]);
             backend_selected = true;
             continue;
         }
-        if (options.shader_path != nullptr && !shader_selected && !argument.starts_with("-")) {
-            options.shader_path = argv[index];
+        if (!options.shader_path.empty() && !shader_selected && !argument.starts_with("-")) {
+            options.shader_path = argument;
             shader_selected = true;
             continue;
         }
-        clib::puts("Unexpected or duplicate argument:");
-        clib::puts(argv[index]);
+        discard std::println_text(std::out, "Unexpected or duplicate argument:");
+        discard std::println_text(std::out, argument);
         return example_parse_result::invalid;
     }
     return example_parse_result::success;
 }
 
-export fn print_example_help(char* name, bool external_shader) {
-    clib::puts(name);
-    clib::puts("  --backend NAME   Runtime backend library (default: rt_vulkan)");
-    clib::puts("  --frames COUNT   Exit after COUNT presented frames (default: unlimited)");
+export fn print_example_help(std::string_view name, bool external_shader) {
+    discard std::println_text(std::out, name);
+    discard std::println_text(std::out, "  --backend NAME   Runtime backend library (default: rt_vulkan)");
+    discard std::println_text(std::out, "  --frames COUNT   Exit after COUNT presented frames (default: unlimited)");
     if (external_shader) {
-        clib::puts("  shader.rtslp     Path to the external linked shader artifact");
+        discard std::println_text(std::out, "  shader.rtslp     Path to the external linked shader artifact");
     }
-    clib::puts("  --help, -h       Show this help without opening a window");
+    discard std::println_text(std::out, "  --help, -h       Show this help without opening a window");
 }
