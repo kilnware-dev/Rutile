@@ -91,6 +91,9 @@ fn render_window(mut GLFWwindow* window, usize frame_limit) -> void | example_fa
 
     triangle_resources resources;
     resources.swapchain = std::unique<rt::swapchain>::make() ?? std::unique<rt::swapchain>;
+    i32 last_width = 0;
+    i32 last_height = 0;
+    glfwGetFramebufferSize(window, &last_width, &last_height);
     rt::SwapchainBindGLFW(resources.swapchain.get(), window) ?? void;
 
     resources.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
@@ -111,8 +114,6 @@ fn render_window(mut GLFWwindow* window, usize frame_limit) -> void | example_fa
     resources.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? std::unique<rt::queue>;
     resources.commands = std::unique<rt::command_buffer>::make() ?? std::unique<rt::command_buffer>;
 
-    i32 last_width = 0;
-    i32 last_height = 0;
     usize rendered_frames = 0;
     while (glfwWindowShouldClose(window) == 0 && (frame_limit == 0 || rendered_frames < frame_limit)) {
         glfwPollEvents();

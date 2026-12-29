@@ -173,22 +173,14 @@ fn capture_cube(bool rotated) -> void ! test_failure {
     expect(verify(pixels.data(), matrix, rotated), "Cube coverage, depth or lighting");
 }
 
-fn test_cube(bool rotated) -> void ! test_failure {
+#["test"]
+fn cube_vulkan_depth_and_lighting() -> void ! test_failure {
     backend_fixture backend;
     @backend.load("rt_vulkan");
     std::string_view name = rt::GetName() ?? { case char* value: yield value; default failure: report_test_failure("Query backend name", failure); raise test_failure(); };
     expect(name.equals("rt-vulkan"), "Wrong Vulkan backend");
     @backend.initialize();
-    capture_cube(rotated);
+    capture_cube(false);
+    capture_cube(true);
     @backend.finish();
-}
-
-#["test"]
-fn cube_front_face_depth_and_lighting() -> void ! test_failure {
-    test_cube(false);
-}
-
-#["test"]
-fn cube_rotated_faces_and_lighting() -> void ! test_failure {
-    test_cube(true);
 }

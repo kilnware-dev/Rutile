@@ -7,6 +7,8 @@ import <std::string>;
 
 import "check_result.cb";
 import "graphics.cb";
+import "sampler_resources_checks.cb";
+import "backend_loading_checks.cb";
 import "shader.rtsl";
 import "shared/shader.cb";
 
@@ -191,27 +193,18 @@ fn exercise_triangle(triangle_pixel_case scenario) -> void ! test_failure {
     }
 }
 
-fn test_triangle(triangle_pixel_case scenario) -> void ! test_failure {
+#["test"]
+fn triangle_vulkan_rendering_and_resources() -> void ! test_failure {
     backend_fixture backend;
     @backend.load("rt_vulkan");
+    verify_loaded_backend_symbols();
     std::string_view name = rt::GetName() ?? { case char* value: yield value; default failure: report_test_failure("Query backend name", failure); raise test_failure(); };
     expect(name.equals("rt-vulkan"), "Wrong Vulkan backend");
     @backend.initialize();
-    exercise_triangle(scenario);
+    // The full winding case includes the initial interpolation and redraw assertions.
+    exercise_triangle(triangle_pixel_case::winding);
+    sampler_configuration();
+    sampler_keeps_device_alive();
     @backend.finish();
-}
-
-#["test"]
-fn triangle_interpolation_and_orientation() -> void ! test_failure {
-    test_triangle(triangle_pixel_case::interpolation);
-}
-
-#["test"]
-fn triangle_redraw_replaces_contents() -> void ! test_failure {
-    test_triangle(triangle_pixel_case::redraw);
-}
-
-#["test"]
-fn triangle_back_face_culling() -> void ! test_failure {
-    test_triangle(triangle_pixel_case::winding);
+    verify_unloaded_backend_symbols();
 }

@@ -116,6 +116,9 @@ fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize f
 
     plasma_resources resources;
     resources.swapchain = std::unique<rt::swapchain>::make() ?? std::unique<rt::swapchain>;
+    i32 last_width = 0;
+    i32 last_height = 0;
+    glfwGetFramebufferSize(window, &last_width, &last_height);
     rt::SwapchainBindGLFW(resources.swapchain.get(), window) ?? void;
 
     resources.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
@@ -157,8 +160,6 @@ fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize f
     fragment_read.type = rt_access_type::access_read;
 
     std::timepoint start = std::monotonic_now();
-    i32 last_width = 0;
-    i32 last_height = 0;
     usize rendered_frames = 0;
     while (glfwWindowShouldClose(window) == 0 && (frame_limit == 0 || rendered_frames < frame_limit)) {
         glfwPollEvents();

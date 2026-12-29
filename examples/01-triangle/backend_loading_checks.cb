@@ -1,13 +1,11 @@
 import <rutile>;
-import "graphics.cb";
 import "check_result.cb";
 
-#["test"]
-fn backend_symbol_lifetime() -> void ! test_failure {
-    backend_fixture backend;
-    @backend.load("rt_vulkan");
+export fn verify_loaded_backend_symbols() ! test_failure {
     expect(rt::Loaded() && rt::GetProcAddress("rtInit") != nullptr, "Missing required symbol");
     expect(rt::GetProcAddress("not_a_rutile_function") == nullptr, "Unknown symbol resolved");
-    @backend.finish();
+}
+
+export fn verify_unloaded_backend_symbols() ! test_failure {
     expect(!rt::Loaded() && rt::GetProcAddress("rtInit") == nullptr, "Unloaded backend retained a function");
 }

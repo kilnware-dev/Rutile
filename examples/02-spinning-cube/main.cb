@@ -93,6 +93,9 @@ fn key(mut GLFWwindow* window, i32 code) -> f32 {
 fn render_cube(mut GLFWwindow* window, usize frame_limit) -> void | example_failure {
     cube_resources resources;
     resources.swapchain = std::unique<rt::swapchain>::make() ?? std::unique<rt::swapchain>;
+    i32 last_width = 0;
+    i32 last_height = 0;
+    glfwGetFramebufferSize(window, &last_width, &last_height);
     rt::SwapchainBindGLFW(resources.swapchain.get(), window) ?? void;
 
     @resources.mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? void;
@@ -107,8 +110,6 @@ fn render_cube(mut GLFWwindow* window, usize frame_limit) -> void | example_fail
     glfwGetCursorPos(window, &previous_x, &previous_y);
     std::timepoint start = std::monotonic_now();
     std::timepoint previous = start;
-    i32 last_width = 0;
-    i32 last_height = 0;
     usize rendered_frames = 0;
 
     while (glfwWindowShouldClose(window) == 0 && (frame_limit == 0 || rendered_frames < frame_limit)) {

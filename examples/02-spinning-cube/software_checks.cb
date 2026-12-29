@@ -90,15 +90,6 @@ fn check_software_cube_frames() ! test_failure {
     save_rgb_image(".build/software_cube_draw.ppm", rgba.data(), software_width, software_height);
 }
 
-#["test"]
-fn software_cube_uniform_copy_and_pixels() -> void ! test_failure {
-    backend_fixture backend;
-    @backend.load("rt_software");
-    @backend.initialize();
-    check_software_cube_frames();
-    @backend.finish();
-}
-
 fn check_clipped_software_cube() ! test_failure {
     cube_draw mesh;
     surface_fixture surface;
@@ -125,10 +116,11 @@ fn check_clipped_software_cube() ! test_failure {
 }
 
 #["test"]
-fn software_clipped_draw_is_transactional() -> void ! test_failure {
+fn software_cube_rendering_and_clipping() -> void ! test_failure {
     backend_fixture backend;
     @backend.load("rt_software");
     @backend.initialize();
+    check_software_cube_frames();
     check_clipped_software_cube();
     @backend.finish();
 }
