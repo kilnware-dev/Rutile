@@ -1,45 +1,73 @@
 import "api/constants.cb";
 import "detail/core.cb";
 import "handles.cb";
+import "error.cb";
+import "detail/result.cb";
 
 export namespace rt {
     // Backend library loading and initialization are exclusive. With Vulkan,
     // initialized handles may be handed to other threads using application
     // synchronization. Join those threads and destroy the handles before Exit
     // or Unload; lifecycle operations must not race a rendering call.
-    export fn Init(char** features, usize feature_count) -> void {
+    export fn Init(char** features, usize feature_count) -> void | rt::failure {
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
         rtInit(features, feature_count);
+        return detail::end_operation();
     }
 
-    export fn SettingSet(char* name, char* value) -> void {
+    export fn SettingSet(char* name, char* value) -> void | rt::failure {
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
         rtSettingSet(name, value);
+        return detail::end_operation();
     }
 
-    export fn Exit() -> void {
+    export fn Exit() -> void | rt::failure {
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
         rtExit();
+        return detail::end_operation();
     }
 
-    export fn Version() -> u64 {
-        return rtVersion();
+    export fn Version() -> u64 | rt::failure {
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        var result = rtVersion();
+        detail::end_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        return result;
     }
 
-    export fn SetOutput(rt_output output, mut void* user_data) -> void {
+    export fn SetOutput(rt_output output, mut void* user_data) -> void | rt::failure {
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
         rtSetOutput(output, user_data);
+        return detail::end_operation();
     }
 
-    export fn Error() -> rt_error {
-        return rtError();
-    }
-
-    export fn ErrorMessage() -> char* {
-        return rtErrorMessage();
-    }
-
-    export fn ClearError() -> void {
-        rtClearError();
-    }
-
-    export fn GetName() -> char* {
-        return rtGetName();
+    export fn GetName() -> char* | rt::failure {
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        var result = rtGetName();
+        detail::end_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        return result;
     }
 }

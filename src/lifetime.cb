@@ -1,5 +1,6 @@
 import "api/constants.cb";
 import "detail/core.cb";
+import "error.cb";
 import "detail/extension_lifetime.cb";
 import <std::lib>;
 import <std::memory>;
@@ -12,16 +13,14 @@ mut std::optional<std::lib> backend_library;
 
 export namespace rt {
 
-	class device_lost {}
 
-
-    export fn LoadDevelopment(char* backend) -> rt_error {
-        if (backend_library.has_value()) { return rt_error::already_initialized; }
+    export fn LoadDevelopment(char* backend) -> void | rt::failure {
+        if (backend_library.has_value()) { return already_initialized(); }
 
 
         std::lib library = std::lib(backend) ?? {
-            case std::allocation_failure: return rt_error::out_of_host_memory;
-            default: return rt_error::no_backend;
+            case std::allocation_failure: return out_of_host_memory();
+            default: return no_backend();
         };
 
         // Library startup is exclusive. Check the complete required ABI
@@ -29,17 +28,17 @@ export namespace rt {
         prepare_core(library) ?? {
             case std::allocation_failure:
                 clear_core_functions();
-                return rt_error::out_of_host_memory;
+                return out_of_host_memory();
             case std::overflow:
                 clear_core_functions();
-                return rt_error::out_of_host_memory;
+                return out_of_host_memory();
             case std::not_found:
                 clear_core_functions();
-                return rt_error::no_backend;
+                return no_backend();
         };
 
         @backend_library.set($library);
-        return rt_error::success;
+        return;
     }
     export fn Unload() -> void {
         if (!backend_library.has_value()) { return; }

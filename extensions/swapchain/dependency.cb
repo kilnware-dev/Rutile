@@ -1,4 +1,5 @@
 import "slots.cb";
+import <rutile>;
 import <std::limits>;
 
 namespace rt::detail {
@@ -8,11 +9,12 @@ namespace rt::detail {
         return swapchain_dependents != 0;
     }
 
-    export fn retain_swapchain_dependency() -> bool {
+    export fn retain_swapchain_dependency() -> void | rt::failure {
         // GLFW cannot become callable until the required extension is loaded.
-        if (rtSwapchainCreate == nullptr || swapchain_dependents == usize::max) { return false; }
+        if (rtSwapchainCreate == nullptr) { return rt::extension_not_present(); }
+        if (swapchain_dependents == usize::max) { return rt::out_of_host_memory(); }
         ++swapchain_dependents;
-        return true;
+        return;
     }
 
     export fn release_swapchain_dependency() {

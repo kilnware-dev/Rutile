@@ -1,31 +1,71 @@
 import "api/constants.cb";
 import "detail/core.cb";
 import "handles.cb";
+import "error.cb";
+import "detail/result.cb";
 
 export namespace rt {
     export namespace Framebuffer {
-        export fn Create() -> rt::framebuffer {
-            return rtFramebufferCreate();
+        export fn Create() -> rt::framebuffer | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtFramebufferCreate();
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn Destroy(rt::framebuffer framebuffer) -> void {
+        export fn Destroy(rt::framebuffer framebuffer) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtFramebufferDestroy(framebuffer);
+            return detail::end_operation();
         }
 
-        export fn ColorView(rt::framebuffer framebuffer, rt::location location) -> rt::texture_view {
-            return rtFramebufferColorView(framebuffer, location);
+        export fn ColorView(rt::framebuffer framebuffer, rt::location location) -> rt::texture_view | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtFramebufferColorView(framebuffer, location);
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn SetColorView(rt::framebuffer framebuffer, rt::texture_view view, rt::location location) -> void {
+        export fn SetColorView(rt::framebuffer framebuffer, rt::texture_view view, rt::location location) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtFramebufferSetColorView(framebuffer, view, location);
+            return detail::end_operation();
         }
 
-        export fn SetDepthView(rt::framebuffer framebuffer, rt::texture_view view) -> void {
+        export fn SetDepthView(rt::framebuffer framebuffer, rt::texture_view view) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtFramebufferSetDepthView(framebuffer, view);
+            return detail::end_operation();
         }
 
-        export fn SetStencilView(rt::framebuffer framebuffer, rt::texture_view view) -> void {
+        export fn SetStencilView(rt::framebuffer framebuffer, rt::texture_view view) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtFramebufferSetStencilView(framebuffer, view);
+            return detail::end_operation();
         }
     }
 }

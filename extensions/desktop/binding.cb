@@ -20,23 +20,37 @@ export namespace rt {
         rtSwapchainBindDesktop = nullptr;
     }
 
-    export fn rtLoad_EXT_DESKTOP() -> bool {
+    export fn rtLoad_EXT_DESKTOP() -> void | rt::failure {
         if (rtSwapchainBindDesktop != nullptr) {
-            return true;
+            return;
         }
 
+        if (!Loaded()) { return rt::no_backend(); }
         var bind = ((extern "C" fn(rt_swapchain, std::desktop::native_window, u32, u32) -> void)*)
             GetProcAddress("rtSwapchainBindDesktop");
-        if (bind == nullptr || !detail::retain_swapchain_dependency()) {
-            return false;
-        }
-        if (!detail::register_extension_cleanup(&rtUnload_EXT_DESKTOP)) {
-            detail::release_swapchain_dependency();
-            return false;
-        }
+        if (bind == nullptr) { return rt::extension_not_present(); }
+        detail::retain_swapchain_dependency() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        detail::register_extension_cleanup(&rtUnload_EXT_DESKTOP) ?? {
+            case void: yield;
+            default failure:
+                detail::release_swapchain_dependency();
+                return $failure;
+        };
 
         rtSwapchainBindDesktop = bind;
-        return true;
+        return;
     }
 
+    export fn SwapchainBindDesktop(rt::swapchain swapchain, std::desktop::native_window window, u32 width, u32 height) -> void | rt::failure {
+        if (rtSwapchainBindDesktop == nullptr) { return rt::extension_not_present(); }
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        rtSwapchainBindDesktop(swapchain, window, width, height);
+        return detail::end_operation();
+    }
 }

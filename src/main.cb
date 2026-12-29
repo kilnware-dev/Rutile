@@ -3,6 +3,8 @@ include <std>;
 include "api/constants.cb";
 include "detail/core.cb";
 include "handles.cb";
+include "error.cb";
+include "detail/result.cb";
 include "lifetime.cb";
 include "core.cb";
 include "command_buffer.cb";
@@ -14,11 +16,13 @@ include "buffer.cb";
 include "texture.cb";
 include "texture_view.cb";
 include "sampler.cb";
+include "ownership.cb";
 include "detail/extension_lifetime.cb";
 
 module rutile {
     import "api/constants.cb";
     import "handles.cb";
+    import "error.cb";
     import "lifetime.cb";
     import "core.cb";
     import "command_buffer.cb";
@@ -30,6 +34,7 @@ module rutile {
     import "texture.cb";
     import "texture_view.cb";
     import "sampler.cb";
+    import "ownership.cb";
 }
 
 module rutile_abi {
@@ -37,5 +42,6 @@ module rutile_abi {
 }
 
 module rutile_internal {
+    import "detail/result.cb";
     import "detail/extension_lifetime.cb";
 }

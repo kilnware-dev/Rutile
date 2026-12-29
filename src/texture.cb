@@ -1,19 +1,40 @@
 import "api/constants.cb";
 import "detail/core.cb";
 import "handles.cb";
+import "error.cb";
+import "detail/result.cb";
 
 export namespace rt {
     export namespace Texture {
-        export fn Create() -> rt::texture {
-            return rtTextureCreate();
+        export fn Create() -> rt::texture | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtTextureCreate();
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn Destroy(rt::texture texture) -> void {
+        export fn Destroy(rt::texture texture) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureDestroy(texture);
+            return detail::end_operation();
         }
 
-        export fn SetStorage(rt::texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void {
+        export fn SetStorage(rt::texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureSetStorage(texture, type, format, extent, mip_count);
+            return detail::end_operation();
         }
     }
 }

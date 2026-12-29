@@ -1,4 +1,6 @@
+import <std::error>;
 import <std::vector>;
+import "error.cb";
 
 // Internal library-to-library seam. Only static extension wrappers register;
 // callbacks clear their own published function slots, never invoke backend code.
@@ -6,14 +8,14 @@ namespace rt::detail {
     export using extension_cleanup = (fn() -> void)*;
     std::vector<extension_cleanup> extension_cleanups;
 
-    export fn register_extension_cleanup(extension_cleanup cleanup) -> bool {
-        if (cleanup == nullptr) { return false; }
+    export fn register_extension_cleanup(extension_cleanup cleanup) -> void | rt::failure {
+        if (cleanup == nullptr) { return rt::improper_usage(); }
         for (usize i = 0; i < extension_cleanups.size(); ++i) {
-            if (extension_cleanups.data()[i] == cleanup) { return true; }
+            if (extension_cleanups.data()[i] == cleanup) { return; }
         }
         @extension_cleanups.push_back(cleanup) ?? {
-            case void: return true;
-            default: return false;
+            case void: yield;
+            default: return rt::out_of_host_memory();
         };
     }
 

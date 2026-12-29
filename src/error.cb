@@ -1,0 +1,55 @@
+import <std::string>;
+import "api/constants.cb";
+
+namespace rt {
+    export template<rt_error code>
+    class backend_failure {
+        std::string message;
+
+        fn backend_failure(std::string text) : this.message = $text {}
+        fn backend_failure() {}
+    }
+
+    export using out_of_host_memory = backend_failure<rt_error::out_of_host_memory>;
+    export using out_of_device_memory = backend_failure<rt_error::out_of_device_memory>;
+    export using improper_usage = backend_failure<rt_error::improper_usage>;
+    export using platform_failure = backend_failure<rt_error::platform_failure>;
+    export using device_lost = backend_failure<rt_error::device_lost>;
+    export using already_initialized = backend_failure<rt_error::already_initialized>;
+    export using unsupported_platform = backend_failure<rt_error::unsupported_platform>;
+    export using no_backend = backend_failure<rt_error::no_backend>;
+    export using unsupported_feature = backend_failure<rt_error::unsupported_feature>;
+    export using initialization_failed = backend_failure<rt_error::initialization_failed>;
+    export using layer_not_present = backend_failure<rt_error::layer_not_present>;
+    export using extension_not_present = backend_failure<rt_error::extension_not_present>;
+    export using incompatible_driver = backend_failure<rt_error::incompatible_driver>;
+    export using shader_compilation_failed = backend_failure<rt_error::shader_compilation_failed>;
+    export using shader_link_failed = backend_failure<rt_error::shader_link_failed>;
+    export using feature_not_supported = backend_failure<rt_error::feature_not_supported>;
+
+    // Future backend error values remain distinguishable without losing their code.
+    export class unknown_backend_error {
+        rt_error code;
+        std::string message;
+        fn unknown_backend_error(rt_error code, std::string text)
+            : this.code = code, this.message = $text {}
+    }
+
+    export using failure = out_of_host_memory |
+        out_of_device_memory |
+        improper_usage |
+        platform_failure |
+        device_lost |
+        already_initialized |
+        unsupported_platform |
+        no_backend |
+        unsupported_feature |
+        initialization_failed |
+        layer_not_present |
+        extension_not_present |
+        incompatible_driver |
+        shader_compilation_failed |
+        shader_link_failed |
+        feature_not_supported |
+        unknown_backend_error;
+}

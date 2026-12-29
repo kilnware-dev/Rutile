@@ -1,47 +1,115 @@
 import "api/constants.cb";
 import "detail/core.cb";
 import "handles.cb";
+import "error.cb";
+import "detail/result.cb";
 
 export namespace rt {
     export namespace Program {
-        export fn Create() -> rt::program {
-            return rtProgramCreate();
+        export fn Create() -> rt::program | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtProgramCreate();
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn Destroy(rt::program program) -> void {
+        export fn Destroy(rt::program program) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtProgramDestroy(program);
+            return detail::end_operation();
         }
 
-        export fn SetLayout(rt::program program, rt_vertex_layout* layout) -> void {
+        export fn SetLayout(rt::program program, rt_vertex_layout* layout) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtProgramSetLayout(program, layout);
+            return detail::end_operation();
         }
 
-        export fn SetSource(rt::program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {
+        export fn SetSource(rt::program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtProgramSetSource(program, entry_point, program_bytes, program_byte_size);
+            return detail::end_operation();
         }
 
-        export fn SetRasterState(rt::program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void {
+        export fn SetRasterState(rt::program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtProgramSetRasterState(program, cull_mode, front_face, fill_mode);
+            return detail::end_operation();
         }
 
-        export fn SetBlendState(rt::program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void {
+        export fn SetBlendState(rt::program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtProgramSetBlendState(program, enabled, src_color, dst_color, color_op, src_alpha, dst_alpha, alpha_op);
+            return detail::end_operation();
         }
 
-        export fn Finalize(rt::program program) -> void {
+        export fn Finalize(rt::program program) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtProgramFinalize(program);
+            return detail::end_operation();
         }
 
-        export fn UniformLocation(rt::program program, char* name) -> rt::location {
-            return rtProgramUniformLocation(program, name);
+        export fn UniformLocation(rt::program program, char* name) -> rt::location | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtProgramUniformLocation(program, name);
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn InputLocation(rt::program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt::location {
-            return rtProgramInputLocation(program, attributes, attribute_count);
+        export fn InputLocation(rt::program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt::location | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtProgramInputLocation(program, attributes, attribute_count);
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn OutputLocation(rt::program program, char* name) -> rt::location {
-            return rtProgramOutputLocation(program, name);
+        export fn OutputLocation(rt::program program, char* name) -> rt::location | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtProgramOutputLocation(program, name);
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
     }
 }

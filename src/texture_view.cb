@@ -1,43 +1,98 @@
 import "api/constants.cb";
 import "detail/core.cb";
 import "handles.cb";
+import "error.cb";
+import "detail/result.cb";
 
 export namespace rt {
     export namespace TextureView {
-        export fn Create() -> rt::texture_view {
-            return rtTextureViewCreate();
+        export fn Create() -> rt::texture_view | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtTextureViewCreate();
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn Destroy(rt::texture_view texture_view) -> void {
+        export fn Destroy(rt::texture_view texture_view) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureViewDestroy(texture_view);
+            return detail::end_operation();
         }
 
-        export fn Extent(rt::texture_view texture_view) -> rt_extent_3d {
-            return rtTextureViewExtent(texture_view);
+        export fn Extent(rt::texture_view texture_view) -> rt_extent_3d | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtTextureViewExtent(texture_view);
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn SetTexture(rt::texture_view texture_view, rt::texture texture, rt_texture_subresource_range range) -> void {
+        export fn SetTexture(rt::texture_view texture_view, rt::texture texture, rt_texture_subresource_range range) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureViewSetTexture(texture_view, texture, range);
+            return detail::end_operation();
         }
 
-        export fn Read(rt::texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void {
+        export fn Read(rt::texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureViewRead(texture_view, range, data, data_size);
+            return detail::end_operation();
         }
 
-        export fn SetFilter(rt::texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {
+        export fn SetFilter(rt::texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureViewSetFilter(texture_view, mag_filter, min_filter, mip_filter);
+            return detail::end_operation();
         }
 
-        export fn SetAddress(rt::texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {
+        export fn SetAddress(rt::texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureViewSetAddress(texture_view, address_u, address_v, address_w);
+            return detail::end_operation();
         }
 
-        export fn SetAnisotropy(rt::texture_view texture_view, usize max_anisotropy) -> void {
+        export fn SetAnisotropy(rt::texture_view texture_view, usize max_anisotropy) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureViewSetAnisotropy(texture_view, max_anisotropy);
+            return detail::end_operation();
         }
 
-        export fn SetLod(rt::texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {
+        export fn SetLod(rt::texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtTextureViewSetLod(texture_view, min_lod, max_lod, lod_bias);
+            return detail::end_operation();
         }
     }
 }

@@ -1,19 +1,40 @@
 import "api/constants.cb";
 import "detail/core.cb";
 import "handles.cb";
+import "error.cb";
+import "detail/result.cb";
 
 export namespace rt {
     export namespace Queue {
-        export fn Create(rt_queue_capability capability) -> rt::queue {
-            return rtQueueCreate(capability);
+        export fn Create(rt_queue_capability capability) -> rt::queue | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtQueueCreate(capability);
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn Destroy(rt::queue queue) -> void {
+        export fn Destroy(rt::queue queue) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtQueueDestroy(queue);
+            return detail::end_operation();
         }
 
-        export fn Wait(rt::queue queue, rt::timepoint timepoint) -> void {
+        export fn Wait(rt::queue queue, rt::timepoint timepoint) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtQueueWait(queue, timepoint);
+            return detail::end_operation();
         }
 
         // Vulkan serializes the native queue's host submission operations.
@@ -22,12 +43,30 @@ export namespace rt {
         // primary rendering level of an acquired swapchain image after
         // Queue::Wait on the preceding level's timepoint. Present selects
         // the final submitted level.
-        export fn Submit(rt::queue queue, rt::command_buffer command_buffer) -> rt::timepoint {
-            return rtQueueSubmit(queue, command_buffer);
+        export fn Submit(rt::queue queue, rt::command_buffer command_buffer) -> rt::timepoint | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtQueueSubmit(queue, command_buffer);
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn Flush(rt::queue queue) -> rt::timepoint {
-            return rtQueueFlush(queue);
+        export fn Flush(rt::queue queue) -> rt::timepoint | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtQueueFlush(queue);
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
     }
 }

@@ -14,18 +14,47 @@ export namespace rt {
         rtSwapchainBindGLFW = nullptr;
     }
 
-    export fn rtLoad_EXT_GLFW() -> bool {
-        if (rtInit_EXT_GLFW != nullptr) { return true; }
+    export fn rtLoad_EXT_GLFW() -> void | rt::failure {
+        if (rtInit_EXT_GLFW != nullptr) { return; }
+        if (!Loaded()) { return rt::no_backend(); }
         var init = ((extern "C" fn(get_proc) -> bool)*)GetProcAddress("rtInit_EXT_GLFW");
         var bind = ((extern "C" fn(rt_swapchain, mut GLFWwindow*) -> void)*)GetProcAddress("rtSwapchainBindGLFW");
-        if (init == nullptr || bind == nullptr) { return false; }
-        if (!detail::retain_swapchain_dependency()) { return false; }
-        if (!detail::register_extension_cleanup(&rtUnload_EXT_GLFW)) {
-            detail::release_swapchain_dependency();
-            return false;
-        }
+        if (init == nullptr || bind == nullptr) { return rt::extension_not_present(); }
+        detail::retain_swapchain_dependency() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        detail::register_extension_cleanup(&rtUnload_EXT_GLFW) ?? {
+            case void: yield;
+            default failure:
+                detail::release_swapchain_dependency();
+                return $failure;
+        };
         rtInit_EXT_GLFW = init;
         rtSwapchainBindGLFW = bind;
-        return true;
+        return;
+    }
+    export fn Init_EXT_GLFW(get_proc resolver) -> void | rt::failure {
+        if (rtInit_EXT_GLFW == nullptr) { return rt::extension_not_present(); }
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        bool initialized = rtInit_EXT_GLFW(resolver);
+        detail::end_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        if (!initialized) { return rt::initialization_failed(); }
+    }
+
+    export fn SwapchainBindGLFW(rt::swapchain swapchain, mut GLFWwindow* window) -> void | rt::failure {
+        if (rtSwapchainBindGLFW == nullptr) { return rt::extension_not_present(); }
+        detail::begin_operation() ?? {
+            case void: yield;
+            default failure: return $failure;
+        };
+        rtSwapchainBindGLFW(swapchain, window);
+        return detail::end_operation();
     }
 }

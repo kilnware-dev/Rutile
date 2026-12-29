@@ -1,4 +1,3 @@
-import <std::lib>;
 import <std::memory>;
 import <std::error>;
 

@@ -1,31 +1,67 @@
 import "api/constants.cb";
 import "detail/core.cb";
 import "handles.cb";
+import "error.cb";
+import "detail/result.cb";
 
 export namespace rt {
     export namespace Sampler {
-        export fn Create() -> rt::sampler {
-            return rtSamplerCreate();
+        export fn Create() -> rt::sampler | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            var result = rtSamplerCreate();
+            detail::end_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
+            return result;
         }
 
-        export fn Destroy(rt::sampler sampler) -> void {
+        export fn Destroy(rt::sampler sampler) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtSamplerDestroy(sampler);
+            return detail::end_operation();
         }
 
-        export fn SetFilter(rt::sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {
+        export fn SetFilter(rt::sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtSamplerSetFilter(sampler, mag_filter, min_filter, mip_filter);
+            return detail::end_operation();
         }
 
-        export fn SetAddress(rt::sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {
+        export fn SetAddress(rt::sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtSamplerSetAddress(sampler, address_u, address_v, address_w);
+            return detail::end_operation();
         }
 
-        export fn SetAnisotropy(rt::sampler sampler, f32 max_anisotropy) -> void {
+        export fn SetAnisotropy(rt::sampler sampler, f32 max_anisotropy) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtSamplerSetAnisotropy(sampler, max_anisotropy);
+            return detail::end_operation();
         }
 
-        export fn SetLod(rt::sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {
+        export fn SetLod(rt::sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void | rt::failure {
+            detail::begin_operation() ?? {
+                case void: yield;
+                default failure: return $failure;
+            };
             rtSamplerSetLod(sampler, min_lod, max_lod, lod_bias);
+            return detail::end_operation();
         }
     }
 }
