@@ -5,11 +5,11 @@ GLFW library and configure its native artifact as described in
 [the GLFW extension instructions](../../extensions/glfw/README.md).
 
 The source is included and imported directly as a generated native interface.
-Ensure the current `rtslc` producer and `cl` are on PATH (or set their executable
-paths in the manifest), then authorize the configured build tools with
-`trust frontends` in the Crucible project shell. The build embeds the neutral
-linked RTSL bytes in the executable and the Vulkan backend lowers them internally.
-No runtime shader artifact, file path argument or SPIR-V sidecar is required.
+Ensure the current `rtslc` is on PATH, or configure its executable path in the
+manifest's `.rtsl` interface generator. Crucible invokes RTSLC during the build;
+RTSLC emits a native object containing the neutral IR directly, without a C
+frontend. The Vulkan backend lowers the embedded bytes internally.
+No runtime `.rtslp` artifact, file path argument or SPIR-V sidecar is required.
 The example uses entry name `main`.
 
 Then, in Crucible's project shell, build the Vulkan backend and the example

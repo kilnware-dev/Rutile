@@ -9,11 +9,11 @@ change it. A D32 depth attachment ensures hidden faces are discarded. The
 projection uses Vulkan's 0..1 clip-depth convention.
 
 The source is included and imported directly as a generated native interface.
-Ensure the current `rtslc` producer and `cl` are on PATH (or set their executable
-paths in the manifest), then authorize the configured build tools with
-`trust frontends` in the Crucible project shell. The build embeds the neutral
-linked RTSL bytes in the executable and the Vulkan backend lowers them internally.
-No runtime shader artifact, file path argument or SPIR-V sidecar is required.
+Ensure the current `rtslc` is on PATH, or configure its executable path in the
+manifest's `.rtsl` interface generator. Crucible invokes RTSLC during the build;
+RTSLC emits a native object containing the neutral IR directly, without a C
+frontend. The Vulkan backend lowers the embedded bytes internally.
+No runtime `.rtslp` artifact, file path argument or SPIR-V sidecar is required.
 
 With a compatible GLFW library installed (see the [GLFW instructions](../../extensions/glfw/README.md)),
 build `rt_vulkan`, `rutile_ext_swapchain`, `rutile_ext_glfw` and

@@ -22,17 +22,20 @@ preserve the old flat intent for this specific mesh; this is not general
 flat/smooth qualifier support.
 
 The source is included and imported directly as a generated native interface.
-Ensure the current `rtslc` producer and `cl` are on PATH (or set their executable
-paths in the manifest), then authorize the configured build tools with
-`trust frontends` in the Crucible project shell. The build embeds the neutral
-linked RTSL bytes in the executable and the Vulkan backend lowers them internally.
-No runtime shader artifact, file path argument or SPIR-V sidecar is required.
+Ensure the current `rtslc` is on PATH, or configure its executable path in the
+manifest's `.rtsl` interface generator. Crucible invokes RTSLC during the build;
+RTSLC emits a native object containing the neutral IR directly, without a C
+frontend. The Vulkan backend lowers the embedded bytes internally.
+No runtime `.rtslp` artifact, file path argument or SPIR-V sidecar is required.
 
 All four emitted SPIR-V stage modules validate with the Vulkan 1.0 validator.
-The embedded `check_voxel_shader` in `rt_software` consumes the same neutral IR from the private backend test fixture
-and executes helper and fragment functions to check all mask/bit combinations,
-terrain edge/corner shading and water color/alpha. Run it as part of
-`run --tests rt_software` after preparing the real shader fixtures.
+The separate `check_voxel_shader` in `rt_software` executes helper and fragment
+functions to check mask/bit combinations, terrain edge/corner shading and
+water color/alpha. This shared-backend check still reads a private generated
+`.rtslp` fixture because generated interfaces currently require an executable
+target. Prepare fixtures as described in [the check instructions](../../tests/README.md)
+only when running `run --tests rt_software`. The voxel example and its own
+embedded checks do not need that fixture.
 
 Build `08_voxel_renderer` and its actual Vulkan and GLFW extension dependencies.
 Launch from the project root. Pass `--frames N` for deterministic, bounded animation requiring N
