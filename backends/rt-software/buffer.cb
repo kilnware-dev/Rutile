@@ -1,4 +1,6 @@
 import "api/constants.cb";
+import "api/result.cb";
+import <std::string_view>;
 import "state.cb";
 import "registry.cb";
 
@@ -18,7 +20,7 @@ namespace rtsoft {
 
     export fn buffers_live() -> bool { return !buffers.empty(); }
 
-    export fn checked_buffer(rt_buffer handle) -> mut buffer* {
+    export fn checked_buffer(rt_buffer handle) -> mut buffer* ! rt_failure_info {
         return buffers.find((mut void*)handle);
     }
 
@@ -35,74 +37,70 @@ namespace rtsoft {
     }
 }
 
-export extern "C" fn rtBufferCreate() -> rt_buffer {
-    if (!rtsoft::ready()) { return nullptr; }
-    return (rt_buffer)@rtsoft::buffers.create();
+export extern "C" fn rtBufferCreate(mut rt_buffer* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtBufferCreate", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferCreate", diagnostic); };
+    *output = (rt_buffer)(@rtsoft::buffers.create() ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferCreate", diagnostic); });
+    return rt_error::success;
 }
 
-export extern "C" fn rtBufferDestroy(rt_buffer buffer) -> void {
-    rtsoft::clear_error();
-    if (buffer == nullptr) { return; }
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) { return; }
+export extern "C" fn rtBufferDestroy(rt_buffer buffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (buffer == nullptr) { return rt_error::success; }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferDestroy", diagnostic); };
+    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferDestroy", diagnostic); };
     resource->mapped = false;
     resource->retired = true;
     if (resource->recordings == 0) { @rtsoft::buffers.destroy(resource); }
+    return rt_error::success;
 }
 
-export extern "C" fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) { return; }
+export extern "C" fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferSetStorage", diagnostic); };
+    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferSetStorage", diagnostic); };
     if (memory_type != rt_memory_type::host_memory) {
-        rtsoft::unsupported("software backend supports host vertex storage");
-        return;
+        return rtsoft::fail(rt_error::feature_not_supported, "software backend supports host vertex storage", "rtBufferSetStorage", diagnostic);
     }
     if (size == 0 || resource->mapped || resource->recordings != 0) {
-        rtsoft::set_error(rt_error::improper_usage, "invalid software buffer storage");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "invalid software buffer storage", "rtBufferSetStorage", diagnostic);
     }
     std::vector<u08> bytes;
     @bytes.resize(size) ?? {
         case void: yield;
         default:
-            rtsoft::set_error(rt_error::out_of_host_memory, "allocating software buffer");
-            return;
+            return rtsoft::fail(rt_error::out_of_host_memory, "allocating software buffer", "rtBufferSetStorage", diagnostic);
     };
     resource->bytes = $bytes;
+    return rt_error::success;
 }
 
-export extern "C" fn rtBufferMap(rt_buffer buffer, rt_buffer_range range) -> mut u08* {
-    if (!rtsoft::ready()) { return nullptr; }
-    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) { return nullptr; }
+export extern "C" fn rtBufferMap(rt_buffer buffer, rt_buffer_range range, mut u08** output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtBufferMap", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferMap", diagnostic); };
+    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferMap", diagnostic); };
     if (resource->mapped || resource->recordings != 0 || !rtsoft::valid_range(*resource, range)) {
-        rtsoft::set_error(rt_error::improper_usage, "invalid software buffer mapping");
-        return nullptr;
+        return rtsoft::fail(rt_error::improper_usage, "invalid software buffer mapping", "rtBufferMap", diagnostic);
     }
     resource->mapped = true;
-    return @resource->bytes.data() + range.offset;
+    *output = @resource->bytes.data() + range.offset;
+    return rt_error::success;
 }
 
-export extern "C" fn rtBufferUnmap(rt_buffer buffer) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) { return; }
+export extern "C" fn rtBufferUnmap(rt_buffer buffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferUnmap", diagnostic); };
+    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferUnmap", diagnostic); };
     if (!resource->mapped) {
-        rtsoft::set_error(rt_error::improper_usage, "software buffer is not mapped");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "software buffer is not mapped", "rtBufferUnmap", diagnostic);
     }
     resource->mapped = false;
+    return rt_error::success;
 }
 
-export extern "C" fn rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer);
-    if (resource == nullptr) { return; }
+export extern "C" fn rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferRead", diagnostic); };
+    mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferRead", diagnostic); };
     if (resource->mapped || !rtsoft::valid_range(*resource, range) || data == nullptr || data_size < range.size) {
-        rtsoft::set_error(rt_error::improper_usage, "invalid software buffer readback");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "invalid software buffer readback", "rtBufferRead", diagnostic);
     }
     std::bytes::copy(data, resource->bytes.data() + range.offset, range.size);
+    return rt_error::success;
 }

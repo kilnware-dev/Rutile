@@ -1,4 +1,6 @@
 import "api/constants.cb";
+import "api/result.cb";
+import <std::string_view>;
 import "state.cb";
 
 import <std::vector>;
@@ -16,21 +18,19 @@ namespace rtsoft {
             return this.entries.empty();
         }
 
-        fn find(this, mut void* handle) -> mut resource_t* {
+        fn find(this, mut void* handle) -> mut resource_t* ! rt_failure_info {
             for (usize index = 0; index < this.entries.size(); ++index) {
                 mut resource_t* resource = this.entries.data()[index];
                 if ((mut void*)resource == handle && !resource->retired) { return resource; }
             }
-            set_error(rt_error::improper_usage, "invalid software resource handle");
-            return nullptr;
+            raise rt_failure_info(rt_error::improper_usage, "invalid software resource handle");
         }
 
-        fn create(mut this) -> mut resource_t* {
+        fn create(mut this) -> mut resource_t* ! rt_failure_info {
             mut void* storage = std::malloc(#sizeof(resource_t), #alignof(resource_t)) ?? {
                 case mut void* value: yield value;
                 default:
-                    set_error(rt_error::out_of_host_memory, "allocating software resource");
-                    return nullptr;
+                    raise rt_failure_info(rt_error::out_of_host_memory, "allocating software resource");
             };
             mut resource_t* resource = (mut resource_t*)storage;
             discard new resource_t() @ (resource);
@@ -39,8 +39,7 @@ namespace rtsoft {
                 default:
                     discard $*resource;
                     std::free(storage);
-                    set_error(rt_error::out_of_host_memory, "registering software resource");
-                    return nullptr;
+                    raise rt_failure_info(rt_error::out_of_host_memory, "registering software resource");
             };
             return resource;
         }

@@ -1,4 +1,5 @@
 import "api/constants.cb";
+import "api/result.cb";
 import "state.cb";
 import "registry.cb";
 
@@ -47,7 +48,7 @@ namespace rtsoft {
         }
     }
 
-    export fn checked_program(rt_program handle) -> mut program* {
+    export fn checked_program(rt_program handle) -> mut program* ! rt_failure_info {
         return programs.find((mut void*)handle);
     }
 
@@ -79,59 +80,51 @@ namespace rtsoft {
         return 0;
     }
 
-    fn editable(program& resource) -> bool {
-        if (resource.recordings == 0) { return true; }
-        set_error(rt_error::improper_usage, "reset commands retaining the software program");
-        return false;
+    fn editable(program& resource) ! rt_failure_info {
+        if (resource.recordings == 0) { return; }
+        raise rt_failure_info(rt_error::improper_usage, "reset commands retaining the software program");
     }
 
-    fn source(mut program& resource, char* entry, u08* bytes, usize byte_count) -> bool {
-        if (!editable(resource)) { return false; }
+    fn source(mut program& resource, char* entry, u08* bytes, usize byte_count) ! rt_failure_info {
+        editable(resource);
         if (entry == nullptr || entry[0] == char() || bytes == nullptr || byte_count == 0) {
-            set_error(rt_error::improper_usage, "empty software linked source or entry");
-            return false;
+            raise rt_failure_info(rt_error::improper_usage, "empty software linked source or entry");
         }
         ir_module linked = read_ir(std::string_view((char*)bytes, byte_count)) ?? {
             case invalid_ir:
-                set_error(rt_error::shader_compilation_failed, "invalid linked RTSL artifact");
-                return false;
+                raise rt_failure_info(rt_error::shader_compilation_failed, "invalid linked RTSL artifact");
             default:
-                set_error(rt_error::out_of_host_memory, "loading software linked source");
-                return false;
+                raise rt_failure_info(rt_error::out_of_host_memory, "loading software linked source");
         };
         std::string entry_name;
         std::string_view view(entry);
         @entry_name.assign(view.data(), view.size()) ?? {
             case void: yield;
             default:
-                set_error(rt_error::out_of_host_memory, "copying software entry name");
-                return false;
+                raise rt_failure_info(rt_error::out_of_host_memory, "copying software entry name");
         };
         resource.linked = $linked;
         resource.entry = $entry_name;
         resource.source_set = true;
         resource.finalized = false;
-        return true;
+        return;
     }
 
-    fn layout(mut program& resource, rt_vertex_layout* layout) -> bool {
-        if (!editable(resource)) { return false; }
+    fn layout(mut program& resource, rt_vertex_layout* layout) ! rt_failure_info {
+        editable(resource);
         if (layout == nullptr || layout->inputs == nullptr || layout->input_count != 1) {
-            unsupported("software reference supports one vertex input binding");
-            return false;
+            raise rt_failure_info(rt_error::feature_not_supported, "software reference supports one vertex input binding");
         }
         rt_vertex_input& input = layout->inputs[0];
         if (input.rate != rt_vertex_rate::vertex || input.attributes == nullptr ||
             input.attribute_count == 0 || input.attribute_count > 16 || input.stride == 0) {
-            unsupported("unsupported software vertex input layout");
-            return false;
+            raise rt_failure_info(rt_error::feature_not_supported, "unsupported software vertex input layout");
         }
         std::vector<vertex_attribute> attributes;
         @attributes.resize(input.attribute_count) ?? {
             case void: yield;
             default:
-                set_error(rt_error::out_of_host_memory, "software vertex layout");
-                return false;
+                raise rt_failure_info(rt_error::out_of_host_memory, "software vertex layout");
         };
         mut vertex_attribute* stored = @attributes.data();
         for (usize index = 0; index < input.attribute_count; ++index) {
@@ -139,21 +132,18 @@ namespace rtsoft {
             usize components = width(attr.format);
             if (attr.name == nullptr || attr.name[0] == char() || components == 0 ||
                 attr.offset > input.stride || components * 4 > input.stride - attr.offset) {
-                set_error(rt_error::improper_usage, "invalid software vertex attribute");
-                return false;
+                raise rt_failure_info(rt_error::improper_usage, "invalid software vertex attribute");
             }
             std::string_view name(attr.name);
             for (usize previous = 0; previous < index; ++previous) {
                 if (std::string_view(stored[previous].name) == name) {
-                    set_error(rt_error::improper_usage, "duplicate software attribute name");
-                    return false;
+                    raise rt_failure_info(rt_error::improper_usage, "duplicate software attribute name");
                 }
             }
             @stored[index].name.assign(name.data(), name.size()) ?? {
                 case void: yield;
                 default:
-                    set_error(rt_error::out_of_host_memory, "copying software attribute name");
-                    return false;
+                    raise rt_failure_info(rt_error::out_of_host_memory, "copying software attribute name");
             };
             stored[index].offset = attr.offset;
             stored[index].format = attr.format;
@@ -162,7 +152,7 @@ namespace rtsoft {
         resource.attributes = $attributes;
         resource.stride = input.stride;
         resource.finalized = false;
-        return true;
+        return;
     }
 
     fn find_stage(ir_module& linked, std::string_view entry, i32 stage) -> i32 {
@@ -208,55 +198,48 @@ namespace rtsoft {
         return true;
     }
 
-    fn finalize(mut program& resource) -> bool {
-        if (!editable(resource)) { return false; }
+    fn finalize(mut program& resource) ! rt_failure_info {
+        editable(resource);
         resource.finalized = false;
         if (!resource.source_set || resource.attributes.empty()) {
-            set_error(rt_error::shader_link_failed, "software source or layout is missing");
-            return false;
+            raise rt_failure_info(rt_error::shader_link_failed, "software source or layout is missing");
         }
         std::string_view entry(resource.entry);
         i32 vertex = find_stage(resource.linked, entry, 1);
         i32 fragment = find_stage(resource.linked, entry, 2);
         if (vertex < 0 || fragment < 0) {
-            set_error(rt_error::shader_link_failed, "software requires linked vertex and fragment entries");
-            return false;
+            raise rt_failure_info(rt_error::shader_link_failed, "software requires linked vertex and fragment entries");
         }
         ir_function& vertex_definition = resource.linked.functions.data()[(usize)vertex];
         if (vertex_definition.parameter_count != 1 || resource.linked.uniforms.size() > 1) {
-            unsupported("software reference supports one vertex record and at most one mat4 uniform");
-            return false;
+            raise rt_failure_info(rt_error::feature_not_supported, "software reference supports one vertex record and at most one mat4 uniform");
         }
         resource.uniform_present = false;
         if (resource.linked.uniforms.size() == 1) {
             ir_type& uniform_type = resource.linked.types.data()[(usize)resource.linked.uniforms.data()[0].type];
             if (uniform_type.kind != ir_type_kind::matrix || uniform_type.width != 4 || uniform_type.components != 16 ||
                 resource.linked.types.data()[(usize)uniform_type.element].kind != ir_type_kind::floating) {
-                unsupported("software reference supports one mat4 uniform");
-                return false;
+                raise rt_failure_info(rt_error::feature_not_supported, "software reference supports one mat4 uniform");
             }
             resource.uniform_present = true;
         }
         i32 input = resource.linked.locals.data()[(usize)vertex_definition.first_local].type;
         if (!map_attributes(@resource, vertex, input)) {
-            set_error(rt_error::shader_link_failed, "software vertex input does not match layout");
-            return false;
+            raise rt_failure_info(rt_error::shader_link_failed, "software vertex input does not match layout");
         }
         i32 fragment_input = raster_input_type(resource.linked, fragment) ?? {
             default:
-                unsupported("unsupported software fragment signature");
-                return false;
+                raise rt_failure_info(rt_error::feature_not_supported, "unsupported software fragment signature");
         };
         ir_type& output = resource.linked.types.data()[(usize)vertex_definition.result];
         if (vertex_definition.result != fragment_input || output.base < 0 || output.components < 5 || output.components > 36) {
-            unsupported("software reference requires Position and bounded float varyings");
-            return false;
+            raise rt_failure_info(rt_error::feature_not_supported, "software reference requires Position and bounded float varyings");
         }
         resource.vertex_function = vertex;
         resource.fragment_function = fragment;
         resource.vertex_input = input;
         resource.finalized = true;
-        return true;
+        return;
     }
 
     fn input_matches(program& resource, rt_vertex_attribute* attributes, usize count) -> bool {
@@ -279,68 +262,73 @@ namespace rtsoft {
     }
 }
 
-export extern "C" fn rtProgramCreate() -> rt_program {
-    if (!rtsoft::ready()) { return nullptr; }
-    return (rt_program)@rtsoft::programs.create();
+export extern "C" fn rtProgramCreate(mut rt_program* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtProgramCreate", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramCreate", diagnostic); };
+    *output = (rt_program)(@rtsoft::programs.create() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramCreate", diagnostic); });
+    return rt_error::success;
 }
 
-export extern "C" fn rtProgramDestroy(rt_program program) -> void {
-    rtsoft::clear_error();
-    if (program == nullptr) { return; }
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr) { return; }
+export extern "C" fn rtProgramDestroy(rt_program program, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (program == nullptr) { return rt_error::success; }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramDestroy", diagnostic); };
+    mut rtsoft::program* resource = rtsoft::checked_program(program) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramDestroy", diagnostic); };
     resource->retired = true;
     if (resource->recordings == 0) { @rtsoft::programs.destroy(resource); }
+    return rt_error::success;
 }
 
-export extern "C" fn rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource != nullptr) { discard rtsoft::source(@*resource, entry_point, program_bytes, program_byte_size); }
+export extern "C" fn rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetSource", diagnostic); };
+    mut rtsoft::program* resource = rtsoft::checked_program(program) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetSource", diagnostic); };
+    rtsoft::source(@*resource, entry_point, program_bytes, program_byte_size) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetSource", diagnostic); };
+    return rt_error::success;
 }
 
-export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource != nullptr) { discard rtsoft::layout(@*resource, layout); }
+export extern "C" fn rtProgramSetLayout(rt_program program, rt_vertex_layout* layout, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetLayout", diagnostic); };
+    mut rtsoft::program* resource = rtsoft::checked_program(program) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetLayout", diagnostic); };
+    rtsoft::layout(@*resource, layout) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetLayout", diagnostic); };
+    return rt_error::success;
 }
 
-export extern "C" fn rtProgramFinalize(rt_program program) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource != nullptr) { discard rtsoft::finalize(@*resource); }
+export extern "C" fn rtProgramFinalize(rt_program program, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramFinalize", diagnostic); };
+    mut rtsoft::program* resource = rtsoft::checked_program(program) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramFinalize", diagnostic); };
+    rtsoft::finalize(@*resource) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramFinalize", diagnostic); };
+    return rt_error::success;
 }
 
-export extern "C" fn rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr || !rtsoft::editable(*resource)) { return; }
+export extern "C" fn rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetRasterState", diagnostic); };
+    mut rtsoft::program* resource = rtsoft::checked_program(program) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetRasterState", diagnostic); };
+    rtsoft::editable(*resource) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramSetRasterState", diagnostic); };
     if (cull_mode != rt_cull_mode::none || fill_mode != rt_fill_mode::solid ||
         (front_face != rt_front_face::ccw && front_face != rt_front_face::cw)) {
-        rtsoft::unsupported("software reference supports unculled solid triangles");
+        return rtsoft::fail(rt_error::feature_not_supported, "software reference supports unculled solid triangles", "rtProgramSetRasterState", diagnostic);
     }
+    return rt_error::success;
 }
 
-export extern "C" fn rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt_location {
-    if (!rtsoft::ready()) { return nullptr; }
-    mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr) { return nullptr; }
+export extern "C" fn rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count, mut rt_location* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtProgramInputLocation", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramInputLocation", diagnostic); };
+    mut rtsoft::program* resource = rtsoft::checked_program(program) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramInputLocation", diagnostic); };
     if (!rtsoft::input_matches(*resource, attributes, attribute_count)) {
-        rtsoft::set_error(rt_error::improper_usage, "software input location does not match layout");
-        return nullptr;
+        return rtsoft::fail(rt_error::improper_usage, "software input location does not match layout", "rtProgramInputLocation", diagnostic);
     }
-    return rtsoft::vertex_location(resource);
+    *output = rtsoft::vertex_location(resource);
+    return rt_error::success;
 }
 
-export extern "C" fn rtProgramUniformLocation(rt_program program, char* name) -> rt_location {
-    if (!rtsoft::ready()) { return nullptr; }
-    mut rtsoft::program* resource = rtsoft::checked_program(program);
-    if (resource == nullptr) { return nullptr; }
+export extern "C" fn rtProgramUniformLocation(rt_program program, char* name, mut rt_location* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtProgramUniformLocation", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramUniformLocation", diagnostic); };
+    mut rtsoft::program* resource = rtsoft::checked_program(program) ?? { default failure: return rtsoft::publish_failure(failure, "rtProgramUniformLocation", diagnostic); };
     if (!resource->finalized || !resource->uniform_present || name == nullptr ||
         !resource->linked.spelling(resource->linked.uniforms.data()[0].name).equals(name)) {
-        rtsoft::set_error(rt_error::improper_usage, "software uniform location not found");
-        return nullptr;
+        return rtsoft::fail(rt_error::improper_usage, "software uniform location not found", "rtProgramUniformLocation", diagnostic);
     }
-    return rtsoft::uniform_location(resource);
+    *output = rtsoft::uniform_location(resource);
+    return rt_error::success;
 }

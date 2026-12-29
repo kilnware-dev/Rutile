@@ -1,4 +1,6 @@
 import "api/constants.cb";
+import "api/result.cb";
+import <std::string_view>;
 import "state.cb";
 import "registry.cb";
 
@@ -40,7 +42,7 @@ namespace rtsoft {
         return !images.empty() || !views.empty() || !framebuffers.empty();
     }
 
-    export fn checked_framebuffer(rt_framebuffer handle) -> mut framebuffer* {
+    export fn checked_framebuffer(rt_framebuffer handle) -> mut framebuffer* ! rt_failure_info {
         return framebuffers.find((mut void*)handle);
     }
 
@@ -55,32 +57,28 @@ namespace rtsoft {
             range.base_layer == 0 && range.layer_count == 1;
     }
 
-    fn set_storage(mut image& target, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> bool {
+    fn set_storage(mut image& target, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) ! rt_failure_info {
         if (type != rt_texture_type::texture_2d || (format != rt_format::rgba8_unorm && format != rt_format::d32_sfloat) || mip_count != 1) {
-            unsupported("software storage supports single-mip RGBA8_UNORM and D32_SFLOAT 2D textures");
-            return false;
+            raise rt_failure_info(rt_error::feature_not_supported, "software storage supports single-mip RGBA8_UNORM and D32_SFLOAT 2D textures");
         }
         if (extent.width == 0 || extent.height == 0 || extent.depth != 1 ||
             extent.height > usize::max / 4 || extent.width > usize::max / (extent.height * 4)) {
-            set_error(rt_error::improper_usage, "invalid software texture extent");
-            return false;
+            raise rt_failure_info(rt_error::improper_usage, "invalid software texture extent");
         }
         if (target.views != 0) {
-            set_error(rt_error::improper_usage, "remove texture views before replacing storage");
-            return false;
+            raise rt_failure_info(rt_error::improper_usage, "remove texture views before replacing storage");
         }
         std::vector<u08> pixels;
         @pixels.resize(extent.width * extent.height * 4) ?? {
             case void: yield;
             default:
-                set_error(rt_error::out_of_host_memory, "allocating software texture storage");
-                return false;
+                raise rt_failure_info(rt_error::out_of_host_memory, "allocating software texture storage");
         };
         target.width = extent.width;
         target.height = extent.height;
         target.format = format;
         target.pixels = $pixels;
-        return true;
+        return;
     }
 
     fn release_view(mut image_view& view) {
@@ -186,96 +184,92 @@ namespace rtsoft {
     }
 }
 
-export extern "C" fn rtTextureCreate() -> rt_texture {
-    if (!rtsoft::ready()) { return nullptr; }
-    return (rt_texture)@rtsoft::images.create();
+export extern "C" fn rtTextureCreate(mut rt_texture* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtTextureCreate", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureCreate", diagnostic); };
+    *output = (rt_texture)(@rtsoft::images.create() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureCreate", diagnostic); });
+    return rt_error::success;
 }
 
-export extern "C" fn rtTextureDestroy(rt_texture texture) -> void {
-    rtsoft::clear_error();
-    if (texture == nullptr) { return; }
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::image* resource = rtsoft::images.find((mut void*)texture);
-    if (resource == nullptr) { return; }
+export extern "C" fn rtTextureDestroy(rt_texture texture, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (texture == nullptr) { return rt_error::success; }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureDestroy", diagnostic); };
+    mut rtsoft::image* resource = rtsoft::images.find((mut void*)texture) ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureDestroy", diagnostic); };
     resource->retired = true;
     rtsoft::invalidate_views(resource);
     @rtsoft::images.destroy(resource);
+    return rt_error::success;
 }
 
-export extern "C" fn rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::image* resource = rtsoft::images.find((mut void*)texture);
-    if (resource == nullptr) { return; }
-    discard rtsoft::set_storage(@*resource, type, format, extent, mip_count);
+export extern "C" fn rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureSetStorage", diagnostic); };
+    mut rtsoft::image* resource = rtsoft::images.find((mut void*)texture) ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureSetStorage", diagnostic); };
+    rtsoft::set_storage(@*resource, type, format, extent, mip_count) ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureSetStorage", diagnostic); };
+    return rt_error::success;
 }
 
-export extern "C" fn rtTextureViewCreate() -> rt_texture_view {
-    if (!rtsoft::ready()) { return nullptr; }
-    return (rt_texture_view)@rtsoft::views.create();
+export extern "C" fn rtTextureViewCreate(mut rt_texture_view* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtTextureViewCreate", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewCreate", diagnostic); };
+    *output = (rt_texture_view)(@rtsoft::views.create() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewCreate", diagnostic); });
+    return rt_error::success;
 }
 
-export extern "C" fn rtTextureViewDestroy(rt_texture_view view) -> void {
-    rtsoft::clear_error();
-    if (view == nullptr) { return; }
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view);
-    if (resource == nullptr) { return; }
+export extern "C" fn rtTextureViewDestroy(rt_texture_view view, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (view == nullptr) { return rt_error::success; }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewDestroy", diagnostic); };
+    mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view) ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewDestroy", diagnostic); };
     resource->retired = true;
     if (resource->attachments == 0) {
         rtsoft::release_view(@*resource);
         @rtsoft::views.destroy(resource);
     }
+    return rt_error::success;
 }
 
-export extern "C" fn rtTextureViewSetTexture(rt_texture_view view, rt_texture texture, rt_texture_subresource_range range) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::image_view* target = rtsoft::views.find((mut void*)view);
-    if (target == nullptr) { return; }
+export extern "C" fn rtTextureViewSetTexture(rt_texture_view view, rt_texture texture, rt_texture_subresource_range range, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewSetTexture", diagnostic); };
+    mut rtsoft::image_view* target = rtsoft::views.find((mut void*)view) ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewSetTexture", diagnostic); };
     if (target->attachments != 0) {
-        rtsoft::set_error(rt_error::improper_usage, "cannot change an attached texture view");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "cannot change an attached texture view", "rtTextureViewSetTexture", diagnostic);
     }
     if (texture == nullptr) {
         rtsoft::release_view(@*target);
-        return;
+        return rt_error::success;
     }
-    mut rtsoft::image* source = rtsoft::images.find((mut void*)texture);
-    if (source == nullptr) { return; }
+    mut rtsoft::image* source = rtsoft::images.find((mut void*)texture) ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewSetTexture", diagnostic); };
     if (source->width == 0 || !rtsoft::single_subresource(range, source->format)) {
-        rtsoft::set_error(rt_error::improper_usage, "invalid software texture view or attached view");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "invalid software texture view or attached view", "rtTextureViewSetTexture", diagnostic);
     }
     rtsoft::release_view(@*target);
     target->source = source;
     source->views += 1;
+    return rt_error::success;
 }
 
-export extern "C" fn rtTextureViewExtent(rt_texture_view view) -> rt_extent_3d {
+export extern "C" fn rtTextureViewExtent(rt_texture_view view, mut rt_extent_3d* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtTextureViewExtent", diagnostic); }
     rt_extent_3d result;
-    if (!rtsoft::ready()) { return result; }
-    mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view);
-    if (resource == nullptr) { return result; }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewExtent", diagnostic); };
+    mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view) ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewExtent", diagnostic); };
     if (resource->source == nullptr) {
-        rtsoft::set_error(rt_error::improper_usage, "software texture view is unbound or its texture was destroyed");
-        return result;
+        return rtsoft::fail(rt_error::improper_usage, "software texture view is unbound or its texture was destroyed", "rtTextureViewExtent", diagnostic);
     }
     result.width = resource->source->width;
     result.height = resource->source->height;
     result.depth = 1;
-    return result;
+    *output = result;
+    return rt_error::success;
 }
 
-export extern "C" fn rtTextureViewRead(rt_texture_view view, rt_texture_range range, mut u08* data, usize data_size) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view);
-    if (resource == nullptr) { return; }
+export extern "C" fn rtTextureViewRead(rt_texture_view view, rt_texture_range range, mut u08* data, usize data_size, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewRead", diagnostic); };
+    mut rtsoft::image_view* resource = rtsoft::views.find((mut void*)view) ?? { default failure: return rtsoft::publish_failure(failure, "rtTextureViewRead", diagnostic); };
     if (resource->source == nullptr) {
-        rtsoft::set_error(rt_error::improper_usage, "software texture view is unbound or its texture was destroyed");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "software texture view is unbound or its texture was destroyed", "rtTextureViewRead", diagnostic);
     }
     if (data == nullptr || !rtsoft::valid_read(*resource->source, range, data_size)) {
-        rtsoft::set_error(rt_error::improper_usage, "invalid software readback range or destination");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "invalid software readback range or destination", "rtTextureViewRead", diagnostic);
     }
     rtsoft::image& source = *resource->source;
     usize row_size = range.extent.width * 4;
@@ -283,84 +277,78 @@ export extern "C" fn rtTextureViewRead(rt_texture_view view, rt_texture_range ra
         usize offset = ((range.offset.height + y) * source.width + range.offset.width) * 4;
         std::bytes::copy(data + y * row_size, source.pixels.data() + offset, row_size);
     }
+    return rt_error::success;
 }
 
-export extern "C" fn rtFramebufferCreate() -> rt_framebuffer {
-    if (!rtsoft::ready()) { return nullptr; }
-    return (rt_framebuffer)@rtsoft::framebuffers.create();
+export extern "C" fn rtFramebufferCreate(mut rt_framebuffer* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtFramebufferCreate", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferCreate", diagnostic); };
+    *output = (rt_framebuffer)(@rtsoft::framebuffers.create() ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferCreate", diagnostic); });
+    return rt_error::success;
 }
 
-export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {
-    rtsoft::clear_error();
-    if (framebuffer == nullptr) { return; }
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer);
-    if (target == nullptr) { return; }
+export extern "C" fn rtFramebufferDestroy(rt_framebuffer framebuffer, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (framebuffer == nullptr) { return rt_error::success; }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferDestroy", diagnostic); };
+    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferDestroy", diagnostic); };
     target->retired = true;
     if (target->recordings == 0) { rtsoft::finalize_framebuffer(target); }
+    return rt_error::success;
 }
 
-export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view {
-    if (!rtsoft::ready()) { return nullptr; }
-    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer);
-    if (target == nullptr) { return nullptr; }
+export extern "C" fn rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location, mut rt_texture_view* output, mut rt_diagnostic* diagnostic) -> rt_error {
+    if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtFramebufferColorView", diagnostic); }
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferColorView", diagnostic); };
+    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferColorView", diagnostic); };
     if (location != nullptr) {
-        rtsoft::unsupported("software framebuffer supports one color attachment");
-        return nullptr;
+        return rtsoft::fail(rt_error::feature_not_supported, "software framebuffer supports one color attachment", "rtFramebufferColorView", diagnostic);
     }
     if (target->color != nullptr && target->color->source == nullptr) {
-        rtsoft::set_error(rt_error::improper_usage, "software framebuffer color attachment is invalidated");
-        return nullptr;
+        return rtsoft::fail(rt_error::improper_usage, "software framebuffer color attachment is invalidated", "rtFramebufferColorView", diagnostic);
     }
-    return (rt_texture_view)target->color;
+    *output = (rt_texture_view)target->color;
+    return rt_error::success;
 }
 
-export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer);
-    if (target == nullptr) { return; }
+export extern "C" fn rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferSetColorView", diagnostic); };
+    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferSetColorView", diagnostic); };
     if (location != nullptr) {
-        rtsoft::unsupported("software framebuffer supports one color attachment");
-        return;
+        return rtsoft::fail(rt_error::feature_not_supported, "software framebuffer supports one color attachment", "rtFramebufferSetColorView", diagnostic);
     }
     if (target->recordings != 0) {
-        rtsoft::set_error(rt_error::improper_usage, "reset software commands before changing framebuffer");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "reset software commands before changing framebuffer", "rtFramebufferSetColorView", diagnostic);
     }
     mut rtsoft::image_view* color = nullptr;
     if (view != nullptr) {
-        color = rtsoft::views.find((mut void*)view);
-        if (color == nullptr) { return; }
+        color = rtsoft::views.find((mut void*)view) ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferSetColorView", diagnostic); };
         if (color->source == nullptr || color->source->format != rt_format::rgba8_unorm ||
             (target->depth != nullptr && !rtsoft::same_extent(*color, *target->depth))) {
-            rtsoft::set_error(rt_error::improper_usage, "invalid software color attachment or depth extent");
-            return;
+            return rtsoft::fail(rt_error::improper_usage, "invalid software color attachment or depth extent", "rtFramebufferSetColorView", diagnostic);
         }
     }
     rtsoft::release_color(@*target);
     target->color = color;
     if (color != nullptr) { color->attachments += 1; }
+    return rt_error::success;
 }
 
-export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {
-    if (!rtsoft::ready()) { return; }
-    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer);
-    if (target == nullptr) { return; }
+export extern "C" fn rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view, mut rt_diagnostic* diagnostic) -> rt_error {
+    rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferSetDepthView", diagnostic); };
+    mut rtsoft::framebuffer* target = rtsoft::checked_framebuffer(framebuffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferSetDepthView", diagnostic); };
     if (target->recordings != 0) {
-        rtsoft::set_error(rt_error::improper_usage, "reset software commands before changing framebuffer");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "reset software commands before changing framebuffer", "rtFramebufferSetDepthView", diagnostic);
     }
     mut rtsoft::image_view* depth = nullptr;
     if (view != nullptr) {
-        depth = rtsoft::views.find((mut void*)view);
-        if (depth == nullptr) { return; }
+        depth = rtsoft::views.find((mut void*)view) ?? { default failure: return rtsoft::publish_failure(failure, "rtFramebufferSetDepthView", diagnostic); };
         if (depth->source == nullptr || depth->source->format != rt_format::d32_sfloat ||
             (target->color != nullptr && !rtsoft::same_extent(*depth, *target->color))) {
-            rtsoft::set_error(rt_error::improper_usage, "invalid software depth attachment or color extent");
-            return;
+            return rtsoft::fail(rt_error::improper_usage, "invalid software depth attachment or color extent", "rtFramebufferSetDepthView", diagnostic);
         }
     }
     rtsoft::release_depth(@*target);
     target->depth = depth;
     if (depth != nullptr) { depth->attachments += 1; }
+    return rt_error::success;
 }

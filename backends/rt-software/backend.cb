@@ -1,6 +1,7 @@
 include <clib>;
 include <std>;
 include "api/constants.cb";
+include "api/result.cb";
 include "state.cb";
 include "registry.cb";
 include "image.cb";

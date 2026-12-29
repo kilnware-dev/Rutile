@@ -1,47 +1,43 @@
 import "api/constants.cb";
+import "api/result.cb";
+import <std::string_view>;
 import "state.cb";
 import "image.cb";
 import "commands.cb";
 import "buffer.cb";
 import "program.cb";
 
-export extern "C" fn rtInit(char** features, usize feature_count) -> void {
-    rtsoft::clear_error();
+export extern "C" fn rtInit(char** features, usize feature_count, mut rt_diagnostic* diagnostic) -> rt_error {
     if (rtsoft::initialized) {
-        rtsoft::set_error(rt_error::already_initialized, "software backend already initialized");
-        return;
+        return rtsoft::fail(rt_error::already_initialized, "software backend already initialized", "rtInit", diagnostic);
     }
     if (feature_count != 0 && features == nullptr) {
-        rtsoft::set_error(rt_error::improper_usage, "null software feature list");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "null software feature list", "rtInit", diagnostic);
     }
     if (feature_count != 0) {
-        rtsoft::set_error(rt_error::unsupported_feature, "headless software backend has no optional features");
-        return;
+        return rtsoft::fail(rt_error::unsupported_feature, "headless software backend has no optional features", "rtInit", diagnostic);
     }
     rtsoft::completed = 0;
     rtsoft::initialized = true;
+    return rt_error::success;
 }
 
-export extern "C" fn rtExit() -> void {
-    rtsoft::clear_error();
-    if (!rtsoft::initialized) { return; }
+export extern "C" fn rtExit(mut rt_diagnostic* diagnostic) -> rt_error {
+    if (!rtsoft::initialized) { return rt_error::success; }
     if (rtsoft::images_live() || rtsoft::commands_live() || rtsoft::buffers_live() || rtsoft::programs_live()) {
-        rtsoft::set_error(rt_error::improper_usage, "destroy software resources before exiting");
-        return;
+        return rtsoft::fail(rt_error::improper_usage, "destroy software resources before exiting", "rtExit", diagnostic);
     }
     rtsoft::initialized = false;
     rtsoft::completed = 0;
+    return rt_error::success;
 }
 
-export extern "C" fn rtVersion() -> u64 {
-    return 0;
-}
+export extern "C" fn rtVersion() -> u64 { return rt_abi_version; }
 
 export extern "C" fn rtGetName() -> char* {
     return "rt-software";
 }
 
-export extern "C" fn rtSettingSet(char* name, char* value) -> void {
-    rtsoft::unsupported("software backend has no configurable settings");
+export extern "C" fn rtSettingSet(char* name, char* value, mut rt_diagnostic* diagnostic) -> rt_error {
+    return rtsoft::fail(rt_error::feature_not_supported, "software backend has no configurable settings", "rtSettingSet", diagnostic);
 }

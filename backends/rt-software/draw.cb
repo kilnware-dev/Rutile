@@ -1,4 +1,5 @@
 import "api/constants.cb";
+import "api/result.cb";
 import "state.cb";
 import "image.cb";
 import "buffer.cb";
@@ -109,19 +110,16 @@ namespace rtsoft {
         }
     }
 
-    export fn execute_draw(draw_packet& packet, mut framebuffer& target) -> bool {
+    export fn execute_draw(draw_packet& packet, mut framebuffer& target) ! rt_failure_info {
         draw_triangles(packet, @target) ?? {
             case void: yield;
             case std::allocation_failure:
-                set_error(rt_error::out_of_host_memory, "allocating software raster storage");
-                return false;
+                raise rt_failure_info(rt_error::out_of_host_memory, "allocating software raster storage");
             case std::overflow:
-                set_error(rt_error::out_of_host_memory, "software raster storage overflow");
-                return false;
+                raise rt_failure_info(rt_error::out_of_host_memory, "software raster storage overflow");
             default:
-                unsupported("software reference could not execute the linked triangle list");
-                return false;
+                raise rt_failure_info(rt_error::feature_not_supported, "software reference could not execute the linked triangle list");
         };
-        return true;
+        return;
     }
 }
