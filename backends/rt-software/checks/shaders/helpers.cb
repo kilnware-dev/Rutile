@@ -1,0 +1,8 @@
+include "helpers.rtsl";
+import <std::string_view>;
+import "helpers.rtsl";
+import "shared/shader.cb";
+
+export fn helper_shader_fixture() -> std::string_view {
+    return std::string_view((char*)&bytes[0], shader_byte_count(bytes));
+}

@@ -2,6 +2,10 @@ include "backend.cb";
 
 meta if (concept { typename std::build::Tests; }) {
     include "checks/artifact.cb";
+    include "shared/shader.cb";
+    include "checks/shaders/fragment.cb";
+    include "checks/shaders/helpers.cb";
+    include "checks/shaders/float_literals.cb";
     include "checks/software_clear.cb";
     include "checks/software_draw.cb";
     include "checks/software_cube_vertex.cb";

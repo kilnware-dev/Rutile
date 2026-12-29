@@ -1,0 +1,8 @@
+include "fragment.rtsl";
+import <std::string_view>;
+import "fragment.rtsl";
+import "shared/shader.cb";
+
+export fn fragment_shader_fixture() -> std::string_view {
+    return std::string_view((char*)&bytes[0], shader_byte_count(bytes));
+}

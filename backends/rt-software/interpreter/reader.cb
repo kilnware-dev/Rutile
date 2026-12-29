@@ -1,6 +1,8 @@
 include "module.cb";
+include "attribute.cb";
 
 import "module.cb";
+import "attribute.cb";
 import <std::string_view>;
 import <std::string>;
 import <std::vector>;
@@ -365,7 +367,7 @@ export fn read_ir(std::string_view artifact) -> ir_module ! invalid_ir | std::al
         default failure: raise $failure;
     };
     ir_reader reader(std::string_view(program.artifact));
-    if (!reader.view(@reader.word()).equals("RTSL-IR") || @reader.integer() != 2) {
+    if (!reader.view(@reader.word()).equals("RTSL-IR") || @reader.integer() != 3) {
         raise invalid_ir(reader.row, "unsupported RTSL IR format");
     }
     @reader.end_row();
@@ -430,7 +432,13 @@ export fn read_ir(std::string_view artifact) -> ir_module ! invalid_ir | std::al
             entry.owner_kind = @reader.integer();
             entry.owner = @reader.integer();
             entry.key = @reader.word();
+            i32 kind = @reader.integer();
+            if (kind < 0 || kind > 4) { raise invalid_ir(reader.row, "unknown attribute value kind"); }
+            entry.kind = (ir_attribute_kind)kind;
             entry.value = @reader.word();
+            if (!attribute_hex_valid(reader.view(entry.key)) || !attribute_payload_valid(entry.kind, reader.view(entry.value))) {
+                raise invalid_ir(reader.row, "invalid attribute payload");
+            }
             @program.attributes.push_back(entry) ?? { case void: yield; default failure: raise $failure; };
         } else {
             raise invalid_ir(reader.row, "unknown artifact row");

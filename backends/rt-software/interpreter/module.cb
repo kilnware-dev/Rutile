@@ -65,7 +65,7 @@ export class ir_instruction {
     i32 type;
     i32[4] operands;
     ir_range literal;
-    u32 floating_bits; // Decoded from a version-2 binary32 literal payload.
+    u32 floating_bits; // Decoded from a binary32 literal payload.
 }
 
 export class ir_interface {
@@ -77,10 +77,13 @@ export class ir_interface {
     i32 span;
 }
 
+export enum class ir_attribute_kind : i32 { null_value, string_value, integer_value, floating_value, boolean_value }
+
 export class ir_attribute {
     i32 owner_kind;
     i32 owner;
     ir_range key;
+    ir_attribute_kind kind;
     ir_range value;
 }
 

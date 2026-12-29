@@ -1,0 +1,8 @@
+include "float_literals.rtsl";
+import <std::string_view>;
+import "float_literals.rtsl";
+import "shared/shader.cb";
+
+export fn float_literal_shader_fixture() -> std::string_view {
+    return std::string_view((char*)&bytes[0], shader_byte_count(bytes));
+}

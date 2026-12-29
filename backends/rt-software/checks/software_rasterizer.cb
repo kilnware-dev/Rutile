@@ -9,6 +9,7 @@ import "interpreter/raster.cb";
 
 include "check_result.cb";
 import "check_result.cb";
+import "shaders/fragment.cb";
 
 namespace software_rasterizer_checks {
 
@@ -22,8 +23,8 @@ namespace software_rasterizer_checks {
         return value >= expected - 0.0001 && value <= expected + 0.0001;
     }
     fn exercise() -> i32 {
-        // RTSL compiler artifact from tests/software_interpreter/fragment.rtsl.
-        ir_module program = read_ir("RTSL-IR 2\ntype 0 0 -1 0 - -1 0 0\ntype 1 1 -1 0 - -1 0 0\ntype 2 2 -1 0 - -1 0 0\ntype 3 3 -1 0 - -1 0 0\ntype 4 4 -1 0 - -1 0 0\ntype 5 5 4 4 - -1 0 0\ntype 6 7 -1 0 Position -1 0 1\ntype 7 7 -1 0 Input -1 1 1\nfield 0 position 5 1\nfield 1 color 5 0\nfunction 0 main 2 5 0 1 1 0 4\nlocal 0 input 7 1\ninterface 0 0 1 5 0 1\ninterface 0 1 -1 5 0 1\nattribute 3 0 stage 667261676d656e74\ninst 0 3 7 0 -1 -1 -1\ninst 1 4 5 0 0 -1 -1\ninst 2 6 5 1 -1 -1 -1\ninst 3 25 0 2 -1 -1 -1\nend\n") ?? { default: return 1; };
+        // RTSL compiler artifact from checks/shaders/fragment.rtsl.
+        ir_module program = read_ir(fragment_shader_fixture()) ?? { default: return 1; };
         raster_vertex a = vertex(-1.0, 1.0, 0.25, 0);
         raster_vertex b = vertex(1.0, 1.0, 0.5, 1);
         raster_vertex c = vertex(-1.0, -1.0, 0.75, 2);

@@ -1,0 +1,61 @@
+import <std::string_view>;
+import "module.cb";
+
+fn attribute_hex_digit(char digit) -> i32 {
+    if (digit >= '0' && digit <= '9') { return (i32)(digit - '0'); }
+    if (digit >= 'a' && digit <= 'f') { return (i32)(digit - 'a') + 10; }
+    return -1;
+}
+
+fn attribute_hex_valid(std::string_view data) -> bool {
+    if (data == "-") { return true; }
+    if (data.empty() || (data.size() % 2) != 0) { return false; }
+    for (usize index = 0; index < data.size(); ++index) {
+        if (attribute_hex_digit(data.data()[index]) < 0) { return false; }
+    }
+    return true;
+}
+
+// The interpreter never evaluates user metadata. Validate the typed wire
+// representation without copying its decoded byte strings.
+fn attribute_byte(std::string_view data, usize index) -> char {
+    return (char)(attribute_hex_digit(data.data()[index * 2]) * 16 + attribute_hex_digit(data.data()[index * 2 + 1]));
+}
+
+fn attribute_decimal_digit(char value) -> bool { return value >= '0' && value <= '9'; }
+
+fn attribute_number_valid(std::string_view data, bool floating) -> bool {
+    if (data == "-") { return false; }
+    usize count = data.size() / 2;
+    usize index = 0;
+    if (attribute_byte(data, 0) == '+' || attribute_byte(data, 0) == '-') { ++index; }
+    usize digits = index;
+    while (index < count && attribute_decimal_digit(attribute_byte(data, index))) { ++index; }
+    if (digits == index) { return false; }
+    bool point = index < count && attribute_byte(data, index) == '.';
+    if (point) {
+        ++index;
+        while (index < count && attribute_decimal_digit(attribute_byte(data, index))) { ++index; }
+    }
+    bool exponent = index < count && (attribute_byte(data, index) == 'e' || attribute_byte(data, index) == 'E');
+    if (exponent) {
+        ++index;
+        if (index < count && (attribute_byte(data, index) == '+' || attribute_byte(data, index) == '-')) { ++index; }
+        digits = index;
+        while (index < count && attribute_decimal_digit(attribute_byte(data, index))) { ++index; }
+        if (digits == index) { return false; }
+    }
+    return index == count && (floating == (point || exponent));
+}
+
+fn attribute_payload_valid(ir_attribute_kind kind, std::string_view data) -> bool {
+    if (!attribute_hex_valid(data)) { return false; }
+    switch (kind) {
+        case ir_attribute_kind::null_value: { return data == "-"; }
+        case ir_attribute_kind::string_value: { return true; }
+        case ir_attribute_kind::integer_value: { return attribute_number_valid(data, false); }
+        case ir_attribute_kind::floating_value: { return attribute_number_valid(data, true); }
+        case ir_attribute_kind::boolean_value: { return data == "74727565" || data == "66616c7365"; }
+    }
+    return false;
+}
