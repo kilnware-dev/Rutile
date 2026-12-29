@@ -1,0 +1,244 @@
+// Only included in the test profile; these functions represent the complete
+// core ABI or a selected optional-extension subset in the same process.
+import "api/constants.cb";
+import "api/swapchain.cb";
+import "api/glfw.cb";
+import <std::string_view>;
+
+extern "C" fn fixture_rtInit(char** features, usize feature_count) -> void {  }
+extern "C" fn fixture_rtSettingSet(char* name, char* value) -> void {  }
+extern "C" fn fixture_rtExit() -> void {  }
+extern "C" fn fixture_rtVersion() -> u64 { return 42; }
+extern "C" fn fixture_rtSetOutput(rt_output output, mut void* user_data) -> void {  }
+extern "C" fn fixture_rtError() -> rt_error { return rt_error::success; }
+extern "C" fn fixture_rtErrorMessage() -> char* { return "headless fixture"; }
+extern "C" fn fixture_rtClearError() -> void {  }
+extern "C" fn fixture_rtGetName() -> char* { return "headless fixture"; }
+extern "C" fn fixture_rtCommandBufferCreate() -> rt_command_buffer { return nullptr; }
+extern "C" fn fixture_rtCommandBufferDestroy(rt_command_buffer command_buffer) -> void {  }
+extern "C" fn fixture_rtCommandBufferReset(rt_command_buffer command_buffer) -> void {  }
+extern "C" fn fixture_rtCommandBufferBegin(rt_command_buffer command_buffer, rt_command_buffer_mode mode) -> void {  }
+extern "C" fn fixture_rtCommandBufferEnd(rt_command_buffer command_buffer) -> void {  }
+extern "C" fn fixture_rtCmdExecute(rt_command_buffer command_buffer, rt_command_buffer secondary) -> void {  }
+extern "C" fn fixture_rtCmdBeginRendering(rt_command_buffer command_buffer, rt_framebuffer framebuffer) -> void {  }
+extern "C" fn fixture_rtCmdEndRendering(rt_command_buffer command_buffer) -> void {  }
+extern "C" fn fixture_rtCmdClearColor(rt_command_buffer command_buffer, rt_location location, f32 r, f32 g, f32 b, f32 a) -> void {  }
+extern "C" fn fixture_rtCmdClearDepth(rt_command_buffer command_buffer, f32 depth) -> void {  }
+extern "C" fn fixture_rtCmdClearStencil(rt_command_buffer command_buffer, usize stencil) -> void {  }
+extern "C" fn fixture_rtCmdSetViewport(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height, f32 min_depth, f32 max_depth) -> void {  }
+extern "C" fn fixture_rtCmdSetScissor(rt_command_buffer command_buffer, usize x, usize y, usize width, usize height) -> void {  }
+extern "C" fn fixture_rtCmdUseProgram(rt_command_buffer command_buffer, rt_program program) -> void {  }
+extern "C" fn fixture_rtCmdSetUniformData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void {  }
+extern "C" fn fixture_rtCmdSetStorageData(rt_command_buffer command_buffer, rt_location location, u08* data, usize size) -> void {  }
+extern "C" fn fixture_rtCmdBindBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void {  }
+extern "C" fn fixture_rtCmdBindTexture(rt_command_buffer command_buffer, rt_location location, rt_texture_view texture_view) -> void {  }
+extern "C" fn fixture_rtCmdBindSampler(rt_command_buffer command_buffer, rt_location location, rt_sampler sampler) -> void {  }
+extern "C" fn fixture_rtCmdSetVertexBuffer(rt_command_buffer command_buffer, rt_location location, rt_buffer buffer, rt_buffer_range range) -> void {  }
+extern "C" fn fixture_rtCmdSetIndexBuffer(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_index_format format) -> void {  }
+extern "C" fn fixture_rtCmdDraw(rt_command_buffer command_buffer, usize vertex_count, usize first_vertex) -> void {  }
+extern "C" fn fixture_rtCmdDrawInstanced(rt_command_buffer command_buffer, usize vertex_count, usize instance_count, usize first_vertex, usize first_instance) -> void {  }
+extern "C" fn fixture_rtCmdDrawIndexed(rt_command_buffer command_buffer, usize index_count, usize first_index, ptrdiff vertex_offset) -> void {  }
+extern "C" fn fixture_rtCmdDrawIndexedInstanced(rt_command_buffer command_buffer, usize index_count, usize instance_count, usize first_index, ptrdiff vertex_offset, usize first_instance) -> void {  }
+extern "C" fn fixture_rtCmdDispatch(rt_command_buffer command_buffer, usize group_count_x, usize group_count_y, usize group_count_z) -> void {  }
+extern "C" fn fixture_rtQueueCreate(rt_queue_capability capability) -> rt_queue { return nullptr; }
+extern "C" fn fixture_rtQueueDestroy(rt_queue queue) -> void {  }
+extern "C" fn fixture_rtQueueWait(rt_queue queue, rt_timepoint timepoint) -> void {  }
+extern "C" fn fixture_rtQueueSubmit(rt_queue queue, rt_command_buffer command_buffer) -> rt_timepoint { return (rt_timepoint)0; }
+extern "C" fn fixture_rtQueueFlush(rt_queue queue) -> rt_timepoint { return (rt_timepoint)0; }
+extern "C" fn fixture_rtTimepointWait(rt_timepoint timepoint) -> void {  }
+extern "C" fn fixture_rtTimepointReached(rt_timepoint timepoint) -> bool { return false; }
+extern "C" fn fixture_rtFramebufferCreate() -> rt_framebuffer { return nullptr; }
+extern "C" fn fixture_rtFramebufferDestroy(rt_framebuffer framebuffer) -> void {  }
+extern "C" fn fixture_rtFramebufferColorView(rt_framebuffer framebuffer, rt_location location) -> rt_texture_view { return nullptr; }
+extern "C" fn fixture_rtFramebufferSetColorView(rt_framebuffer framebuffer, rt_texture_view view, rt_location location) -> void {  }
+extern "C" fn fixture_rtFramebufferSetDepthView(rt_framebuffer framebuffer, rt_texture_view view) -> void {  }
+extern "C" fn fixture_rtFramebufferSetStencilView(rt_framebuffer framebuffer, rt_texture_view view) -> void {  }
+extern "C" fn fixture_rtProgramCreate() -> rt_program { return nullptr; }
+extern "C" fn fixture_rtProgramDestroy(rt_program program) -> void {  }
+extern "C" fn fixture_rtProgramSetLayout(rt_program program, rt_vertex_layout* layout) -> void {  }
+extern "C" fn fixture_rtProgramSetSource(rt_program program, char* entry_point, u08* program_bytes, usize program_byte_size) -> void {  }
+extern "C" fn fixture_rtProgramSetRasterState(rt_program program, rt_cull_mode cull_mode, rt_front_face front_face, rt_fill_mode fill_mode) -> void {  }
+extern "C" fn fixture_rtProgramSetBlendState(rt_program program, bool enabled, rt_blend_factor src_color, rt_blend_factor dst_color, rt_blend_op color_op, rt_blend_factor src_alpha, rt_blend_factor dst_alpha, rt_blend_op alpha_op) -> void {  }
+extern "C" fn fixture_rtProgramFinalize(rt_program program) -> void {  }
+extern "C" fn fixture_rtProgramUniformLocation(rt_program program, char* name) -> rt_location { return nullptr; }
+extern "C" fn fixture_rtProgramInputLocation(rt_program program, rt_vertex_attribute* attributes, usize attribute_count) -> rt_location { return nullptr; }
+extern "C" fn fixture_rtProgramOutputLocation(rt_program program, char* name) -> rt_location { return nullptr; }
+extern "C" fn fixture_rtBufferCreate() -> rt_buffer { return nullptr; }
+extern "C" fn fixture_rtBufferDestroy(rt_buffer buffer) -> void {  }
+extern "C" fn fixture_rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size) -> void {  }
+extern "C" fn fixture_rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size) -> void {  }
+extern "C" fn fixture_rtBufferMap(rt_buffer buffer, rt_buffer_range range) -> mut u08* { return nullptr; }
+extern "C" fn fixture_rtBufferUnmap(rt_buffer buffer) -> void {  }
+extern "C" fn fixture_rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data) -> void {  }
+extern "C" fn fixture_rtCmdBufferCopy(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void {  }
+extern "C" fn fixture_rtCmdBufferCopyToTexture(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_texture dst, rt_texture_range dst_range) -> void {  }
+extern "C" fn fixture_rtCmdBufferBarrier(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, rt_access src, rt_access dst) -> void {  }
+extern "C" fn fixture_rtTextureCreate() -> rt_texture { return nullptr; }
+extern "C" fn fixture_rtTextureDestroy(rt_texture texture) -> void {  }
+extern "C" fn fixture_rtTextureSetStorage(rt_texture texture, rt_texture_type type, rt_format format, rt_extent_3d extent, usize mip_count) -> void {  }
+extern "C" fn fixture_rtCmdTextureData(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, u08* data) -> void {  }
+extern "C" fn fixture_rtCmdTextureCopy(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_texture dst, rt_texture_range dst_range) -> void {  }
+extern "C" fn fixture_rtCmdTextureCopyToBuffer(rt_command_buffer command_buffer, rt_texture src, rt_texture_range src_range, rt_buffer dst, rt_buffer_range dst_range) -> void {  }
+extern "C" fn fixture_rtCmdTextureBarrier(rt_command_buffer command_buffer, rt_texture texture, rt_texture_range range, rt_access src, rt_access dst) -> void {  }
+extern "C" fn fixture_rtTextureViewCreate() -> rt_texture_view { return nullptr; }
+extern "C" fn fixture_rtTextureViewDestroy(rt_texture_view texture_view) -> void {  }
+extern "C" fn fixture_rtTextureViewExtent(rt_texture_view texture_view) -> rt_extent_3d { rt_extent_3d result; return result; }
+extern "C" fn fixture_rtTextureViewSetTexture(rt_texture_view texture_view, rt_texture texture, rt_texture_subresource_range range) -> void {  }
+extern "C" fn fixture_rtTextureViewRead(rt_texture_view texture_view, rt_texture_range range, mut u08* data, usize data_size) -> void {  }
+extern "C" fn fixture_rtSamplerCreate() -> rt_sampler { return nullptr; }
+extern "C" fn fixture_rtSamplerDestroy(rt_sampler sampler) -> void {  }
+extern "C" fn fixture_rtSamplerSetFilter(rt_sampler sampler, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {  }
+extern "C" fn fixture_rtSamplerSetAddress(rt_sampler sampler, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {  }
+extern "C" fn fixture_rtSamplerSetAnisotropy(rt_sampler sampler, f32 max_anisotropy) -> void {  }
+extern "C" fn fixture_rtSamplerSetLod(rt_sampler sampler, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {  }
+extern "C" fn fixture_rtCommandBufferContinue(rt_command_buffer command_buffer) -> void {  }
+extern "C" fn fixture_rtCommandBufferContinueRendering(rt_command_buffer command_buffer) -> void {  }
+extern "C" fn fixture_rtCmdClear(rt_command_buffer command_buffer, rt_clear_flag attachments) -> void {  }
+extern "C" fn fixture_rtTextureViewSetFilter(rt_texture_view texture_view, rt_filter mag_filter, rt_filter min_filter, rt_mip_filter mip_filter) -> void {  }
+extern "C" fn fixture_rtTextureViewSetAddress(rt_texture_view texture_view, rt_address_mode address_u, rt_address_mode address_v, rt_address_mode address_w) -> void {  }
+extern "C" fn fixture_rtTextureViewSetAnisotropy(rt_texture_view texture_view, usize max_anisotropy) -> void {  }
+extern "C" fn fixture_rtTextureViewSetLod(rt_texture_view texture_view, f32 min_lod, f32 max_lod, f32 lod_bias) -> void {  }
+
+extern "C" fn fixture_rtSwapchainCreate() -> rt_swapchain { return nullptr; }
+extern "C" fn fixture_rtSwapchainDestroy(rt_swapchain swapchain) {}
+extern "C" fn fixture_rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) {}
+extern "C" fn fixture_rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result {
+    rt_swapchain_acquire_result result;
+    return result;
+}
+
+extern "C" fn fixture_rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) {}
+extern "C" fn fixture_rtInit_EXT_GLFW(get_proc resolver) -> bool { return true; }
+extern "C" fn fixture_rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) {}
+
+meta if (concept { typename std::platform::Windows; }) {
+    import <std::desktop>;
+    extern "C" fn fixture_rtSwapchainBindDesktop(rt_swapchain swapchain,
+        std::desktop::native_window window, u32 width, u32 height) {}
+}
+
+namespace rt::detail {
+    export fn incomplete_test_backend(char* name) -> rt_proc_t {
+        std::string_view symbol = name;
+        if (symbol == "rtInit") { return (rt_proc_t)(&fixture_rtInit); }
+        return nullptr;
+    }
+
+    export fn headless_test_backend(char* name) -> rt_proc_t {
+        std::string_view symbol = name;
+        if (symbol == "rtInit") { return (rt_proc_t)(&fixture_rtInit); }
+        if (symbol == "rtSettingSet") { return (rt_proc_t)(&fixture_rtSettingSet); }
+        if (symbol == "rtExit") { return (rt_proc_t)(&fixture_rtExit); }
+        if (symbol == "rtVersion") { return (rt_proc_t)(&fixture_rtVersion); }
+        if (symbol == "rtSetOutput") { return (rt_proc_t)(&fixture_rtSetOutput); }
+        if (symbol == "rtError") { return (rt_proc_t)(&fixture_rtError); }
+        if (symbol == "rtErrorMessage") { return (rt_proc_t)(&fixture_rtErrorMessage); }
+        if (symbol == "rtClearError") { return (rt_proc_t)(&fixture_rtClearError); }
+        if (symbol == "rtGetName") { return (rt_proc_t)(&fixture_rtGetName); }
+        if (symbol == "rtCommandBufferCreate") { return (rt_proc_t)(&fixture_rtCommandBufferCreate); }
+        if (symbol == "rtCommandBufferDestroy") { return (rt_proc_t)(&fixture_rtCommandBufferDestroy); }
+        if (symbol == "rtCommandBufferReset") { return (rt_proc_t)(&fixture_rtCommandBufferReset); }
+        if (symbol == "rtCommandBufferBegin") { return (rt_proc_t)(&fixture_rtCommandBufferBegin); }
+        if (symbol == "rtCommandBufferEnd") { return (rt_proc_t)(&fixture_rtCommandBufferEnd); }
+        if (symbol == "rtCmdExecute") { return (rt_proc_t)(&fixture_rtCmdExecute); }
+        if (symbol == "rtCmdBeginRendering") { return (rt_proc_t)(&fixture_rtCmdBeginRendering); }
+        if (symbol == "rtCmdEndRendering") { return (rt_proc_t)(&fixture_rtCmdEndRendering); }
+        if (symbol == "rtCmdClearColor") { return (rt_proc_t)(&fixture_rtCmdClearColor); }
+        if (symbol == "rtCmdClearDepth") { return (rt_proc_t)(&fixture_rtCmdClearDepth); }
+        if (symbol == "rtCmdClearStencil") { return (rt_proc_t)(&fixture_rtCmdClearStencil); }
+        if (symbol == "rtCmdSetViewport") { return (rt_proc_t)(&fixture_rtCmdSetViewport); }
+        if (symbol == "rtCmdSetScissor") { return (rt_proc_t)(&fixture_rtCmdSetScissor); }
+        if (symbol == "rtCmdUseProgram") { return (rt_proc_t)(&fixture_rtCmdUseProgram); }
+        if (symbol == "rtCmdSetUniformData") { return (rt_proc_t)(&fixture_rtCmdSetUniformData); }
+        if (symbol == "rtCmdSetStorageData") { return (rt_proc_t)(&fixture_rtCmdSetStorageData); }
+        if (symbol == "rtCmdBindBuffer") { return (rt_proc_t)(&fixture_rtCmdBindBuffer); }
+        if (symbol == "rtCmdBindTexture") { return (rt_proc_t)(&fixture_rtCmdBindTexture); }
+        if (symbol == "rtCmdBindSampler") { return (rt_proc_t)(&fixture_rtCmdBindSampler); }
+        if (symbol == "rtCmdSetVertexBuffer") { return (rt_proc_t)(&fixture_rtCmdSetVertexBuffer); }
+        if (symbol == "rtCmdSetIndexBuffer") { return (rt_proc_t)(&fixture_rtCmdSetIndexBuffer); }
+        if (symbol == "rtCmdDraw") { return (rt_proc_t)(&fixture_rtCmdDraw); }
+        if (symbol == "rtCmdDrawInstanced") { return (rt_proc_t)(&fixture_rtCmdDrawInstanced); }
+        if (symbol == "rtCmdDrawIndexed") { return (rt_proc_t)(&fixture_rtCmdDrawIndexed); }
+        if (symbol == "rtCmdDrawIndexedInstanced") { return (rt_proc_t)(&fixture_rtCmdDrawIndexedInstanced); }
+        if (symbol == "rtCmdDispatch") { return (rt_proc_t)(&fixture_rtCmdDispatch); }
+        if (symbol == "rtQueueCreate") { return (rt_proc_t)(&fixture_rtQueueCreate); }
+        if (symbol == "rtQueueDestroy") { return (rt_proc_t)(&fixture_rtQueueDestroy); }
+        if (symbol == "rtQueueWait") { return (rt_proc_t)(&fixture_rtQueueWait); }
+        if (symbol == "rtQueueSubmit") { return (rt_proc_t)(&fixture_rtQueueSubmit); }
+        if (symbol == "rtQueueFlush") { return (rt_proc_t)(&fixture_rtQueueFlush); }
+        if (symbol == "rtTimepointWait") { return (rt_proc_t)(&fixture_rtTimepointWait); }
+        if (symbol == "rtTimepointReached") { return (rt_proc_t)(&fixture_rtTimepointReached); }
+        if (symbol == "rtFramebufferCreate") { return (rt_proc_t)(&fixture_rtFramebufferCreate); }
+        if (symbol == "rtFramebufferDestroy") { return (rt_proc_t)(&fixture_rtFramebufferDestroy); }
+        if (symbol == "rtFramebufferColorView") { return (rt_proc_t)(&fixture_rtFramebufferColorView); }
+        if (symbol == "rtFramebufferSetColorView") { return (rt_proc_t)(&fixture_rtFramebufferSetColorView); }
+        if (symbol == "rtFramebufferSetDepthView") { return (rt_proc_t)(&fixture_rtFramebufferSetDepthView); }
+        if (symbol == "rtFramebufferSetStencilView") { return (rt_proc_t)(&fixture_rtFramebufferSetStencilView); }
+        if (symbol == "rtProgramCreate") { return (rt_proc_t)(&fixture_rtProgramCreate); }
+        if (symbol == "rtProgramDestroy") { return (rt_proc_t)(&fixture_rtProgramDestroy); }
+        if (symbol == "rtProgramSetLayout") { return (rt_proc_t)(&fixture_rtProgramSetLayout); }
+        if (symbol == "rtProgramSetSource") { return (rt_proc_t)(&fixture_rtProgramSetSource); }
+        if (symbol == "rtProgramSetRasterState") { return (rt_proc_t)(&fixture_rtProgramSetRasterState); }
+        if (symbol == "rtProgramSetBlendState") { return (rt_proc_t)(&fixture_rtProgramSetBlendState); }
+        if (symbol == "rtProgramFinalize") { return (rt_proc_t)(&fixture_rtProgramFinalize); }
+        if (symbol == "rtProgramUniformLocation") { return (rt_proc_t)(&fixture_rtProgramUniformLocation); }
+        if (symbol == "rtProgramInputLocation") { return (rt_proc_t)(&fixture_rtProgramInputLocation); }
+        if (symbol == "rtProgramOutputLocation") { return (rt_proc_t)(&fixture_rtProgramOutputLocation); }
+        if (symbol == "rtBufferCreate") { return (rt_proc_t)(&fixture_rtBufferCreate); }
+        if (symbol == "rtBufferDestroy") { return (rt_proc_t)(&fixture_rtBufferDestroy); }
+        if (symbol == "rtBufferSetStorage") { return (rt_proc_t)(&fixture_rtBufferSetStorage); }
+        if (symbol == "rtBufferRead") { return (rt_proc_t)(&fixture_rtBufferRead); }
+        if (symbol == "rtBufferMap") { return (rt_proc_t)(&fixture_rtBufferMap); }
+        if (symbol == "rtBufferUnmap") { return (rt_proc_t)(&fixture_rtBufferUnmap); }
+        if (symbol == "rtCmdBufferData") { return (rt_proc_t)(&fixture_rtCmdBufferData); }
+        if (symbol == "rtCmdBufferCopy") { return (rt_proc_t)(&fixture_rtCmdBufferCopy); }
+        if (symbol == "rtCmdBufferCopyToTexture") { return (rt_proc_t)(&fixture_rtCmdBufferCopyToTexture); }
+        if (symbol == "rtCmdBufferBarrier") { return (rt_proc_t)(&fixture_rtCmdBufferBarrier); }
+        if (symbol == "rtTextureCreate") { return (rt_proc_t)(&fixture_rtTextureCreate); }
+        if (symbol == "rtTextureDestroy") { return (rt_proc_t)(&fixture_rtTextureDestroy); }
+        if (symbol == "rtTextureSetStorage") { return (rt_proc_t)(&fixture_rtTextureSetStorage); }
+        if (symbol == "rtCmdTextureData") { return (rt_proc_t)(&fixture_rtCmdTextureData); }
+        if (symbol == "rtCmdTextureCopy") { return (rt_proc_t)(&fixture_rtCmdTextureCopy); }
+        if (symbol == "rtCmdTextureCopyToBuffer") { return (rt_proc_t)(&fixture_rtCmdTextureCopyToBuffer); }
+        if (symbol == "rtCmdTextureBarrier") { return (rt_proc_t)(&fixture_rtCmdTextureBarrier); }
+        if (symbol == "rtTextureViewCreate") { return (rt_proc_t)(&fixture_rtTextureViewCreate); }
+        if (symbol == "rtTextureViewDestroy") { return (rt_proc_t)(&fixture_rtTextureViewDestroy); }
+        if (symbol == "rtTextureViewExtent") { return (rt_proc_t)(&fixture_rtTextureViewExtent); }
+        if (symbol == "rtTextureViewSetTexture") { return (rt_proc_t)(&fixture_rtTextureViewSetTexture); }
+        if (symbol == "rtTextureViewRead") { return (rt_proc_t)(&fixture_rtTextureViewRead); }
+        if (symbol == "rtSamplerCreate") { return (rt_proc_t)(&fixture_rtSamplerCreate); }
+        if (symbol == "rtSamplerDestroy") { return (rt_proc_t)(&fixture_rtSamplerDestroy); }
+        if (symbol == "rtSamplerSetFilter") { return (rt_proc_t)(&fixture_rtSamplerSetFilter); }
+        if (symbol == "rtSamplerSetAddress") { return (rt_proc_t)(&fixture_rtSamplerSetAddress); }
+        if (symbol == "rtSamplerSetAnisotropy") { return (rt_proc_t)(&fixture_rtSamplerSetAnisotropy); }
+        if (symbol == "rtSamplerSetLod") { return (rt_proc_t)(&fixture_rtSamplerSetLod); }
+        if (symbol == "rtCommandBufferContinue") { return (rt_proc_t)(&fixture_rtCommandBufferContinue); }
+        if (symbol == "rtCommandBufferContinueRendering") { return (rt_proc_t)(&fixture_rtCommandBufferContinueRendering); }
+        if (symbol == "rtCmdClear") { return (rt_proc_t)(&fixture_rtCmdClear); }
+        if (symbol == "rtTextureViewSetFilter") { return (rt_proc_t)(&fixture_rtTextureViewSetFilter); }
+        if (symbol == "rtTextureViewSetAddress") { return (rt_proc_t)(&fixture_rtTextureViewSetAddress); }
+        if (symbol == "rtTextureViewSetAnisotropy") { return (rt_proc_t)(&fixture_rtTextureViewSetAnisotropy); }
+        if (symbol == "rtTextureViewSetLod") { return (rt_proc_t)(&fixture_rtTextureViewSetLod); }
+        return nullptr;
+    }
+
+    export fn partial_swapchain_test_backend(char* name) -> rt_proc_t {
+        std::string_view symbol = name;
+        if (symbol == "rtSwapchainCreate") { return (rt_proc_t)(&fixture_rtSwapchainCreate); }
+        if (symbol == "rtSwapchainDestroy") { return (rt_proc_t)(&fixture_rtSwapchainDestroy); }
+        if (symbol == "rtSwapchainResize") { return (rt_proc_t)(&fixture_rtSwapchainResize); }
+        if (symbol == "rtSwapchainAcquire") { return (rt_proc_t)(&fixture_rtSwapchainAcquire); }
+        return headless_test_backend(name);
+    }
+
+    export fn presentation_test_backend(char* name) -> rt_proc_t {
+        std::string_view symbol = name;
+        if (symbol == "rtSwapchainPresent") { return (rt_proc_t)(&fixture_rtSwapchainPresent); }
+        if (symbol == "rtInit_EXT_GLFW") { return (rt_proc_t)(&fixture_rtInit_EXT_GLFW); }
+        if (symbol == "rtSwapchainBindGLFW") { return (rt_proc_t)(&fixture_rtSwapchainBindGLFW); }
+        meta if (concept { typename std::platform::Windows; }) {
+            if (symbol == "rtSwapchainBindDesktop") { return (rt_proc_t)(&fixture_rtSwapchainBindDesktop); }
+        }
+        return partial_swapchain_test_backend(name);
+    }
+}

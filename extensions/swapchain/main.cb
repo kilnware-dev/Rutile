@@ -6,6 +6,12 @@ include "slots.cb";
 include "swapchain.cb";
 include "dependency.cb";
 
+meta if (concept { typename std::build::Tests; }) {
+    include "check_result.cb";
+    include "backend_fixture.cb";
+    include "checks.cb";
+}
+
 module rutile_ext_swapchain {
     import "api/swapchain.cb";
     import "binding.cb";

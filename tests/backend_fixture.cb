@@ -1,0 +1,31 @@
+import <rutile>;
+import <rutile_internal>;
+import "check_result.cb";
+
+export class fixture_backend {
+    bool active;
+
+    fn fixture_backend() {}
+    delete fn fixture_backend(fixture_backend& other);
+    delete fn fixture_backend(fixture_backend$ other);
+
+    fn load(mut this, rt::test_backend_resolver resolver) ! test_failure {
+        expect(!rt::Loaded(), "Previous fixture leaked its backend");
+        rt::LoadTestBackend(resolver) ?? {
+            case void: yield;
+            default: raise test_failure();
+        };
+        this.active = true;
+    }
+
+    fn finish(mut this) {
+        if (this.active) {
+            rt::Unload();
+            this.active = false;
+        }
+    }
+
+    fn ~fixture_backend() {
+        @this.finish();
+    }
+}

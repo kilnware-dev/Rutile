@@ -1,1 +1,0 @@
-export extern "C" fn rtInit(char** features, usize feature_count) {}

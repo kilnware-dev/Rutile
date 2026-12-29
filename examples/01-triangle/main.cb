@@ -16,7 +16,6 @@ meta if (concept { typename std::build::Tests; }) {
     include "software_loader_checks.cb";
     include "sampler_resources_checks.cb";
     include "backend_loading_checks.cb";
-    include "extension_loading_checks.cb";
 }
 
 import <clib>;

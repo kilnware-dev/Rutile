@@ -52,6 +52,7 @@ targets:
     entry: src/main.cb
     source-paths:
       - src
+      - tests
       - .
   glfw3:
     type: library-interface
@@ -62,12 +63,14 @@ targets:
     entry: extensions/swapchain/main.cb
     source-paths:
       - extensions/swapchain
+      - tests
       - .
   rutile_ext_glfw:
     type: static
     entry: extensions/glfw/main.cb
     source-paths:
       - extensions/glfw
+      - tests
       - .
   rutile_ext_desktop:
     type: static
@@ -135,23 +138,4 @@ targets:
       - examples/08-voxel-renderer
       - examples
       - tests
-      - .
-  test_incomplete_backend:
-    type: shared
-    entry: tests/backend_loading/incomplete.cb
-
-  test_headless_backend:
-    type: shared
-    entry: tests/backend_loading/headless_core.cb
-    source-paths:
-      - .
-  test_partial_swapchain_backend:
-    type: shared
-    entry: tests/backend_loading/partial_swapchain.cb
-    source-paths:
-      - .
-  test_presentation_backend:
-    type: shared
-    entry: tests/backend_loading/presentation.cb
-    source-paths:
       - .

@@ -1,53 +1,46 @@
 import <rutile>;
+import <rutile_internal>;
 import <rutile_ext_swapchain>;
-
 import "binding.cb";
-
-include "check_result.cb";
 import "check_result.cb";
-
-namespace desktop_extension_checks {
-
-    fn exercise() -> i32 {
-        if (rt::rtLoad_EXT_DESKTOP() || rtSwapchainBindDesktop != nullptr) {
-            return 1;
-        }
-
-        if (rt::LoadDevelopment("test_headless_backend") != rt_error::success) {
-            return 2;
-        }
-        bool absent = !rt::rtLoad_EXT_DESKTOP() && rtSwapchainBindDesktop == nullptr;
-        rt::Unload();
-        if (!absent) {
-            return 3;
-        }
-
-        // Reuse the existing backend ABI fixture; no standalone test binary.
-        if (rt::LoadDevelopment("test_presentation_backend") != rt_error::success) {
-            return 4;
-        }
-        bool dependency_required = !rt::rtLoad_EXT_DESKTOP();
-        bool loaded = rt::rtLoad_EXT_SWAPCHAIN() && rt::rtLoad_EXT_DESKTOP()
-            && rt::rtLoad_EXT_DESKTOP() && rtSwapchainBindDesktop != nullptr;
-        bool retained = !rt::rtUnload_EXT_SWAPCHAIN();
-        rt::rtUnload_EXT_DESKTOP();
-        rt::rtUnload_EXT_DESKTOP();
-        bool released = rtSwapchainBindDesktop == nullptr && rt::rtUnload_EXT_SWAPCHAIN();
-        bool reloaded = rt::rtLoad_EXT_SWAPCHAIN() && rt::rtLoad_EXT_DESKTOP();
-
-        rt::Unload();
-        bool cleaned = !rt::Loaded() && rtSwapchainBindDesktop == nullptr
-            && rtSwapchainCreate == nullptr;
-        if (!dependency_required || !loaded || !retained || !released || !reloaded || !cleaned) {
-            return 5;
-        }
-
-        return 0;
-    }
-
-}
+import "backend_fixture.cb";
 
 #["test"]
 fn check_desktop_extension() -> void ! test_failure {
-    check_status(desktop_extension_checks::exercise(), 0);
+    rt::rtLoad_EXT_DESKTOP() ?? {
+        case rt::no_backend: yield;
+        default: raise test_failure();
+    };
+    expect(rtSwapchainBindDesktop == nullptr, "Desktop loaded without a backend");
+    fixture_backend backend;
+    @backend.load(&rt::detail::headless_test_backend);
+    rt::rtLoad_EXT_DESKTOP() ?? {
+        case rt::extension_not_present: yield;
+        default: raise test_failure();
+    };
+    expect(rtSwapchainBindDesktop == nullptr, "Headless backend provides desktop binding");
+    @backend.finish();
+
+    @backend.load(&rt::detail::presentation_test_backend);
+    rt::rtLoad_EXT_DESKTOP() ?? {
+        case rt::extension_not_present: yield;
+        default: raise test_failure();
+    };
+    expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load swapchain");
+    expect(rt::rtLoad_EXT_DESKTOP() ?? { case void: yield true; default: yield false; }, "Load desktop extension");
+    expect(rt::rtLoad_EXT_DESKTOP() ?? { case void: yield true; default: yield false; }, "Repeat desktop load");
+    expect(rtSwapchainBindDesktop != nullptr, "Desktop binding not published");
+    rt::rtUnload_EXT_SWAPCHAIN() ?? {
+        case rt::improper_usage: yield;
+        default: raise test_failure();
+    };
+    rt::rtUnload_EXT_DESKTOP();
+    rt::rtUnload_EXT_DESKTOP();
+    expect(rtSwapchainBindDesktop == nullptr, "Desktop unload is not idempotent");
+    expect(rt::rtUnload_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Unload swapchain after desktop");
+    expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Reload swapchain");
+    expect(rt::rtLoad_EXT_DESKTOP() ?? { case void: yield true; default: yield false; }, "Reload desktop");
+    @backend.finish();
+    expect(!rt::Loaded() && rtSwapchainBindDesktop == nullptr && rtSwapchainCreate == nullptr,
+        "Backend unload retained desktop extension slots");
 }

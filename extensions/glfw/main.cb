@@ -5,6 +5,12 @@ include "api/glfw.cb";
 include "glfw.cb";
 include "static.cb";
 
+meta if (concept { typename std::build::Tests; }) {
+    include "check_result.cb";
+    include "backend_fixture.cb";
+    include "checks.cb";
+}
+
 module rutile_ext_glfw {
     import "glfw.cb";
     import "static.cb";

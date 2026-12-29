@@ -1,7 +1,0 @@
-include <windows>;
-
-import <windows>;
-import "api/swapchain.cb";
-
-export extern "C" fn rtSwapchainBindDesktop(rt_swapchain swapchain,
-    win32::HWND window, u32 width, u32 height) {}

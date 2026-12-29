@@ -1,0 +1,32 @@
+import "api/constants.cb";
+import "lifetime.cb";
+import "error.cb";
+import "detail/test_backend.cb";
+import "core.cb";
+import "check_result.cb";
+
+#["test"]
+fn check_backend_loader() -> void ! test_failure {
+    expect(!rt::Loaded(), "A previous check leaked its backend");
+    rt::LoadTestBackend(&rt::detail::incomplete_test_backend) ?? {
+        case rt::no_backend: yield;
+        default: raise test_failure();
+    };
+    expect(!rt::Loaded() && rt::GetProcAddress("rtInit") == nullptr,
+        "Incomplete core ABI left published functions");
+
+    rt::LoadTestBackend(&rt::detail::headless_test_backend) ?? {
+        case void: yield;
+        default: raise test_failure();
+    };
+    bool loaded = rt::Loaded() && rt::GetProcAddress("rtInit") != nullptr;
+    bool unknown = rt::GetProcAddress("not_a_rutile_function") == nullptr;
+    u64 version = rt::Version() ?? {
+        case u64 value: yield value;
+        default: yield 0;
+    };
+    rt::Unload();
+    expect(loaded && unknown && version == 42, "Core ABI could not recover from rejected backend");
+    expect(!rt::Loaded() && rt::GetProcAddress("rtInit") == nullptr,
+        "Unloaded core ABI retained a function");
+}

@@ -1,37 +1,6 @@
-include <std>;
-include <rutile>;
-include "graphics.cb";
-include "check_result.cb";
-
-import <std::lib>;
 import <rutile>;
 import "graphics.cb";
 import "check_result.cb";
-
-#["test"]
-fn incomplete_backend_is_rejected() -> void ! test_failure {
-    // The DLL must exist and expose rtInit; failure to locate a fixture is not
-    // evidence that the ABI validation works.
-    {
-        std::lib incomplete("test_incomplete_backend") ?? {
-            default: raise test_failure();
-        };
-        void* entry = nullptr;
-        incomplete.get_address(@entry, "rtInit") ?? {
-            case void: yield;
-            default: raise test_failure();
-        };
-        expect(entry != nullptr, "Incomplete fixture did not expose rtInit");
-    }
-
-    expect(rt::LoadDevelopment("test_incomplete_backend") == rt_error::no_backend, "Accepting an incomplete ABI");
-    expect(!rt::Loaded() && rt::GetProcAddress("rtInit") == nullptr, "Rejected ABI left published functions");
-
-    backend_fixture backend;
-    @backend.load("rt_vulkan");
-    expect(rt::Loaded() && rt::GetProcAddress("rtInit") != nullptr, "Could not recover from rejected backend");
-    @backend.finish();
-}
 
 #["test"]
 fn backend_symbol_lifetime() -> void ! test_failure {

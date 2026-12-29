@@ -19,6 +19,14 @@ include "sampler.cb";
 include "ownership.cb";
 include "detail/extension_lifetime.cb";
 
+meta if (concept { typename std::build::Tests; }) {
+    include "api/swapchain.cb";
+    include "api/glfw.cb";
+    include "detail/test_backend.cb";
+    include "check_result.cb";
+    include "checks/backend_loading.cb";
+}
+
 module rutile {
     import "api/constants.cb";
     import "handles.cb";
@@ -44,4 +52,7 @@ module rutile_abi {
 module rutile_internal {
     import "detail/result.cb";
     import "detail/extension_lifetime.cb";
+    meta if (concept { typename std::build::Tests; }) {
+        import "detail/test_backend.cb";
+    }
 }
