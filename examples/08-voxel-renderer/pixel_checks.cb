@@ -98,11 +98,9 @@ fn capture_voxel_scene() -> void ! test_failure {
     var terrain_mesh = build_world_mesh() ?? { default: raise test_failure(); };
     var water_mesh = build_water_mesh() ?? { default: raise test_failure(); };
     expect(terrain_mesh.size() != 0 && water_mesh.size() != 0, "Missing generated voxel meshes");
-    voxel_draw terrain;
-    voxel_draw water;
     surface_fixture surface(width, height, true) ?? { default: raise test_failure(); };
-    @terrain.initialize(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false) ?? { case void: yield; default failure: report_test_failure("Initialize terrain draw", failure); raise test_failure(); };
-    @water.initialize(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true) ?? { case void: yield; default failure: report_test_failure("Initialize water draw", failure); raise test_failure(); };
+    voxel_draw terrain(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false) ?? { default failure: report_test_failure("Initialize terrain draw", failure); raise test_failure(); };
+    voxel_draw water(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true) ?? { default failure: report_test_failure("Initialize water draw", failure); raise test_failure(); };
     discard $terrain_mesh;
     discard $water_mesh;
 

@@ -65,7 +65,8 @@ export class cube_draw {
 
     fn record(this, std::view<rt::command_buffer> commands, std::math::mat4& scene) -> void | example_failure {
         rt::CommandBuffer::UseProgram(commands, this.program) ?? void;
-        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.columns[0].x, #sizeof(rtsl::uniform_types::scene)) ?? void;
+        rtsl::uniform_types::scene* uniform = (rtsl::uniform_types::scene*)&scene.columns[0].x;
+        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)uniform, #sizeof(rtsl::uniform_types::scene)) ?? void;
         rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices, this.range) ?? void;
         rt::CommandBuffer::Draw(commands, 36, 0) ?? void;
         return;
