@@ -24,7 +24,7 @@ export class voxel_draw {
     delete fn voxel_draw(voxel_draw$ other);
 
     fn voxel_draw(u08* shader, usize shader_size,
-        voxel_vertex* mesh, usize vertex_count, bool water) ! example_failure {
+        voxel_vertex* mesh, usize vertex_count, bool water) ! var {
         rtsl::layout<Point> shader_layout = Point::layout();
         rt_vertex_attribute[Point::attribute_count] attributes;
         if (shader_layout.count != Point::attribute_count) { raise example_error("Invalid shader layout"); }

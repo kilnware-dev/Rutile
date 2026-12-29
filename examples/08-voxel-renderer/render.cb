@@ -28,7 +28,7 @@ export class voxel_scene {
     delete fn voxel_scene(voxel_scene$ other);
 
     fn voxel_scene(mut GLFWwindow* window, u08* shader, usize shader_size,
-        voxel_vertex* terrain_mesh, usize terrain_count, voxel_vertex* water_mesh, usize water_count) ! example_failure
+        voxel_vertex* terrain_mesh, usize terrain_count, voxel_vertex* water_mesh, usize water_count) ! var
         : this.terrain = voxel_draw(shader, shader_size, terrain_mesh, terrain_count, false),
           this.water = voxel_draw(shader, shader_size, water_mesh, water_count, true) {
         this.swapchain = std::unique<rt::swapchain>::make() ?? { case std::unique<rt::swapchain> value: yield $value; default failure: raise $failure; };

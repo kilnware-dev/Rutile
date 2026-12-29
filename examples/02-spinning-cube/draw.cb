@@ -21,7 +21,7 @@ export class cube_draw {
     delete fn cube_draw(cube_draw& other);
     delete fn cube_draw(cube_draw$ other);
 
-    fn cube_draw(u08* shader, usize shader_size) ! example_failure {
+    fn cube_draw(u08* shader, usize shader_size) ! var {
         Point[36] vertex_data;
         fill_cube(&vertex_data[0]);
         rtsl::layout<Point> shader_layout = Point::layout();

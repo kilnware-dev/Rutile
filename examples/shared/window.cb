@@ -21,7 +21,7 @@ export class presentation_window {
     delete fn presentation_window(presentation_window& other);
     delete fn presentation_window(presentation_window$ other);
 
-    fn presentation_window(std::string_view backend, i32 width, i32 height, std::string_view title) ! example_failure {
+    fn presentation_window(std::string_view backend, i32 width, i32 height, std::string_view title) ! var {
         // The native interfaces below require zero-terminated strings. Own
         // only those boundary copies; callers may pass arbitrary counted views.
         std::string backend_name;

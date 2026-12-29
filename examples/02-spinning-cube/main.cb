@@ -54,7 +54,7 @@ class cube_resources {
     delete fn cube_resources(cube_resources& other);
     delete fn cube_resources(cube_resources$ other);
 
-    fn cube_resources(mut GLFWwindow* window, u08* shader, usize shader_size) ! example_failure
+    fn cube_resources(mut GLFWwindow* window, u08* shader, usize shader_size) ! var
         : this.mesh = cube_draw(shader, shader_size) {
         this.swapchain = std::unique<rt::swapchain>::make() ?? { case std::unique<rt::swapchain> value: yield $value; default failure: raise $failure; };
         rt::SwapchainBindGLFW(this.swapchain, window) ?? { case void: yield; default failure: raise $failure; };
