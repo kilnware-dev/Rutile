@@ -5,6 +5,8 @@ import "lifetime.cb";
 import "image.cb";
 import "commands.cb";
 import "unsupported.cb";
+import "buffer.cb";
+import "program.cb";
 
 include "check_result.cb";
 import "check_result.cb";
@@ -22,6 +24,16 @@ namespace software_clear_checks {
     }
 
     fn exercise() -> i32 {
+        // Destruction of a null handle is valid even before initialization.
+        rtBufferDestroy(nullptr);
+        rtProgramDestroy(nullptr);
+        rtSamplerDestroy(nullptr);
+        rtTextureDestroy(nullptr);
+        rtTextureViewDestroy(nullptr);
+        rtFramebufferDestroy(nullptr);
+        rtCommandBufferDestroy(nullptr);
+        rtQueueDestroy(nullptr);
+        if (!ok()) { return 51; }
         char*[1] features;
         features[0] = "RT_FEATURE_PRESENTATION";
         rtInit(&features[0], 1);
