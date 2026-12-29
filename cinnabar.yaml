@@ -52,7 +52,7 @@ targets:
     entry: src/main.cb
     source-paths:
       - src
-      - tests
+      - src/checks
       - .
   glfw3:
     type: library-interface
@@ -63,21 +63,21 @@ targets:
     entry: extensions/swapchain/main.cb
     source-paths:
       - extensions/swapchain
-      - tests
+      - src/checks
       - .
   rutile_ext_glfw:
     type: static
     entry: extensions/glfw/main.cb
     source-paths:
       - extensions/glfw
-      - tests
+      - src/checks
       - .
   rutile_ext_desktop:
     type: static
     entry: extensions/desktop/main.cb
     source-paths:
       - extensions/desktop
-      - tests
+      - src/checks
       - .
   rt_opengl:
     type: shared
@@ -87,16 +87,20 @@ targets:
     entry: backends/rt-software/main.cb
     source-paths:
       - backends/rt-software
+      - backends/rt-software/checks
+      - examples/shared/checks
       - examples
-      - tests
+      - src/checks
       - .
   rt_vulkan:
     type: shared
     entry: backends/rt-vulkan/main.cb
     source-paths:
       - backends/rt-vulkan
+      - backends/rt-vulkan/checks
+      - examples/shared/checks
       - examples
-      - tests
+      - src/checks
       - .
       - ../RTSL/src
   01_triangle:
@@ -104,16 +108,18 @@ targets:
     entry: examples/01-triangle/main.cb
     source-paths:
       - examples/01-triangle
+      - examples/shared/checks
       - examples
-      - tests
+      - src/checks
       - .
   02_spinning_cube:
     type: executable
     entry: examples/02-spinning-cube/main.cb
     source-paths:
       - examples/02-spinning-cube
+      - examples/shared/checks
       - examples
-      - tests
+      - src/checks
       - .
   # The plasma CPU producer is available; presentation awaits sampled-image RTSL support.
   plasma_lab:
@@ -122,7 +128,7 @@ targets:
     source-paths:
       - examples/03-plasma-lab
       - examples
-      - tests
+      - src/checks
       - .
   # 07_geometry is dormant until geometry-stage RTSL types and emission are specified.
   08_voxel_renderer:
@@ -130,6 +136,7 @@ targets:
     entry: examples/08-voxel-renderer/main.cb
     source-paths:
       - examples/08-voxel-renderer
+      - examples/shared/checks
       - examples
-      - tests
+      - src/checks
       - .

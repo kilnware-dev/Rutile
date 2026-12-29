@@ -1,9 +1,9 @@
 include <std>;
-include "software_triangle/position_read.rtsl";
+include "position_read.rtsl";
 include "shared/shader.cb";
 
 import <std::string_view>;
-import "software_triangle/position_read.rtsl";
+import "position_read.rtsl";
 import "shared/shader.cb";
 
 export fn position_read_shader_fixture() -> std::string_view {

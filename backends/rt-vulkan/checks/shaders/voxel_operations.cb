@@ -1,9 +1,9 @@
 include <std>;
-include "vulkan_transpiler/fixtures/voxel_operations.rtsl";
+include "voxel_operations.rtsl";
 include "shared/shader.cb";
 
 import <std::string_view>;
-import "vulkan_transpiler/fixtures/voxel_operations.rtsl";
+import "voxel_operations.rtsl";
 import "shared/shader.cb";
 
 export fn voxel_operations_shader_fixture() -> std::string_view {

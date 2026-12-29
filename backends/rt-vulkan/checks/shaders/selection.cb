@@ -1,9 +1,9 @@
 include <std>;
-include "vulkan_transpiler/fixtures/selection.rtsl";
+include "selection.rtsl";
 include "shared/shader.cb";
 
 import <std::string_view>;
-import "vulkan_transpiler/fixtures/selection.rtsl";
+import "selection.rtsl";
 import "shared/shader.cb";
 
 export fn selection_shader_fixture() -> std::string_view {

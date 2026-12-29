@@ -1,9 +1,9 @@
 include <std>;
-include "vulkan_transpiler/fixtures/multi.rtsl";
+include "multi.rtsl";
 include "shared/shader.cb";
 
 import <std::string_view>;
-import "vulkan_transpiler/fixtures/multi.rtsl";
+import "multi.rtsl";
 import "shared/shader.cb";
 
 export fn multi_shader_fixture() -> std::string_view {
