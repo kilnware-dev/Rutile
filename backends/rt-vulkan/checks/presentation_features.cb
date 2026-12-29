@@ -78,7 +78,7 @@ namespace presentation_features_checks {
         supported = @selected.select_device(nullptr) ?? {
             default failure: return 7;
         };
-        if (supported || selected.device_extension != nullptr) return 8;
+        if (!supported || selected.fences()) return 8;
         feature = true;
         swapchain = false;
         supported = @selected.select_device(nullptr) ?? {
@@ -88,15 +88,15 @@ namespace presentation_features_checks {
 
         caps = false;
         @extensions.clear();
-        bool rejected = false;
         @selected.collect_instance_extensions(@extensions) ?? {
             case void: yield;
-            case rtvk::present_fences_unavailable failure:
-                rejected = true;
-                yield;
             default failure: return 11;
         };
-        if (!rejected || extensions.size() != 0) return 12;
+        if (extensions.size() != 0 || selected.khr_surface || selected.ext_surface) return 12;
+        swapchain = true;
+        feature = true;
+        supported = @selected.select_device(nullptr) ?? { default failure: return 13; };
+        if (!supported || selected.fences()) return 14;
         return 0;
     }
 

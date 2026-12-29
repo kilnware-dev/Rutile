@@ -5,6 +5,7 @@ import "resource/framebuffer_state.cb";
 import "resource/image.cb";
 import "resource/swapchain_rendering.cb";
 import "resource/presentation_completion.cb";
+import "resource/presentation_legacy.cb";
 import "resource/texture_view_state.cb";
 import "resource/uniform_submission.cb";
 import "resource/texture_transfer.cb";
@@ -12,6 +13,7 @@ import "resource/frame_submission_storage.cb";
 import <std::string_view>;
 import "rutile.cb";
 import "context/main.cb";
+import "context/presentation_features.cb";
 import "context/synchronization.cb";
 import "error.cb";
 import "vk/vulkan.cb";
@@ -50,7 +52,7 @@ namespace rtvk {
             return std::atomic::load(this.recordings) != 0;
         }
 
-        fn retire_images(mut this) -> bool {
+        fn retire_rendering(mut this) -> bool {
             mut context& ctx = *this.owner;
             if (this.acquired && !this.submitted) {
                 if (!@ctx.drain_acquire(this.available, &this.last_submission)) return false;
@@ -58,14 +60,71 @@ namespace rtvk {
                 this.unusable = true;
             }
 
-            // Rendering completion proves the pool, depth and upload resources
-            // are no longer in use. Every pending presentation must separately
-            // release the WSI references, including the finished semaphores.
+            // Rendering completion proves pools, depth and uploads are free.
             if (!ctx.wait_value(this.last_submission) && error() != rt_error::device_lost) return false;
+            if (!@this.complete_legacy_acquisition() && error() != rt_error::device_lost) return false;
+            return true;
+        }
+
+        fn complete_legacy_acquisition(mut this) -> bool {
+            if (!this.acquisition.outstanding()) return true;
+            context& ctx = *this.owner;
+            if (!@this.acquisition.wait(ctx.device)) return false;
+            mut swapchain_image& image = @this.images.data()[(usize)this.index];
+            if (@image.present.reacquired()) @this.retirement.release(ctx.device);
+            return true;
+        }
+
+        fn retire_images(mut this) -> bool {
+            if (!@this.retire_rendering()) return false;
+            return @this.retire_presentations();
+        }
+
+        fn retire_presentations(mut this) -> bool {
+            context& ctx = *this.owner;
+            // Presentation completion is a separate lifetime proof.
+            if (error() == rt_error::device_lost) {
+                @this.retirement.release(ctx.device);
+                return true;
+            }
+            if (this.retirement.outstanding()) {
+                set_error(rt_error::unsupported_feature, "legacy swapchain retirement requires completed replacement presentation");
+                return false;
+            }
             for (usize index = 0; index < this.images.size(); ++index) {
                 mut swapchain_image& image = @this.images.data()[index];
                 if (!@image.present.wait(ctx.device) && error() != rt_error::device_lost) return false;
             }
+            @this.retirement.release(ctx.device);
+            return true;
+        }
+
+        fn legacy_presentations_pending(this) -> bool {
+            if (this.retirement.outstanding()) return true;
+            for (usize index = 0; index < this.images.size(); ++index) {
+                if (this.images.data()[index].present.legacy_outstanding()) return true;
+            }
+            return false;
+        }
+
+        fn close_images(mut this) -> bool {
+            mut context& ctx = *this.owner;
+            if (!@this.retire_rendering()) return false;
+            if (this.legacy_presentations_pending() && error() != rt_error::device_lost) {
+                // All virtual queues currently share ctx.queue. Pause competing
+                // queue submissions through the same external synchronization
+                // used by every submit and present, then resume after release.
+                // Legacy Vulkan has no formal final presentation-engine lifetime
+                // signal. Queue idle at window closure is the pragmatic driver
+                // workaround; no idle is used on resize or maintenance1 paths.
+                submission_guard pause(@ctx.queue_lock);
+                if (!vk_check(vk::vkQueueWaitIdle(ctx.queue), "close legacy swapchain")) return false;
+                @this.retirement.release(ctx.device);
+                @this.release_images();
+                return true;
+            }
+            if (!@this.retire_presentations()) return false;
+            @this.release_images();
             return true;
         }
 
@@ -77,6 +136,7 @@ namespace rtvk {
             this.transient_submissions = nullptr;
             vk::vkDestroyCommandPool(ctx.device, this.pool, nullptr);
             vk::vkDestroySemaphore(ctx.device, this.available, nullptr);
+            @this.acquisition.release(ctx.device);
             for (usize index = 0; index < this.images.size(); ++index) {
                 mut swapchain_image& image = @this.images.data()[index];
                 destroy_swapchain_image(ctx, @image);
@@ -112,6 +172,8 @@ namespace rtvk {
         std::vector<swapchain_image> images;
         u32 index;
         vk::Semaphore available;
+        legacy_acquisition acquisition;
+        legacy_retirement retirement;
         vk::CommandPool pool;
         vk::CommandBuffer command;
         uniform_submission_batch uniforms;
@@ -145,9 +207,20 @@ namespace rtvk {
             if (width == 0 || height == 0) {
                 return true;
             }
-            if (!@this.retire_images()) { return false; }
+            // Query first: failed surface queries leave the active generation
+            // untouched. Only the actual create call retires oldSwapchain.
+            vk::SwapchainCreateInfoKHR info;
+            if (!@this.configure_images(width, height, @info)) return false;
+            if (this.native_swapchain != nullptr && this.acquisition.fence != nullptr) {
+                if (!@this.retire_rendering()) return false;
+                if (!@this.retirement.retain(this.native_swapchain, @this.images)) return false;
+                info.oldSwapchain = this.native_swapchain;
+                this.native_swapchain = nullptr;
+            } else if (this.native_swapchain != nullptr && !@this.retire_images()) {
+                return false;
+            }
             @this.release_images();
-            bool built = @this.build_images(width, height);
+            bool built = @this.build_images(info);
             if (!built) {
                 @this.release_images();
                 return false;
@@ -156,7 +229,7 @@ namespace rtvk {
         }
 
       private:
-        fn build_images(mut this, u32 width, u32 height) -> bool {
+        fn configure_images(mut this, u32 width, u32 height, mut vk::SwapchainCreateInfoKHR& info) -> bool {
             mut context& ctx = *this.owner;
             if (width == 0 || height == 0) {
                 return false;
@@ -211,7 +284,6 @@ namespace rtvk {
                 }
             }
 
-            mut vk::SwapchainCreateInfoKHR info;
             info.surface = this.surface;
             info.minImageCount = caps.minImageCount + 1;
             if (caps.maxImageCount != 0 && info.minImageCount > caps.maxImageCount) {
@@ -257,8 +329,16 @@ namespace rtvk {
             info.compositeAlpha = (vk::CompositeAlphaFlagBitsKHR)alpha;
             info.presentMode = vk::PresentModeKHR::eFifo;
             info.clipped = 1;
+            return true;
+        }
+
+        fn build_images(mut this, vk::SwapchainCreateInfoKHR& info) -> bool {
+            mut context& ctx = *this.owner;
+            vk::Extent2D& extent = info.imageExtent;
+            vk::Format format = info.imageFormat;
             vk::SwapchainKHR native_swapchain;
-            if (!vk_check(vk::vkCreateSwapchainKHR(ctx.device, &info, nullptr, &native_swapchain), "create swapchain")) {
+            vk::Result created = vk::vkCreateSwapchainKHR(ctx.device, &info, nullptr, &native_swapchain);
+            if (!vk_check(created, "create swapchain")) {
                 return false;
             }
             this.native_swapchain = native_swapchain;
@@ -298,6 +378,7 @@ namespace rtvk {
                 return false;
             }
             this.available = available;
+            if (!ctx.present_features.fences() && !@this.acquisition.create(ctx.device)) return false;
             for (usize index = 0; index < (usize)image_count; ++index) {
                 mut swapchain_image* image_storage = @this.images.data();
                 mut swapchain_image& image = image_storage[index];
@@ -314,7 +395,7 @@ namespace rtvk {
                     return false;
                 }
                 image.finished = finished;
-                if (!@image.present.create(ctx.device)) return false;
+                if (ctx.present_features.fences() && !@image.present.create(ctx.device)) return false;
                 if (!create_swapchain_image_view(@ctx, @image)) {
                     return false;
                 }
@@ -381,7 +462,8 @@ namespace rtvk {
             set_error(rt_error::improper_usage, "swapchain is retained by a recorded command buffer");
             return;
         }
-        if (!@resource->retire_images()) { return; }
+        clear_error();
+        if (!@resource->close_images()) { return; }
         discard $*resource;
         std::free(resource);
     }
@@ -399,61 +481,5 @@ namespace rtvk {
         }
         return @resource->resize(width, height);
     }
-
-    export fn swapchain_acquire(
-        mut context* ctx,
-        mut swapchain* resource
-    ) -> rt_swapchain_acquire_result {
-        clear_error();
-        mut rt_swapchain_acquire_result result;
-        result.framebuffer = nullptr;
-        result.timepoint = (rt_timepoint)0;
-        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
-            set_error(rt_error::improper_usage, "null swapchain");
-            return result;
-        }
-        context& owner_context = *ctx;
-        mut swapchain& target = *resource;
-        if (target.acquired || target.surface == nullptr) {
-            set_error(rt_error::improper_usage, "swapchain not bound or already acquired");
-            return result;
-        }
-
-        if (target.native_swapchain == nullptr || target.unusable) {
-            return result;
-        }
-
-        // The acquire semaphore, first command pool and all additional
-        // submission pools may be reused/released only after precise frame completion.
-        if (!owner_context.wait_value(target.last_submission)) { return result; }
-        @target.uniforms.release(owner_context);
-        @target.transfers.release();
-        destroy_frame_submissions(target.transient_submissions);
-        target.transient_submissions = nullptr;
-        if (target.serial == u64::max) {
-            set_error(rt_error::improper_usage, "swapchain acquisition identity exhausted");
-            return result;
-        }
-
-        u64 infinite_timeout = u64::max;
-        vk::Result code = vk::vkAcquireNextImageKHR(owner_context.device, target.native_swapchain, infinite_timeout, target.available, nullptr, &target.index);
-        if (code == vk::Result::eErrorOutOfDateKHR) {
-            return result;
-        }
-
-        if (code != vk::Result::eSuboptimalKHR && !vk_check(code, "acquire swapchain image")) {
-            return result;
-        }
-
-        target.serial += 1;
-        target.acquired = true;
-        target.submitted = false;
-        target.depth_rendered = false;
-        target.rendered = (rt_timepoint)0;
-        result.framebuffer = to_handle<rt_framebuffer, framebuffer>(&target.frame);
-        result.timepoint = (rt_timepoint)target.last_submission;
-        return result;
-    }
-
 
 }

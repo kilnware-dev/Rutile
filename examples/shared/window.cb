@@ -81,10 +81,9 @@ export class presentation_window {
     }
 
     fn finish(mut this) -> bool {
-        bool success = true;
         if (this.backend_initialized) {
             rt::Exit();
-            success = render_ok();
+            if (!render_ok()) return false;
             this.backend_initialized = false;
         }
         if (this.backend_loaded) {
@@ -101,7 +100,7 @@ export class presentation_window {
             glfwTerminate();
             this.glfw_initialized = false;
         }
-        return success;
+        return true;
     }
 
     fn ~presentation_window() {

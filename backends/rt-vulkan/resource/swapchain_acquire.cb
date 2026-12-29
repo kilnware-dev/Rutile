@@ -1,0 +1,82 @@
+import "api/swapchain.cb";
+import "rutile.cb";
+import "context/main.cb";
+import "resource/swapchain.cb";
+import "resource/frame_submission_storage.cb";
+import "resource/framebuffer_state.cb";
+import "resource/presentation_legacy.cb";
+import "resource/uniform_submission.cb";
+import "resource/texture_transfer.cb";
+import "resource/handles.cb";
+import "error.cb";
+import "vk/vulkan.cb";
+import <std::limits>;
+
+namespace rtvk {
+
+    export fn swapchain_acquire(
+        mut context* ctx,
+        mut swapchain* resource
+    ) -> rt_swapchain_acquire_result {
+        clear_error();
+        mut rt_swapchain_acquire_result result;
+        result.framebuffer = nullptr;
+        result.timepoint = (rt_timepoint)0;
+        if (ctx == nullptr || resource == nullptr || !resource->owned_by(ctx)) {
+            set_error(rt_error::improper_usage, "null swapchain");
+            return result;
+        }
+        context& owner_context = *ctx;
+        mut swapchain& target = *resource;
+        if (target.acquired || target.surface == nullptr) {
+            set_error(rt_error::improper_usage, "swapchain not bound or already acquired");
+            return result;
+        }
+
+        if (target.native_swapchain == nullptr || target.unusable) {
+            return result;
+        }
+
+        // The acquire semaphore, first command pool and all additional
+        // submission pools may be reused/released only after precise frame completion.
+        if (!owner_context.wait_value(target.last_submission)) { return result; }
+        @target.uniforms.release(owner_context);
+        @target.transfers.release();
+        destroy_frame_submissions(target.transient_submissions);
+        target.transient_submissions = nullptr;
+        if (target.serial == u64::max) {
+            set_error(rt_error::improper_usage, "swapchain acquisition identity exhausted");
+            return result;
+        }
+
+        if (!@target.acquisition.prepare(owner_context.device)) return result;
+        u64 infinite_timeout = u64::max;
+        vk::Result code = vk::vkAcquireNextImageKHR(owner_context.device, target.native_swapchain, infinite_timeout,
+            target.available, target.acquisition.fence, &target.index);
+        if (code == vk::Result::eErrorOutOfDateKHR) {
+            return result;
+        }
+
+        if (code != vk::Result::eSuboptimalKHR && !vk_check(code, "acquire swapchain image")) {
+            return result;
+        }
+
+        target.serial += 1;
+        target.acquired = true;
+        target.submitted = false;
+        target.depth_rendered = false;
+        target.rendered = (rt_timepoint)0;
+        if (target.acquisition.fence != nullptr) {
+            @target.acquisition.acquired();
+            if (!@target.complete_legacy_acquisition()) {
+                target.unusable = true;
+                return result;
+            }
+        }
+        result.framebuffer = to_handle<rt_framebuffer, framebuffer>(&target.frame);
+        result.timepoint = (rt_timepoint)target.last_submission;
+        return result;
+    }
+
+
+}

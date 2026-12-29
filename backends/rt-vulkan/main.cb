@@ -29,6 +29,7 @@ meta if (concept { typename std::build::Tests; }) {
     include "checks/timeline.cb";
     include "checks/shared_context.cb";
     include "checks/presentation_completion.cb";
+    include "checks/presentation_legacy.cb";
     include "checks/presentation_features.cb";
     include "checks/vulkan_texture.cb";
     include "checks/uniform_descriptor.cb";

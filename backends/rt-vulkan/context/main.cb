@@ -34,11 +34,13 @@ namespace rtvk {
 
         fn ~context() {
             if (this.device != nullptr && vk::vkDestroyDevice != nullptr) {
-                // Only a failed precise wait permits an error-recovery idle.
-                if (this.submission_value() != 0 && !this.wait_value(this.submission_value()) && error() != rt_error::device_lost) {
-                    if (vk::vkDeviceWaitIdle != nullptr) {
-                        discard vk::vkDeviceWaitIdle(this.device);
-                    }
+                // rtExit proves completion and clears submitted before destroying
+                // the context. A failed implicit process-exit wait cannot justify
+                // destroying live native objects; leave their disposal to the OS.
+                if (std::atomic::load(this.live_swapchains) != 0 ||
+                    (this.submission_value() != 0 && !this.wait_value(this.submission_value()) && error() != rt_error::device_lost)) {
+                    discard @this.instance_owner.release();
+                    return;
                 }
                 @this.readback.release(this.device);
                 if (this.timeline != nullptr) {
@@ -199,7 +201,7 @@ namespace rtvk {
     // checked against the selected queue when its own swapchain is bound.
     fn initialize_device(mut context& ctx)
         ! device_lost | out_of_host_memory | out_of_device_memory | surface_lost | vulkan_failure
-        | no_physical_device | required_graphics_features_unavailable | no_present_queue | present_fences_unavailable | device_functions_unavailable | std::allocation_failure | std::overflow {
+        | no_physical_device | required_graphics_features_unavailable | no_present_queue | swapchain_unavailable | device_functions_unavailable | std::allocation_failure | std::overflow {
         mut u32 device_count;
         check_result(vk::vkEnumeratePhysicalDevices(ctx.instance(), &device_count, nullptr), "vkEnumeratePhysicalDevices") ?? {
             default failure: raise failure;
@@ -219,7 +221,7 @@ namespace rtvk {
         };
 
         bool has_required_features = false;
-        bool has_present_fences = false;
+        bool has_swapchain = false;
         for (usize device_index = 0; device_index < (usize)device_count; ++device_index) {
             vk::PhysicalDevice physical = devices.data()[device_index];
             if (!supports_graphics_features(physical)) { continue; }
@@ -229,7 +231,7 @@ namespace rtvk {
                     default failure: raise failure;
                 };
                 if (!supported) { continue; }
-                has_present_fences = true;
+                has_swapchain = true;
             }
 
             mut u32 family_count;
@@ -260,8 +262,8 @@ namespace rtvk {
         if (!has_required_features) {
             raise required_graphics_features_unavailable();
         }
-        if (ctx.presentation && !has_present_fences) {
-            raise present_fences_unavailable();
+        if (ctx.presentation && !has_swapchain) {
+            raise swapchain_unavailable();
         }
         if (ctx.physical == nullptr) {
             raise no_present_queue();
@@ -289,9 +291,12 @@ namespace rtvk {
         device_info.queueCreateInfoCount = 1;
         device_info.pQueueCreateInfos = &queue_info;
         if (ctx.presentation) {
-            timeline.pNext = &maintenance;
-            device_info.enabledExtensionCount = 2;
+            device_info.enabledExtensionCount = 1;
             device_info.ppEnabledExtensionNames = &presentation_extensions[0];
+            if (ctx.present_features.fences()) {
+                timeline.pNext = &maintenance;
+                device_info.enabledExtensionCount = 2;
+            }
         }
 
         mut vk::Device device;
@@ -318,7 +323,7 @@ namespace rtvk {
     fn initialize_context(mut context& ctx, context_flags& flags)
         ! loader_unavailable | instance_functions_unavailable | device_functions_unavailable
         | device_lost | out_of_host_memory | out_of_device_memory | surface_lost | vulkan_failure
-        | no_physical_device | required_graphics_features_unavailable | no_present_queue | present_fences_unavailable | std::allocation_failure | std::overflow {
+        | no_physical_device | required_graphics_features_unavailable | no_present_queue | swapchain_unavailable | std::allocation_failure | std::overflow {
         if (!load_vulkan()) {
             raise loader_unavailable();
         }

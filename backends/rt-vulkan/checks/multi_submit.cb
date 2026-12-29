@@ -6,6 +6,7 @@ import "error.cb";
 import "resource/frame_submission_storage.cb";
 import "resource/queue.cb";
 import "resource/swapchain.cb";
+import "resource/swapchain_acquire.cb";
 import "resource/swapchain_rendering.cb";
 import "resource/image.cb";
 import "resource/presentation_completion.cb";

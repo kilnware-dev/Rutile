@@ -1,3 +1,4 @@
+import "rutile.cb";
 import "error.cb";
 import "vk/vulkan.cb";
 
@@ -5,8 +6,8 @@ import <std::limits>;
 
 namespace rtvk {
 
-    // One fence per native image, reused only after the presentation engine
-    // releases its references. The rendering timeline is a different proof.
+    // One completion state per image. With maintenance1 the fence proves
+    // release; otherwise the next completed acquisition of this image does.
     export class presentation_completion {
         fn create(mut this, vk::Device device) -> bool {
             vk::FenceCreateInfo info;
@@ -15,6 +16,10 @@ namespace rtvk {
 
         fn wait(mut this, vk::Device device) -> bool {
             if (!this.pending) return true;
+            if (this.fence == nullptr) {
+                set_error(rt_error::unsupported_feature, "legacy swapchain presentation has no completion signal");
+                return false;
+            }
             vk::Result result = vk::vkWaitForFences(device, 1, &this.fence, 1, u64::max);
             if (result != vk::Result::eSuccess) {
                 return vk_check(result, "wait present fence");
@@ -31,12 +36,25 @@ namespace rtvk {
             return true;
         }
 
+        fn outstanding(this) -> bool { return this.pending; }
+
+        fn legacy_outstanding(this) -> bool { return this.fence == nullptr && this.pending; }
+
+        fn reacquired(mut this) -> bool {
+            // Call only after the acquire fence for this image has signaled.
+            if (this.fence != nullptr) return false;
+            bool completes_present = this.presented;
+            this.pending = false;
+            this.presented = false;
+            return completes_present;
+        }
+
         fn submit(mut this, vk::Queue queue, mut vk::PresentInfoKHR& info) -> vk::Result {
             vk::SwapchainPresentFenceInfoKHR completion;
             completion.pNext = info.pNext;
             completion.pFences = &this.fence;
             completion.swapchainCount = 1;
-            info.pNext = &completion;
+            if (this.fence != nullptr) info.pNext = &completion;
 
             vk::Result result = vk::vkQueuePresentKHR(queue, &info);
             info.pNext = completion.pNext;
@@ -48,7 +66,8 @@ namespace rtvk {
                 result == vk::Result::eErrorSurfaceLostKHR ||
                 result == vk::Result::eErrorFullScreenExclusiveModeLostEXT ||
                 result == vk::Result::eErrorPresentTimingQueueFullEXT;
-            this.needs_reset = this.pending;
+            this.needs_reset = this.pending && this.fence != nullptr;
+            this.presented = result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR;
             return result;
         }
 
@@ -57,12 +76,14 @@ namespace rtvk {
             this.fence = nullptr;
             this.pending = false;
             this.needs_reset = false;
+            this.presented = false;
         }
 
       private:
         vk::Fence fence;
         bool pending;
         bool needs_reset;
+        bool presented;
     }
 
 }

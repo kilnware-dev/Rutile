@@ -149,10 +149,6 @@ namespace rtvk {
             return false;
         }
 
-        vk::vkDeviceWaitIdle = (vk::PFN_DeviceWaitIdle)vk::vkGetDeviceProcAddr(device, "vkDeviceWaitIdle");
-        if (vk::vkDeviceWaitIdle == nullptr) {
-            return false;
-        }
 
         vk::vkCreateBuffer = (vk::PFN_CreateBuffer)vk::vkGetDeviceProcAddr(device, "vkCreateBuffer");
         if (vk::vkCreateBuffer == nullptr) {
@@ -218,6 +214,9 @@ namespace rtvk {
         if (presentation && vk::vkQueuePresentKHR == nullptr) {
             return false;
         }
+
+        vk::vkQueueWaitIdle = (vk::PFN_QueueWaitIdle)vk::vkGetDeviceProcAddr(device, "vkQueueWaitIdle");
+        if (presentation && vk::vkQueueWaitIdle == nullptr) return false;
 
         vk::vkCreateFence = (vk::PFN_CreateFence)vk::vkGetDeviceProcAddr(device, "vkCreateFence");
         vk::vkDestroyFence = (vk::PFN_DestroyFence)vk::vkGetDeviceProcAddr(device, "vkDestroyFence");
@@ -311,7 +310,6 @@ namespace rtvk {
         vk::vkGetDeviceProcAddr = nullptr;
         vk::vkDestroyDevice = nullptr;
         vk::vkGetDeviceQueue = nullptr;
-        vk::vkDeviceWaitIdle = nullptr;
         vk::vkGetPhysicalDeviceMemoryProperties = nullptr;
         vk::vkCreateBuffer = nullptr;
         vk::vkDestroyBuffer = nullptr;
@@ -326,6 +324,7 @@ namespace rtvk {
         vk::vkGetSwapchainImagesKHR = nullptr;
         vk::vkAcquireNextImageKHR = nullptr;
         vk::vkQueuePresentKHR = nullptr;
+        vk::vkQueueWaitIdle = nullptr;
         vk::vkCreateSemaphore = nullptr;
         vk::vkDestroySemaphore = nullptr;
         vk::vkCreateCommandPool = nullptr;
