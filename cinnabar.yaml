@@ -90,6 +90,7 @@ targets:
     source-paths:
       - backends/rt-vulkan
       - .
+      - ../RTSL/src
   01_triangle:
     type: executable
     entry: examples/01-triangle/main.cb
