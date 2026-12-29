@@ -1,0 +1,27 @@
+import "api/constants.cb";
+import <std::string_view>;
+
+// Internal explicit backend failure value. The message and operation views
+// designate immutable static bytes, never storage owned by the invocation.
+export class rt_failure_info {
+    rt_error code;
+    rt_diagnostic diagnostic;
+
+    fn rt_failure_info(rt_error code, std::string_view message) : this.code = code {
+        this.diagnostic.message = message.data();
+        this.diagnostic.message_size = message.size();
+    }
+
+    fn rt_failure_info(rt_error code, std::string_view message, std::string_view operation) : this.code = code {
+        this.diagnostic.message = message.data();
+        this.diagnostic.message_size = message.size();
+        this.diagnostic.operation = operation.data();
+        this.diagnostic.operation_size = operation.size();
+    }
+
+    // Explicit publication at the C ABI boundary; no hidden status lookup.
+    fn publish(this, mut rt_diagnostic* diagnostic) -> rt_error {
+        if (diagnostic != nullptr) { *diagnostic = this.diagnostic; }
+        return this.code;
+    }
+}

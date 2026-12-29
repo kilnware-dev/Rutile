@@ -4,8 +4,8 @@ import <rutile_ext_swapchain>;
 import <rutile_swapchain_internal>;
 export import "api/glfw.cb";
 
-export extern "C" dynamic fn rtInit_EXT_GLFW(get_proc resolver) -> bool;
-export extern "C" dynamic fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window) -> void;
+export extern "C" dynamic fn rtInit_EXT_GLFW(get_proc resolver, mut rt_diagnostic* diagnostic) -> rt_error;
+export extern "C" dynamic fn rtSwapchainBindGLFW(rt_swapchain swapchain, mut GLFWwindow* window, mut rt_diagnostic* diagnostic) -> rt_error;
 
 namespace rt {
     export fn rtUnload_EXT_GLFW() -> void {

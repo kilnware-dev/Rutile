@@ -9,7 +9,7 @@ import <rutile_swapchain_internal>;
 // until the bound swapchain has been destroyed. The extent is in actual
 // framebuffer pixels, not the logical window size.
 export extern "C" dynamic fn rtSwapchainBindDesktop(rt_swapchain swapchain,
-    std::desktop::native_window window, u32 width, u32 height) -> void;
+    std::desktop::native_window window, u32 width, u32 height, mut rt_diagnostic* diagnostic) -> rt_error;
 
 namespace rt {
 

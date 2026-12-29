@@ -1,9 +1,9 @@
 import <rutile>;
 import "api/swapchain.cb";
 
-export extern "C" dynamic fn rtSwapchainCreate() -> rt_swapchain;
-export extern "C" dynamic fn rtSwapchainDestroy(rt_swapchain swapchain) -> void;
-export extern "C" dynamic fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height) -> void;
-export extern "C" dynamic fn rtSwapchainAcquire(rt_swapchain swapchain) -> rt_swapchain_acquire_result;
-export extern "C" dynamic fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered) -> void;
+export extern "C" dynamic fn rtSwapchainCreate(mut rt_swapchain* output, mut rt_diagnostic* diagnostic) -> rt_error;
+export extern "C" dynamic fn rtSwapchainDestroy(rt_swapchain swapchain, mut rt_diagnostic* diagnostic) -> rt_error;
+export extern "C" dynamic fn rtSwapchainResize(rt_swapchain swapchain, u32 width, u32 height, mut rt_diagnostic* diagnostic) -> rt_error;
+export extern "C" dynamic fn rtSwapchainAcquire(rt_swapchain swapchain, mut rt_swapchain_acquire_result* output, mut rt_diagnostic* diagnostic) -> rt_error;
+export extern "C" dynamic fn rtSwapchainPresent(rt_swapchain swapchain, rt_timepoint rendered, mut rt_diagnostic* diagnostic) -> rt_error;
 

@@ -21,6 +21,19 @@ export enum class rt_error : i32 {
 };
 
 
+// Per-call error diagnostic. Nonempty byte spans designate immutable storage
+// whose lifetime extends until the loaded backend is unloaded. The caller
+// may omit the diagnostic output entirely. No error state is thread-local.
+export class rt_diagnostic {
+    char* message;
+    usize message_size;
+    char* operation;
+    usize operation_size;
+}
+
+// A backend with a different version must not be used with these signatures.
+export const u64 rt_abi_version = 1;
+
 // Formats
 
 export enum class rt_format : i32 {
