@@ -14,7 +14,6 @@ include "resource.cb";
 include "sampler.cb";
 include "swapchain_rendering.cb";
 include "presentation_completion.cb";
-include "presentation_legacy.cb";
 include "swapchain_acquire.cb";
 include "swapchain.cb";
 include "frame_submission_storage.cb";

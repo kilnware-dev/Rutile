@@ -17,7 +17,9 @@ namespace rtvk {
 
     // Called with the native queue lock held. Rendering submissions never
     // signal the binary present semaphore: this bridge consumes only the
-    // selected final rendering timepoint and signals it exactly once.
+    // selected final rendering timepoint and signals it exactly once. In
+    // legacy WSI the first render waits on the acquired image's semaphore;
+    // that dependency orders the previous present wait before this signal.
     fn signal_present(mut context& ctx, mut swapchain& target, vk::Semaphore finished) -> bool {
         if (ctx.submission_value() == u64::max) {
             set_error(rt_error::improper_usage, "queue timeline exhausted");

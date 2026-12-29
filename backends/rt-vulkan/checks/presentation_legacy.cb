@@ -2,13 +2,13 @@ import "rutile.cb";
 import "error.cb";
 import "api/swapchain.cb";
 import "context/main.cb";
+import "context/presentation_features.cb";
 import "context/synchronization.cb";
 import "resource/swapchain.cb";
 import "resource/swapchain_acquire.cb";
 import "resource/swapchain_present.cb";
 import <std::limits>;
 import "resource/presentation_completion.cb";
-import "resource/presentation_legacy.cb";
 import "resource/swapchain_rendering.cb";
 import "vk/vulkan.cb";
 import "tests/check_result.cb";
@@ -18,14 +18,8 @@ include "tests/check_result.cb";
 
 namespace presentation_legacy_checks {
 
-    u32 presents;
     u32 waits;
-    u32 resets;
-    u32 semaphores_destroyed;
-    u32 swapchains_destroyed;
     bool valid = true;
-    vk::Result present_result = vk::Result::eSuccess;
-    vk::Result acquire_wait_result = vk::Result::eSuccess;
 
     extern "system" fn legacy_create_fence(vk::Device device, vk::FenceCreateInfo* info, vk::AllocationCallbacks* allocator, mut vk::Fence* fence) -> vk::Result {
         if (info->flags != 0) valid = false;
@@ -40,95 +34,13 @@ namespace presentation_legacy_checks {
     extern "system" fn legacy_wait_fences(vk::Device device, u32 count, vk::Fence* fences, vk::Bool32 all, u64 timeout) -> vk::Result {
         if (count != 1 || fences[0] != (vk::Fence)(usize)41 || all != 1) valid = false;
         waits += 1;
-        return acquire_wait_result;
+        return vk::Result::eSuccess;
     }
 
     extern "system" fn legacy_reset_fences(vk::Device device, u32 count, vk::Fence* fences) -> vk::Result {
         if (count != 1 || fences[0] != (vk::Fence)(usize)41) valid = false;
-        resets += 1;
         return vk::Result::eSuccess;
     }
-
-    extern "system" fn legacy_queue_present(vk::Queue queue, vk::PresentInfoKHR* info) -> vk::Result {
-        if (info->pNext != nullptr) valid = false;
-        presents += 1;
-        return present_result;
-    }
-
-    extern "system" fn legacy_destroy_semaphore(vk::Device device, vk::Semaphore semaphore, vk::AllocationCallbacks* allocator) -> void {
-        if ((usize)semaphore != 101 && (usize)semaphore != 102) valid = false;
-        semaphores_destroyed += 1;
-    }
-
-    extern "system" fn legacy_destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain, vk::AllocationCallbacks* allocator) -> void {
-        if ((usize)swapchain != 201 && (usize)swapchain != 202) valid = false;
-        swapchains_destroyed += 1;
-    }
-
-    fn exercise() -> i32 {
-        vk::vkCreateFence = &legacy_create_fence;
-        vk::vkDestroyFence = &legacy_destroy_fence;
-        vk::vkWaitForFences = &legacy_wait_fences;
-        vk::vkResetFences = &legacy_reset_fences;
-        vk::vkQueuePresentKHR = &legacy_queue_present;
-        vk::vkDestroySemaphore = &legacy_destroy_semaphore;
-        vk::vkDestroySwapchainKHR = &legacy_destroy_swapchain;
-
-        rtvk::legacy_acquisition acquire;
-        rtvk::legacy_retirement retirement;
-        std::vector<rtvk::swapchain_image> images;
-        @images.resize(2) ?? { case void: yield; default: return 1; };
-        mut rtvk::swapchain_image* image = @images.data();
-        image[0].finished = (vk::Semaphore)(usize)101;
-        image[1].finished = (vk::Semaphore)(usize)102;
-
-        vk::PresentInfoKHR info;
-        if (!@acquire.create(nullptr) || !@acquire.prepare(nullptr) || waits != 0 || resets != 0) return 2;
-        if (!@image[0].present.prepare(nullptr) || @image[0].present.submit(nullptr, @info) != vk::Result::eSuccess) return 3;
-        // A graphics timeline is not presentation evidence, and a final close
-        // without an acquire proof must report an explicit failure.
-        if (@image[0].present.wait(nullptr) || !image[0].present.outstanding() || waits != 0) return 4;
-        rtvk::clear_error();
-
-        @acquire.acquired();
-        acquire_wait_result = vk::Result::eErrorOutOfHostMemory;
-        if (@acquire.wait(nullptr) || !acquire.outstanding() || !image[0].present.outstanding()) return 5;
-        acquire_wait_result = vk::Result::eSuccess;
-        if (!@acquire.wait(nullptr) || !@image[0].present.reacquired() || image[0].present.outstanding()) return 6;
-        if (!@acquire.prepare(nullptr) || resets != 1 || !@image[0].present.prepare(nullptr)) return 7;
-        rtvk::clear_error();
-
-        // Resize while a present is outstanding. The old swapchain remains
-        // owned until the replacement is proven to have presented.
-        if (@image[0].present.submit(nullptr, @info) != vk::Result::eSuccess) return 8;
-        if (!@retirement.retain((vk::SwapchainKHR)(usize)201, @images)
-            || image[0].finished != nullptr || image[1].finished != (vk::Semaphore)(usize)102
-            || !retirement.outstanding()) return 9;
-        if (swapchains_destroyed != 0 || semaphores_destroyed != 0) return 10;
-
-        // Another resize before the first replacement has completed extends
-        // the chain. An out-of-date presentation still owns its wait semaphore.
-        @image[0].present.release(nullptr);
-        present_result = vk::Result::eErrorOutOfDateKHR;
-        if (@image[1].present.submit(nullptr, @info) != present_result || !image[1].present.outstanding()) return 11;
-        if (!@retirement.retain((vk::SwapchainKHR)(usize)202, @images) || image[1].finished != nullptr) return 12;
-        if (!retirement.outstanding() || swapchains_destroyed != 0 || semaphores_destroyed != 0) return 13;
-
-        rtvk::presentation_completion replacement;
-        present_result = vk::Result::eSuccess;
-        if (@replacement.submit(nullptr, @info) != present_result) return 14;
-        // Completion of a different image does not prove this present done.
-        rtvk::presentation_completion unpresented;
-        if (@unpresented.reacquired() || !retirement.outstanding()) return 15;
-        @acquire.acquired();
-        if (!@acquire.wait(nullptr) || !@replacement.reacquired()) return 16;
-        @retirement.release(nullptr);
-        @acquire.release(nullptr);
-        if (!valid || presents != 4 || waits != 3 || resets != 1 || retirement.outstanding()
-            || swapchains_destroyed != 2 || semaphores_destroyed != 2) return 17;
-        return 0;
-    }
-
 
     u32 generations;
     u32 semaphore_number;
@@ -136,7 +48,7 @@ namespace presentation_legacy_checks {
     u32 old_present_destroyed;
     vk::Semaphore first_present;
     u64 native_submission;
-    bool replacement_proven;
+    u32 idle_successes;
     bool fail_resize_query;
     u32 idle_calls;
     vk::Result close_wait_result = vk::Result::eSuccess;
@@ -169,9 +81,7 @@ namespace presentation_legacy_checks {
 
     extern "system" fn legacy_create_swapchain(vk::Device device, vk::SwapchainCreateInfoKHR* info,
         vk::AllocationCallbacks* allocator, mut vk::SwapchainKHR* swapchain) -> vk::Result {
-        if (generations == 0) {
-            if (info->oldSwapchain != nullptr) valid = false;
-        } else if ((usize)info->oldSwapchain != (usize)(300 + generations)) valid = false;
+        if (info->oldSwapchain != nullptr || real_destroyed != generations) valid = false;
         generations += 1;
         *swapchain = (vk::SwapchainKHR)(usize)(300 + generations);
         return vk::Result::eSuccess;
@@ -197,7 +107,7 @@ namespace presentation_legacy_checks {
     extern "system" fn legacy_generation_destroy_semaphore(vk::Device device, vk::Semaphore semaphore,
         vk::AllocationCallbacks* allocator) {
         if (semaphore != nullptr && semaphore == first_present) {
-            if (!replacement_proven) valid = false;
+            if (idle_successes == 0) valid = false;
             old_present_destroyed += 1;
         }
     }
@@ -205,7 +115,7 @@ namespace presentation_legacy_checks {
     extern "system" fn legacy_generation_destroy_swapchain(vk::Device device, vk::SwapchainKHR swapchain,
         vk::AllocationCallbacks* allocator) {
         if (swapchain == nullptr) return;
-        if (!replacement_proven && (usize)swapchain != 303) valid = false;
+        if ((usize)swapchain != 304 && idle_successes <= real_destroyed) valid = false;
         real_destroyed += 1;
     }
 
@@ -233,7 +143,7 @@ namespace presentation_legacy_checks {
 
     extern "system" fn legacy_generation_acquire(vk::Device device, vk::SwapchainKHR swapchain, u64 timeout,
         vk::Semaphore available, vk::Fence fence, mut u32* index) -> vk::Result {
-        if (fence == nullptr || available == nullptr) valid = false;
+        if (fence != nullptr || available == nullptr) valid = false;
         *index = 0;
         return vk::Result::eSuccess;
     }
@@ -255,13 +165,16 @@ namespace presentation_legacy_checks {
 
     extern "system" fn legacy_generation_present(vk::Queue queue, vk::PresentInfoKHR* info) -> vk::Result {
         if (info->pNext != nullptr || info->waitSemaphoreCount != 1) valid = false;
-        if (first_present == nullptr) first_present = info->pWaitSemaphores[0];
+        if (generations == 1) {
+            if (first_present == nullptr) first_present = info->pWaitSemaphores[0];
+            else if (first_present != info->pWaitSemaphores[0]) valid = false;
+        }
         return native_present_result;
     }
 
-    extern "system" fn legacy_close_wait(vk::Queue queue) -> vk::Result {
-        if (queue != (vk::Queue)(usize)803) valid = false;
+    extern "system" fn legacy_close_wait(vk::Device device) -> vk::Result {
         idle_calls += 1;
+        if (close_wait_result == vk::Result::eSuccess) idle_successes += 1;
         return close_wait_result;
     }
 
@@ -300,7 +213,7 @@ namespace presentation_legacy_checks {
         vk::vkWaitSemaphores = &legacy_generation_wait;
         vk::vkQueueSubmit = &legacy_generation_submit;
         vk::vkQueuePresentKHR = &legacy_generation_present;
-        vk::vkQueueWaitIdle = &legacy_close_wait;
+        vk::vkDeviceWaitIdle = &legacy_close_wait;
         rtvk::context_flags flags;
         flags.presentation = true;
         rtvk::context ctx(flags);
@@ -308,59 +221,54 @@ namespace presentation_legacy_checks {
         target.surface = (vk::SurfaceKHR)(usize)801;
         ctx.timeline = (vk::Semaphore)(usize)802;
         ctx.queue = (vk::Queue)(usize)803;
-        if (!@target.resize(640, 480) || target.width != 640 || generations != 1) return 21;
+        if (!@target.resize(640, 480) || target.width != 640 || generations != 1 || idle_calls != 0) return 21;
         if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) return 22;
+        simulated_render(@ctx, @target);
+        rtvk::swapchain_present(&ctx, &target, target.rendered);
+        if (target.acquired || idle_calls != 0 || waits != 0) return 23;
+
+        // Same-image reuse must not acquire a host fence or wait for idle.
+        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) return 24;
         simulated_render(@ctx, @target);
         native_present_result = vk::Result::eErrorOutOfDateKHR;
         rtvk::swapchain_present(&ctx, &target, target.rendered);
-        if (!target.unusable || target.acquired || first_present == nullptr) return 23;
-        if (@target.retire_images() || rtvk::error() != rt_error::unsupported_feature || idle_calls != 0) return 24;
-        rtvk::clear_error();
+        if (!target.unusable || target.acquired || first_present == nullptr || idle_calls != 0 || waits != 0) return 25;
 
-        // Failed closure retains every native handle and resumes the shared
-        // queue lock for other rendering workers to submit or retry.
+        // Failed device wait keeps the generation usable for a retry and
+        // releases the submission lock for other rendering workers.
         close_wait_result = vk::Result::eErrorOutOfHostMemory;
         if (@target.close_images() || rtvk::error() != rt_error::out_of_host_memory
             || idle_calls != 1 || real_destroyed != 0 || old_present_destroyed != 0
-            || target.native_swapchain != (vk::SwapchainKHR)(usize)301) return 32;
+            || target.native_swapchain != (vk::SwapchainKHR)(usize)301) return 26;
         {
             rtvk::submission_guard other_worker(@ctx.queue_lock);
         }
         close_wait_result = vk::Result::eSuccess;
         rtvk::clear_error();
 
-        // A failed surface query must preserve the still-active oldSwapchain
-        // handle for the next successful creation attempt.
         fail_resize_query = true;
-        if (@target.resize(800, 600) || generations != 1 || real_destroyed != 0
-            || target.native_swapchain != (vk::SwapchainKHR)(usize)301 || target.width != 640) return 25;
+        if (@target.resize(800, 600) || generations != 1 || real_destroyed != 0 || idle_calls != 1
+            || target.native_swapchain != (vk::SwapchainKHR)(usize)301 || target.width != 640) return 27;
         fail_resize_query = false;
         rtvk::clear_error();
-        if (!@target.resize(800, 600) || target.width != 800 || generations != 2 || real_destroyed != 0) return 26;
-        if (!@target.resize(1024, 768) || target.width != 1024 || generations != 3 || real_destroyed != 0) return 27;
-        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr || real_destroyed != 0) return 28;
+        if (!@target.resize(800, 600) || target.width != 800 || generations != 2
+            || real_destroyed != 1 || idle_calls != 2 || old_present_destroyed != 1) return 28;
+        if (!@target.resize(1024, 768) || target.width != 1024 || generations != 3
+            || real_destroyed != 2 || idle_calls != 3) return 29;
+        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr) return 30;
         simulated_render(@ctx, @target);
         native_present_result = vk::Result::eSuccess;
         rtvk::swapchain_present(&ctx, &target, target.rendered);
-        if (target.acquired || real_destroyed != 0) return 29;
-
-        // The acquired image's completion proof retires both prior generations.
-        replacement_proven = true;
-        if (rtvk::swapchain_acquire(&ctx, &target).framebuffer == nullptr
-            || real_destroyed != 2 || old_present_destroyed != 1) return 30;
-        if (idle_calls != 1 || !valid) return 31;
-        // Submit and present the final frame, then close with the approved
-        // queue-only workaround; normal acquire and resize never drained idle.
-        simulated_render(@ctx, @target);
-        rtvk::swapchain_present(&ctx, &target, target.rendered);
-        if (!@target.close_images() || !valid || idle_calls != 2 || real_destroyed != 3
-            || target.native_swapchain != nullptr) return 33;
+        if (target.acquired || idle_calls != 3) return 31;
+        if (!@target.close_images() || !valid || idle_calls != 4 || real_destroyed != 3
+            || target.native_swapchain != nullptr) return 32;
         {
             rtvk::submission_guard other_worker(@ctx.queue_lock);
         }
 
         // A maintenance1 presentation retains its own fence proof at closure.
-        // Even when a queue idle callback exists, this path never invokes it.
+        // Even when a device idle callback exists, this path never invokes it.
+        ctx.present_features.device_extension = "VK_KHR_swapchain_maintenance1";
         rtvk::swapchain modern(@ctx);
         modern.native_swapchain = (vk::SwapchainKHR)(usize)304;
         @modern.images.resize(1) ?? { case void: yield; default: return 34; };
@@ -371,7 +279,7 @@ namespace presentation_legacy_checks {
         vk::PresentInfoKHR info;
         if (@image.present.submit(ctx.queue, @info) != vk::Result::eSuccess) return 36;
         u32 prior_waits = waits;
-        if (!@modern.close_images() || !valid || waits != prior_waits + 1 || idle_calls != 2) return 37;
+        if (!@modern.close_images() || !valid || waits != prior_waits + 1 || idle_calls != 4) return 37;
         return 0;
     }
 
@@ -379,6 +287,5 @@ namespace presentation_legacy_checks {
 
 #["test"]
 fn check_presentation_legacy() -> void ! test_failure {
-    check_status(presentation_legacy_checks::exercise(), 0);
     check_status(presentation_legacy_checks::resize_exercise(), 0);
 }

@@ -215,8 +215,8 @@ namespace rtvk {
             return false;
         }
 
-        vk::vkQueueWaitIdle = (vk::PFN_QueueWaitIdle)vk::vkGetDeviceProcAddr(device, "vkQueueWaitIdle");
-        if (presentation && vk::vkQueueWaitIdle == nullptr) return false;
+        vk::vkDeviceWaitIdle = (vk::PFN_DeviceWaitIdle)vk::vkGetDeviceProcAddr(device, "vkDeviceWaitIdle");
+        if (presentation && vk::vkDeviceWaitIdle == nullptr) return false;
 
         vk::vkCreateFence = (vk::PFN_CreateFence)vk::vkGetDeviceProcAddr(device, "vkCreateFence");
         vk::vkDestroyFence = (vk::PFN_DestroyFence)vk::vkGetDeviceProcAddr(device, "vkDestroyFence");
@@ -324,7 +324,7 @@ namespace rtvk {
         vk::vkGetSwapchainImagesKHR = nullptr;
         vk::vkAcquireNextImageKHR = nullptr;
         vk::vkQueuePresentKHR = nullptr;
-        vk::vkQueueWaitIdle = nullptr;
+        vk::vkDeviceWaitIdle = nullptr;
         vk::vkCreateSemaphore = nullptr;
         vk::vkDestroySemaphore = nullptr;
         vk::vkCreateCommandPool = nullptr;

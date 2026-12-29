@@ -4,7 +4,6 @@ import "context/main.cb";
 import "resource/swapchain.cb";
 import "resource/frame_submission_storage.cb";
 import "resource/framebuffer_state.cb";
-import "resource/presentation_legacy.cb";
 import "resource/uniform_submission.cb";
 import "resource/texture_transfer.cb";
 import "resource/handles.cb";
@@ -49,10 +48,9 @@ namespace rtvk {
             return result;
         }
 
-        if (!@target.acquisition.prepare(owner_context.device)) return result;
         u64 infinite_timeout = u64::max;
         vk::Result code = vk::vkAcquireNextImageKHR(owner_context.device, target.native_swapchain, infinite_timeout,
-            target.available, target.acquisition.fence, &target.index);
+            target.available, nullptr, &target.index);
         if (code == vk::Result::eErrorOutOfDateKHR) {
             return result;
         }
@@ -66,13 +64,6 @@ namespace rtvk {
         target.submitted = false;
         target.depth_rendered = false;
         target.rendered = (rt_timepoint)0;
-        if (target.acquisition.fence != nullptr) {
-            @target.acquisition.acquired();
-            if (!@target.complete_legacy_acquisition()) {
-                target.unusable = true;
-                return result;
-            }
-        }
         result.framebuffer = to_handle<rt_framebuffer, framebuffer>(&target.frame);
         result.timepoint = (rt_timepoint)target.last_submission;
         return result;
