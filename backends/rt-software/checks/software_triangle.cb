@@ -1,23 +1,16 @@
-include <clib>;
-include <std>;
 import <clib>;
 import <std::error>;
 import <std::string_view>;
 import <std::vector>;
-include "interpreter/reader.cb";
-include "interpreter/raster.cb";
 import "interpreter/reader.cb";
 import "interpreter/module.cb";
 import "interpreter/invocation.cb";
 import "interpreter/raster.cb";
 
 import "artifact.cb";
-include "shaders/triangle.cb";
-include "shaders/position_read.cb";
 import "shaders/triangle.cb";
 import "shaders/position_read.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace software_triangle_checks {

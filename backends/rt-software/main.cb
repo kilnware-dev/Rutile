@@ -1,7 +1,12 @@
 include "backend.cb";
 
 meta if (concept { typename std::build::Tests; }) {
+    include "check_result.cb";
     include "checks/artifact.cb";
+    include "shaders/cube.cb";
+    include "shaders/triangle.cb";
+    include "shaders/position_read.cb";
+    include "shaders/voxel.cb";
     include "shared/shader.cb";
     include "checks/shaders/fragment.cb";
     include "checks/shaders/helpers.cb";

@@ -1,6 +1,4 @@
-include <std>;
 include "01-triangle/shader.rtsl";
-include "shared/shader.cb";
 
 import <std::string_view>;
 import "01-triangle/shader.rtsl";

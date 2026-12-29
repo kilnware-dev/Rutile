@@ -10,7 +10,6 @@ import "resource/command_buffer/api.cb";
 import "resource/command_buffer/lifecycle.cb";
 import "resource/command_buffer/records.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace handle_lifetime_checks {

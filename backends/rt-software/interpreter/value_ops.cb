@@ -1,5 +1,3 @@
-include "module.cb";
-include "invocation_types.cb";
 
 import "module.cb";
 import "invocation_types.cb";

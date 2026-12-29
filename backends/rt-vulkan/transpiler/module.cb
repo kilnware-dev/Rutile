@@ -1,7 +1,4 @@
-include <rtsl_ir>;
 import <rtsl_ir>;
-include "words.cb";
-include <std>;
 
 import "words.cb";
 import <std::limits>;

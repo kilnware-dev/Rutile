@@ -13,10 +13,8 @@ import "buffer.cb";
 import "program.cb";
 
 import "artifact.cb";
-include "shaders/triangle.cb";
 import "shaders/triangle.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace software_draw_checks {

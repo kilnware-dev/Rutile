@@ -1,6 +1,4 @@
-include <std>;
 include "voxel_operations.rtsl";
-include "shared/shader.cb";
 
 import <std::string_view>;
 import "voxel_operations.rtsl";

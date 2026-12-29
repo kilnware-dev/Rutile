@@ -1,7 +1,5 @@
-include <rtsl_ir>;
 import <rtsl_ir>;
 // SPIR-V 1.0 words are serialized little-endian, independently of host layout.
-include <std>;
 import <std::string_view>;
 import <std::error>;
 

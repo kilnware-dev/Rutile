@@ -21,7 +21,6 @@ import <std::thread>;
 import <std::atomic>;
 import "vk/vulkan.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace multi_submit_checks {

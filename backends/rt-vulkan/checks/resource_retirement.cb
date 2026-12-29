@@ -22,7 +22,6 @@ import "resource/program_state.cb";
 import "resource/sampler.cb";
 import "vk/vulkan.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace retirement_checks {

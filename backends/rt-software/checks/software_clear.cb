@@ -8,7 +8,6 @@ import "unsupported.cb";
 import "buffer.cb";
 import "program.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace software_clear_checks {

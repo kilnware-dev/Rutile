@@ -14,7 +14,6 @@ import "vk/vulkan.cb";
 import "check_result.cb";
 import <std::vector>;
 
-include "check_result.cb";
 
 namespace presentation_legacy_checks {
 

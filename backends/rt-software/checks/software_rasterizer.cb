@@ -1,13 +1,9 @@
-include <std>;
 import <std::error>;
 import <std::string_view>;
-include "interpreter/reader.cb";
-include "interpreter/raster.cb";
 import "interpreter/reader.cb";
 import "interpreter/module.cb";
 import "interpreter/raster.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 import "shaders/fragment.cb";
 

@@ -1,6 +1,4 @@
-include <std>;
 include "position_read.rtsl";
-include "shared/shader.cb";
 
 import <std::string_view>;
 import "position_read.rtsl";

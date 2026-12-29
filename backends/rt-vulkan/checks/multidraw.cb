@@ -1,6 +1,3 @@
-include <std>;
-include <clib>;
-include <rtsl_ir>;
 
 
 import <std::string_view>;
@@ -28,9 +25,7 @@ import "resource/command_buffer/bindings.cb";
 import "resource/command_buffer/draw.cb";
 import "vk/vulkan.cb";
 
-include "shaders/cube.cb";
 import "shaders/cube.cb";
-include "check_result.cb";
 import "check_result.cb";
 
 namespace multidraw_checks {

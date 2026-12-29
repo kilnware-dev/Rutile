@@ -5,7 +5,6 @@ import "vk/vulkan.cb";
 import <std::vector>;
 import <std::string_view>;
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace presentation_features_checks {

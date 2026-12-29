@@ -1,6 +1,4 @@
-include <std>;
 include "multi.rtsl";
-include "shared/shader.cb";
 
 import <std::string_view>;
 import "multi.rtsl";

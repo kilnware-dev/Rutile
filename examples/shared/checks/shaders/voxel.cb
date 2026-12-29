@@ -1,6 +1,4 @@
-include <std>;
 include "08-voxel-renderer/voxel.rtsl";
-include "shared/shader.cb";
 
 import <std::string_view>;
 import "08-voxel-renderer/voxel.rtsl";

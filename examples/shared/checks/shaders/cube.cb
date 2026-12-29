@@ -1,6 +1,4 @@
-include <std>;
 include "02-spinning-cube/cube.rtsl";
-include "shared/shader.cb";
 
 import <std::string_view>;
 import "02-spinning-cube/cube.rtsl";

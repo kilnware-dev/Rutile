@@ -22,6 +22,12 @@ include "transpiler/main.cb";
 include "vk/vulkan.cb";
 
 meta if (concept { typename std::build::Tests; }) {
+    include "check_result.cb";
+    include "shared/shader.cb";
+    include "shaders/cube.cb";
+    include "shaders/selection.cb";
+    include "shaders/multi.cb";
+    include "shaders/voxel_operations.cb";
     include "checks/handle_lifetime.cb";
     include "checks/multidraw.cb";
     include "checks/multi_submit.cb";

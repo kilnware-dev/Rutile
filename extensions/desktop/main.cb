@@ -5,6 +5,7 @@ include <rutile_ext_swapchain>;
 include "binding.cb";
 
 meta if (concept { typename std::build::Tests; }) {
+    include <clib>;
     include "check_result.cb";
     include "backend_fixture.cb";
     include "checks.cb";

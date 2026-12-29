@@ -1,7 +1,4 @@
-include <std>;
 
-include "vk/vulkan.cb";
-include "platform/main.cb";
 
 import <std::string_view>;
 
@@ -10,7 +7,6 @@ import "platform/main.cb";
 
 import "error.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace vulkan_loader_checks {

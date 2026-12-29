@@ -1,4 +1,7 @@
+include "words.cb";
 include "module.cb";
+include "arithmetic.cb";
+include "control.cb";
 include "lower.cb";
 
 export import "module.cb";

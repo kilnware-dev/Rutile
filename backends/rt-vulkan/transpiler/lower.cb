@@ -1,10 +1,4 @@
-include <rtsl_ir>;
 import <rtsl_ir>;
-include "module.cb";
-include "words.cb";
-include "arithmetic.cb";
-include "control.cb";
-include <std>;
 
 import "module.cb";
 import "words.cb";

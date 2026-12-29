@@ -1,6 +1,4 @@
-include <std>;
 include "selection.rtsl";
-include "shared/shader.cb";
 
 import <std::string_view>;
 import "selection.rtsl";

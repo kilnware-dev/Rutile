@@ -1,7 +1,3 @@
-include <rtsl_ir>;
-include <std>;
-include "module.cb";
-include "words.cb";
 import <rtsl_ir>;
 import <std::error>;
 import "module.cb";

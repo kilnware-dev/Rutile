@@ -1,4 +1,3 @@
-include "invocation.cb";
 import "invocation.cb";
 import "module.cb";
 import <std::error>;

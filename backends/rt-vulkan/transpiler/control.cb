@@ -1,11 +1,7 @@
 // Recover structured forward selections from canonical branch instructions.
 // Loops and early returns require separate structured lowering.
-include <rtsl_ir>;
 import <rtsl_ir>;
-include <std>;
 import <std::error>;
-include "module.cb";
-include "words.cb";
 import "module.cb";
 import "words.cb";
 

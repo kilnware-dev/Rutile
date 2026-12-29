@@ -1,5 +1,3 @@
-include "module.cb";
-include "attribute.cb";
 
 import "module.cb";
 import "attribute.cb";

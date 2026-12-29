@@ -2,7 +2,6 @@ import "error.cb";
 import "resource/presentation_completion.cb";
 import "vk/vulkan.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace presentation_completion_checks {

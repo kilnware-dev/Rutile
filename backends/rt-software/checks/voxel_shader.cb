@@ -1,7 +1,3 @@
-include <clib>;
-include <std>;
-include "interpreter/reader.cb";
-include "interpreter/invocation.cb";
 
 import <clib>;
 import <std::string_view>;
@@ -11,10 +7,8 @@ import "interpreter/reader.cb";
 import "interpreter/module.cb";
 import "interpreter/invocation.cb";
 
-include "shaders/voxel.cb";
 import "shaders/voxel.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace voxel_shader_checks {

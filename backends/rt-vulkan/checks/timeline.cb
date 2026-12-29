@@ -6,7 +6,6 @@ import "error.cb";
 import "resource/queue.cb";
 import "vk/vulkan.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace timeline_checks {

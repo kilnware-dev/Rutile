@@ -10,7 +10,6 @@ import "vk/vulkan.cb";
 import <std::atomic>;
 import <std::thread>;
 
-include "check_result.cb";
 import "check_result.cb";
 
 namespace shared_context_checks {

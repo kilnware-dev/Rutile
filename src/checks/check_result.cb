@@ -1,5 +1,3 @@
-include <clib>;
-
 import <clib>;
 
 export class test_failure {}

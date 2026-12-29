@@ -1,15 +1,11 @@
-include <std>;
 import <std::string_view>;
 import <std::vector>;
 import <std::error>;
 import <std::bytes>;
-include "interpreter/reader.cb";
-include "interpreter/invocation.cb";
 import "interpreter/reader.cb";
 import "interpreter/module.cb";
 import "interpreter/invocation.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 import "shaders/fragment.cb";
 import "shaders/helpers.cb";
