@@ -52,7 +52,6 @@ fn check_software_cube_frames() ! test_failure {
     surface_fixture surface;
     @surface.initialize(software_width, software_height, true);
     @mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? { case void: yield; default failure: report_test_failure("Initialize software cube", failure); raise test_failure(); };
-    @surface.depth.reset() ?? { case void: yield; default failure: report_test_failure("Retire depth texture while its view remains live", failure); raise test_failure(); };
 
     std::vector<u08> rgba;
     std::vector<f32> depths;
@@ -88,6 +87,57 @@ fn check_software_cube_frames() ! test_failure {
         }
     }
     save_rgb_image(".build/software_cube_draw.ppm", rgba.data(), software_width, software_height);
+
+    // Previously accepted submissions keep native storage alive. Releasing the
+    // texture owner immediately invalidates its surviving view for new work.
+    std::math::mat4 final_scene = scene_matrix(camera, 1.0, 0.0);
+    record_software_cube(surface, mesh, final_scene);
+    rt::timepoint finished = rt::Queue::Submit(surface.queue.get(), surface.commands.get()) ?? {
+        case rt::timepoint value: yield value;
+        default failure: report_test_failure("Submit final cube frame", failure); raise test_failure();
+    };
+    @surface.depth.reset() ?? {
+        case void: yield;
+        default failure: report_test_failure("Release depth texture owner", failure); raise test_failure();
+    };
+    rt::Timepoint::Wait(finished) ?? {
+        case void: yield;
+        default failure: report_test_failure("Wait for accepted submission after owner destruction", failure); raise test_failure();
+    };
+    surface.read_color(@rgba.data(), rgba.size());
+    usize center = (64 * software_width + 64) * 4;
+    expect(software_channel(rgba.data()[center], 191) && software_channel(rgba.data()[center + 1], 57) &&
+        software_channel(rgba.data()[center + 2], 46) && rgba.data()[center + 3] == 255,
+        "Previously submitted draw did not complete after texture owner destruction");
+    rt::CommandBuffer::Reset(surface.commands.get()) ?? {
+        case void: yield;
+        default failure: report_test_failure("Reset accepted submission", failure); raise test_failure();
+    };
+    rt::TextureView::Extent(surface.depth_view.get()) ?? {
+        case rt::improper_usage: yield;
+        default: clib::puts("Destroyed texture left its view usable"); raise test_failure();
+    };
+    rt::CommandBuffer::Begin(surface.commands.get(), rt_command_buffer_mode::command_buffer_primary) ?? {
+        case void: yield;
+        default failure: report_test_failure("Begin new command recording", failure); raise test_failure();
+    };
+    rt::CommandBuffer::BeginRendering(surface.commands.get(), surface.framebuffer.get()) ?? {
+        case rt::improper_usage: yield;
+        default: clib::puts("Framebuffer accepted new rendering with an invalid depth view"); raise test_failure();
+    };
+    rt::CommandBuffer::End(surface.commands.get()) ?? {
+        case void: yield;
+        default failure: report_test_failure("End rejected rendering recording", failure); raise test_failure();
+    };
+    rt::CommandBuffer::Reset(surface.commands.get()) ?? {
+        case void: yield;
+        default failure: report_test_failure("Reset rejected rendering recording", failure); raise test_failure();
+    };
+    @surface.depth_view.reset() ?? {
+        case void: yield;
+        default failure: report_test_failure("Destroy invalid surviving depth view", failure); raise test_failure();
+    };
+
 }
 
 fn check_clipped_software_cube() ! test_failure {

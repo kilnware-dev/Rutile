@@ -184,14 +184,13 @@ fn render_cube(mut GLFWwindow* window, usize frame_limit) -> void | example_fail
 }
 
 fn main(i32 argc, char** argv) -> i32 {
-    example_options options("");
-    example_parse_result parsed = parse_example_options(argc, argv, @options);
-    if (parsed != example_parse_result::success) {
-        print_example_help("02_spinning_cube", false);
-        if (parsed == example_parse_result::help) {
-            return 0;
-        }
-        return 1;
+    var options = parse_example_options(argc, argv) ?? {
+        case example_options value: yield value;
+        default failure: report_failure(failure); print_example_help("02_spinning_cube"); return 1;
+    };
+    if (options.help) {
+        print_example_help("02_spinning_cube");
+        return 0;
     }
 
     presentation_window app;

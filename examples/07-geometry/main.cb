@@ -4,42 +4,21 @@ include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 include "shared/backend.cb";
-include "shared/options.cb";
 include "shared/window.cb";
 
 import <clib>;
 import <std::memory>;
 import <std::error>;
-import <std::fs>;
 import <std::limits>;
 import <std::numbers>;
 import <std::string_view>;
-import <std::io>;
 import <std::vector>;
 import <std::bytes>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
 import "shared/backend.cb";
-import "shared/options.cb";
 import "shared/window.cb";
-
-fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool ! var {
-    std::fs::file<std::fs::mode::read> input(path);
-    std::byte[4096] chunk;
-    while (true) {
-        usize count = @input.read(&chunk[0], #sizeof(std::byte[4096]));
-        if (count == 0) { break; }
-        usize offset = bytes.size();
-        if (count > 16 * 1024 * 1024 - offset) { return false; }
-        @bytes.resize(offset + count) ?? {
-            case void: yield;
-            default failure: raise $failure;
-        };
-        std::bytes::copy(@bytes.data() + offset, &chunk[0], count);
-    }
-    return bytes.size() != 0;
-}
 
 // These handles are owned by this scope. The submission is waited before
 // leaving the render loop, including when presentation fails.
@@ -57,7 +36,7 @@ class geometry_resources {
 
 }
 
-fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize frame_limit) -> void | example_failure {
+fn render_geometry(mut GLFWwindow* window, u08* shader, usize shader_size, usize frame_limit) -> void | example_failure {
     // Three input vertices. The geometry stage emits both triangles;
     // the host never expands the shadow geometry itself.
     f32[18] vertex_data = {
@@ -92,7 +71,7 @@ fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize
     rt::SwapchainBindGLFW(resources.swapchain.get(), window) ?? void;
 
     resources.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
-    rt::Program::SetSource(resources.program.get(), "main", (u08*)shader.data(), shader.size()) ?? void;
+    rt::Program::SetSource(resources.program.get(), "main", shader, shader_size) ?? void;
     rt::Program::SetLayout(resources.program.get(), &layout) ?? void;
     rt::Program::SetRasterState(resources.program.get(), rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
     rt::Program::Finalize(resources.program.get()) ?? void;
@@ -158,43 +137,4 @@ fn render_geometry(mut GLFWwindow* window, std::vector<std::byte>& shader, usize
         return example_error("Window closed before all requested frames were presented");
     }
     return;
-}
-
-fn main(i32 argc, char** argv) -> i32 {
-    example_options options("examples/07-geometry/geometry.rtslp");
-    example_parse_result parsed = parse_example_options(argc, argv, @options);
-    if (parsed != example_parse_result::success) {
-        print_example_help("07_geometry", true);
-        if (parsed == example_parse_result::help) {
-            return 0;
-        }
-        return 1;
-    }
-
-    std::vector<std::byte> shader;
-    bool loaded = load_shader(options.shader_path, @shader) ?? {
-        default:
-            discard std::println_text(std::out, "Could not read the linked RTSL shader artifact:");
-            discard std::println_text(std::out, options.shader_path);
-            return 1;
-    };
-    if (!loaded) {
-        clib::puts("Shader artifact is empty or exceeds 16 MiB");
-        return 1;
-    }
-
-    presentation_window app;
-    @app.initialize(options.backend, 960, 540, "Rutile 07 Geometry") ?? {
-        case void: yield;
-        default failure: report_failure(failure); return 1;
-    };
-    render_geometry(app.window, shader, options.frame_limit) ?? {
-        case void: yield;
-        default failure: report_failure(failure); return 1;
-    };
-    @app.finish() ?? {
-        case void: yield;
-        default failure: report_failure(failure); return 1;
-    };
-    return 0;
 }

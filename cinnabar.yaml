@@ -115,22 +115,16 @@ targets:
       - examples
       - tests
       - .
-  03_plasma_lab:
-    type: executable
+  # The plasma CPU producer is available; presentation awaits sampled-image RTSL support.
+  plasma_lab:
+    type: static
     entry: examples/03-plasma-lab/main.cb
     source-paths:
       - examples/03-plasma-lab
       - examples
       - tests
       - .
-  07_geometry:
-    type: executable
-    entry: examples/07-geometry/main.cb
-    source-paths:
-      - examples/07-geometry
-      - examples
-      - tests
-      - .
+  # 07_geometry is dormant until geometry-stage RTSL types and emission are specified.
   08_voxel_renderer:
     type: executable
     entry: examples/08-voxel-renderer/main.cb
