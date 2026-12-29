@@ -169,9 +169,7 @@ fn main(i32 argc, char** argv) -> i32 {
         return 0;
     }
 
-    presentation_window app;
-    @app.initialize(options.backend, 1280, 720, "Rutile 01 Triangle") ?? {
-        case void: yield;
+    presentation_window app(options.backend, 1280, 720, "Rutile 01 Triangle") ?? {
         default failure: report_failure(failure); return 1;
     };
     render_window(app.window, options.frame_limit) ?? {

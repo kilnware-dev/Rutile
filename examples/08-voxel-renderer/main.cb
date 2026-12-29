@@ -72,8 +72,9 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> void | example_fai
         default failure:
             return example_error("Could not allocate water mesh");
     };
-    voxel_scene scene;
-    @scene.initialize(window, &bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), water_mesh.data(), water_mesh.size()) ?? void;
+    voxel_scene scene(window, &bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), water_mesh.data(), water_mesh.size()) ?? {
+        default failure: return $failure;
+    };
     discard $terrain_mesh;
     discard $water_mesh;
 
@@ -148,9 +149,7 @@ fn main(i32 argc, char** argv) -> i32 {
         return 0;
     }
 
-    presentation_window app;
-    @app.initialize(options.backend, 1280, 720, "Rutile 08 Voxel Renderer") ?? {
-        case void: yield;
+    presentation_window app(options.backend, 1280, 720, "Rutile 08 Voxel Renderer") ?? {
         default failure: report_failure(failure); return 1;
     };
     render_voxel(app.window, options.frame_limit) ?? {

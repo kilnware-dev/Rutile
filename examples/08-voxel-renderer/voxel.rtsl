@@ -21,6 +21,16 @@ struct Vertex : Position {
     vec2 pixel_uv;
     f32 edge_mask;
     f32 corner_mask;
+
+    fn Vertex(mut this, Point point) {
+        this.position = mvp * vec4(point.position, 1.0);
+        this.color = point.color;
+        this.normal = point.normal;
+        this.ao = point.ao;
+        this.pixel_uv = point.pixel_uv;
+        this.edge_mask = point.edge_mask;
+        this.corner_mask = point.corner_mask;
+    }
 };
 
 fn mask_bit(f32 mask, f32 bit) -> bool {
@@ -56,21 +66,11 @@ fn masked_corner_pixel(vec2 uv, f32 mask) -> bool {
         (uv.x < 0.125 && uv.y >= 0.875 && mask_bit(mask, 8.0));
 }
 
-fn make_vertex(Point point) -> Vertex {
-    Vertex result;
-    result.position = mvp * vec4(point.position, 1.0);
-    result.color = point.color;
-    result.normal = point.normal;
-    result.ao = point.ao;
-    result.pixel_uv = point.pixel_uv;
-    result.edge_mask = point.edge_mask;
-    result.corner_mask = point.corner_mask;
-    return result;
-}
+
 
 #["stage": "vertex"]
 fn terrain(Point point) -> Vertex {
-    return make_vertex(point);
+    return Vertex(point);
 }
 
 #["stage": "fragment"]
@@ -87,7 +87,7 @@ fn terrain(Vertex vertex) -> vec4 {
 
 #["stage": "vertex"]
 fn water(Point point) -> Vertex {
-    return make_vertex(point);
+    return Vertex(point);
 }
 
 #["stage": "fragment"]

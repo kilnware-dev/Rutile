@@ -21,37 +21,40 @@ export class presentation_window {
     delete fn presentation_window(presentation_window& other);
     delete fn presentation_window(presentation_window$ other);
 
-    fn presentation_window() {}
-
-    fn initialize(mut this, std::string_view backend, i32 width, i32 height, std::string_view title) -> void | example_failure {
+    fn presentation_window(std::string_view backend, i32 width, i32 height, std::string_view title) ! example_failure {
         // The native interfaces below require zero-terminated strings. Own
         // only those boundary copies; callers may pass arbitrary counted views.
         std::string backend_name;
-        @backend_name.append(backend.data(), backend.size()) ?? void;
+        @backend_name.append(backend.data(), backend.size()) ?? { case void: yield; default failure: raise $failure; };
         std::string window_title;
-        @window_title.append(title.data(), title.size()) ?? void;
+        @window_title.append(title.data(), title.size()) ?? { case void: yield; default failure: raise $failure; };
         if (glfwInit() == 0) {
-            return example_error("Failed to initialize GLFW");
+            raise example_error("Failed to initialize GLFW");
         }
         this.glfw_initialized = true;
 
-        rt::LoadDevelopment(backend_name.data()) ?? void;
+        rt::LoadDevelopment(backend_name.data()) ?? { case void: yield; default failure: @this.rollback_construction(); raise $failure; };
         this.backend_loaded = true;
 
         char*[1] features;
         features[0] = "RT_FEATURE_PRESENTATION";
-        rt::Init(&features[0], 1) ?? void;
+        rt::Init(&features[0], 1) ?? { case void: yield; default failure: @this.rollback_construction(); raise $failure; };
         this.backend_initialized = true;
-        rt::rtLoad_EXT_SWAPCHAIN() ?? void;
-        rt::rtLoad_EXT_GLFW() ?? void;
-        rt::Init_EXT_GLFW(&getGlfwProc) ?? void;
+        rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield; default failure: @this.rollback_construction(); raise $failure; };
+        rt::rtLoad_EXT_GLFW() ?? { case void: yield; default failure: @this.rollback_construction(); raise $failure; };
+        rt::Init_EXT_GLFW(&getGlfwProc) ?? { case void: yield; default failure: @this.rollback_construction(); raise $failure; };
 
         glfwWindowHint(glfw_client_api, glfw_no_api);
         this.window = glfwCreateWindow(width, height, window_title.data(), nullptr, nullptr);
         if (this.window == nullptr) {
-            return example_error("Failed to create window");
+            @this.rollback_construction();
+            raise example_error("Failed to create window");
         }
         return;
+    }
+
+    fn rollback_construction(mut this) {
+        @this.finish() ?? { case void: yield; default failure: report_failure(failure); yield; };
     }
 
     fn finish(mut this) -> void | example_failure {

@@ -20,18 +20,17 @@ export class cube_draw {
 
     delete fn cube_draw(cube_draw& other);
     delete fn cube_draw(cube_draw$ other);
-    fn cube_draw() {}
 
-    fn initialize(mut this, u08* shader, usize shader_size) -> void | example_failure {
+    fn cube_draw(u08* shader, usize shader_size) ! example_failure {
         Point[36] vertex_data;
         fill_cube(&vertex_data[0]);
         rtsl::layout<Point> shader_layout = Point::layout();
         rt_vertex_attribute[Point::attribute_count] attributes;
-        if (shader_layout.count != Point::attribute_count) { return example_error("Invalid shader layout"); }
+        if (shader_layout.count != Point::attribute_count) { raise example_error("Invalid shader layout"); }
         for (usize index = 0; index < shader_layout.count; ++index) {
             attributes[index] = rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
                     shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
-                    shader_layout.attributes[index].location_span, rtsl::scalar_f32) ?? rt_vertex_attribute;
+                    shader_layout.attributes[index].location_span, rtsl::scalar_f32) ?? { case rt_vertex_attribute value: yield value; default failure: raise $failure; };
         }
         rt_vertex_input input;
         input.attributes = &attributes[0];
@@ -44,29 +43,29 @@ export class cube_draw {
         this.range.offset = 0;
         this.range.size = #sizeof(Point[36]);
 
-        this.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
-        rt::Program::SetSource(this.program, "main", shader, shader_size) ?? void;
-        rt::Program::SetLayout(this.program, &layout) ?? void;
-        rt::Program::SetRasterState(this.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
-        rt::Program::Finalize(this.program) ?? void;
-        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::attribute_count) ?? std::view<rt::location>;
-        if (this.vertex_binding.get() == nullptr) { return example_error("Missing render resource"); }
-        this.scene_binding = rt::Program::UniformLocation(this.program, "scene") ?? std::view<rt::location>;
-        if (this.scene_binding.get() == nullptr) { return example_error("Missing render resource"); }
+        this.program = std::unique<rt::program>::make() ?? { case std::unique<rt::program> value: yield $value; default failure: raise $failure; };
+        rt::Program::SetSource(this.program, "main", shader, shader_size) ?? { case void: yield; default failure: raise $failure; };
+        rt::Program::SetLayout(this.program, &layout) ?? { case void: yield; default failure: raise $failure; };
+        rt::Program::SetRasterState(this.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? { case void: yield; default failure: raise $failure; };
+        rt::Program::Finalize(this.program) ?? { case void: yield; default failure: raise $failure; };
+        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::attribute_count) ?? { case std::view<rt::location> value: yield value; default failure: raise $failure; };
+        if (this.vertex_binding.get() == nullptr) { raise example_error("Missing render resource"); }
+        this.scene_binding = rt::Program::UniformLocation(this.program, "scene") ?? { case std::view<rt::location> value: yield value; default failure: raise $failure; };
+        if (this.scene_binding.get() == nullptr) { raise example_error("Missing render resource"); }
 
-        this.vertices = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
-        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.range.size) ?? void;
-        mut u08* mapped = rt::Buffer::Map(this.vertices, this.range) ?? (mut u08*);
-        if (mapped == nullptr) { return example_error("Buffer mapping returned no storage"); }
+        this.vertices = std::unique<rt::buffer>::make() ?? { case std::unique<rt::buffer> value: yield $value; default failure: raise $failure; };
+        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.range.size) ?? { case void: yield; default failure: raise $failure; };
+        mut u08* mapped = rt::Buffer::Map(this.vertices, this.range) ?? { case mut u08* value: yield value; default failure: raise $failure; };
+        if (mapped == nullptr) { raise example_error("Buffer mapping returned no storage"); }
         std::bytes::copy(mapped, &vertex_data[0], this.range.size);
-        rt::Buffer::Unmap(this.vertices) ?? void;
+        rt::Buffer::Unmap(this.vertices) ?? { case void: yield; default failure: raise $failure; };
 
         return;
     }
 
     fn record(this, std::view<rt::command_buffer> commands, std::math::mat4& scene) -> void | example_failure {
         rt::CommandBuffer::UseProgram(commands, this.program) ?? void;
-        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.columns[0].x, #sizeof(std::math::mat4)) ?? void;
+        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.columns[0].x, #sizeof(rtsl::uniform_types::scene)) ?? void;
         rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices, this.range) ?? void;
         rt::CommandBuffer::Draw(commands, 36, 0) ?? void;
         return;

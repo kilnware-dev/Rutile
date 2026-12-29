@@ -54,7 +54,13 @@ class cube_resources {
     delete fn cube_resources(cube_resources& other);
     delete fn cube_resources(cube_resources$ other);
 
-    fn cube_resources() {}
+    fn cube_resources(mut GLFWwindow* window, u08* shader, usize shader_size) ! example_failure
+        : this.mesh = cube_draw(shader, shader_size) {
+        this.swapchain = std::unique<rt::swapchain>::make() ?? { case std::unique<rt::swapchain> value: yield $value; default failure: raise $failure; };
+        rt::SwapchainBindGLFW(this.swapchain, window) ?? { case void: yield; default failure: raise $failure; };
+        this.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? { case std::unique<rt::queue> value: yield $value; default failure: raise $failure; };
+        this.commands = std::unique<rt::command_buffer>::make() ?? { case std::unique<rt::command_buffer> value: yield $value; default failure: raise $failure; };
+    }
 
     fn set_depth_extent(mut this, rt_extent_3d extent) -> void | example_failure {
         if (this.depth_view.get() != nullptr && this.depth_width == extent.width &&
@@ -91,17 +97,12 @@ fn key(mut GLFWwindow* window, i32 code) -> f32 {
 }
 
 fn render_cube(mut GLFWwindow* window, usize frame_limit) -> void | example_failure {
-    cube_resources resources;
-    resources.swapchain = std::unique<rt::swapchain>::make() ?? std::unique<rt::swapchain>;
     i32 last_width = 0;
     i32 last_height = 0;
     glfwGetFramebufferSize(window, &last_width, &last_height);
-    rt::SwapchainBindGLFW(resources.swapchain, window) ?? void;
-
-    @resources.mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? void;
-
-    resources.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? std::unique<rt::queue>;
-    resources.commands = std::unique<rt::command_buffer>::make() ?? std::unique<rt::command_buffer>;
+    cube_resources resources(window, &bytes[0], shader_byte_count(bytes)) ?? {
+        default failure: return $failure;
+    };
 
     example_camera camera = initial_camera();
     if (frame_limit == 0) { glfwSetInputMode(window, glfw_cursor, glfw_cursor_disabled); }
@@ -193,9 +194,7 @@ fn main(i32 argc, char** argv) -> i32 {
         return 0;
     }
 
-    presentation_window app;
-    @app.initialize(options.backend, 1280, 720, "Rutile 02 Spinning Cube") ?? {
-        case void: yield;
+    presentation_window app(options.backend, 1280, 720, "Rutile 02 Spinning Cube") ?? {
         default failure: report_failure(failure); return 1;
     };
     render_cube(app.window, options.frame_limit) ?? {

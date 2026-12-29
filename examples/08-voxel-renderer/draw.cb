@@ -22,17 +22,16 @@ export class voxel_draw {
 
     delete fn voxel_draw(voxel_draw& other);
     delete fn voxel_draw(voxel_draw$ other);
-    fn voxel_draw() {}
 
-    fn initialize(mut this, u08* shader, usize shader_size,
-        voxel_vertex* mesh, usize vertex_count, bool water) -> void | example_failure {
+    fn voxel_draw(u08* shader, usize shader_size,
+        voxel_vertex* mesh, usize vertex_count, bool water) ! example_failure {
         rtsl::layout<Point> shader_layout = Point::layout();
         rt_vertex_attribute[Point::attribute_count] attributes;
-        if (shader_layout.count != Point::attribute_count) { return example_error("Invalid shader layout"); }
+        if (shader_layout.count != Point::attribute_count) { raise example_error("Invalid shader layout"); }
         for (usize index = 0; index < shader_layout.count; ++index) {
             attributes[index] = rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
                     shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
-                    shader_layout.attributes[index].location_span, rtsl::scalar_f32) ?? rt_vertex_attribute;
+                    shader_layout.attributes[index].location_span, rtsl::scalar_f32) ?? { case rt_vertex_attribute value: yield value; default failure: raise $failure; };
         }
         rt_vertex_input input;
         input.attributes = &attributes[0];
@@ -43,41 +42,42 @@ export class voxel_draw {
         layout.inputs = &input;
         layout.input_count = 1;
 
-        this.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
-        if (water) { rt::Program::SetSource(this.program, "water", shader, shader_size) ?? void; }
-        else { rt::Program::SetSource(this.program, "terrain", shader, shader_size) ?? void; }
-        rt::Program::SetLayout(this.program, &layout) ?? void;
-        rt::Program::SetRasterState(this.program, rt_cull_mode::back, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
+        this.program = std::unique<rt::program>::make() ?? { case std::unique<rt::program> value: yield $value; default failure: raise $failure; };
+        if (water) { rt::Program::SetSource(this.program, "water", shader, shader_size) ?? { case void: yield; default failure: raise $failure; }; }
+        else { rt::Program::SetSource(this.program, "terrain", shader, shader_size) ?? { case void: yield; default failure: raise $failure; }; }
+        rt::Program::SetLayout(this.program, &layout) ?? { case void: yield; default failure: raise $failure; };
+        rt::Program::SetRasterState(this.program, rt_cull_mode::back, rt_front_face::ccw, rt_fill_mode::solid) ?? { case void: yield; default failure: raise $failure; };
         if (water) {
             rt::Program::SetBlendState(this.program, true, rt_blend_factor::src_alpha,
                 rt_blend_factor::one_minus_src_alpha, rt_blend_op::add,
-                rt_blend_factor::one, rt_blend_factor::one_minus_src_alpha, rt_blend_op::add) ?? void;
+                rt_blend_factor::one, rt_blend_factor::one_minus_src_alpha, rt_blend_op::add) ?? { case void: yield; default failure: raise $failure; };
         }
-        rt::Program::Finalize(this.program) ?? void;
-        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::attribute_count) ?? std::view<rt::location>;
-        if (this.vertex_binding.get() == nullptr) { return example_error("Missing render resource"); }
-        this.transform_binding = rt::Program::UniformLocation(this.program, "mvp") ?? std::view<rt::location>;
-        if (this.transform_binding.get() == nullptr) { return example_error("Missing render resource"); }
+        rt::Program::Finalize(this.program) ?? { case void: yield; default failure: raise $failure; };
+        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::attribute_count) ?? { case std::view<rt::location> value: yield value; default failure: raise $failure; };
+        if (this.vertex_binding.get() == nullptr) { raise example_error("Missing render resource"); }
+        this.transform_binding = rt::Program::UniformLocation(this.program, "mvp") ?? { case std::view<rt::location> value: yield value; default failure: raise $failure; };
+        if (this.transform_binding.get() == nullptr) { raise example_error("Missing render resource"); }
 
         this.vertex_count = vertex_count;
         this.vertex_range.size = vertex_count * #sizeof(voxel_vertex);
-        this.transform_range.size = 16 * #sizeof(f32);
-        this.vertices = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
-        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.vertex_range.size) ?? void;
-        mut u08* storage = rt::Buffer::Map(this.vertices, this.vertex_range) ?? (mut u08*);
-        if (storage == nullptr) { return example_error("Buffer mapping returned no storage"); }
+        this.transform_range.size = #sizeof(rtsl::uniform_types::mvp);
+        this.vertices = std::unique<rt::buffer>::make() ?? { case std::unique<rt::buffer> value: yield $value; default failure: raise $failure; };
+        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.vertex_range.size) ?? { case void: yield; default failure: raise $failure; };
+        mut u08* storage = rt::Buffer::Map(this.vertices, this.vertex_range) ?? { case mut u08* value: yield value; default failure: raise $failure; };
+        if (storage == nullptr) { raise example_error("Buffer mapping returned no storage"); }
         std::bytes::copy(storage, mesh, this.vertex_range.size);
-        rt::Buffer::Unmap(this.vertices) ?? void;
+        rt::Buffer::Unmap(this.vertices) ?? { case void: yield; default failure: raise $failure; };
 
-        this.transform = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
-        rt::Buffer::SetStorage(this.transform, rt_memory_type::host_memory, this.transform_range.size) ?? void;
+        this.transform = std::unique<rt::buffer>::make() ?? { case std::unique<rt::buffer> value: yield $value; default failure: raise $failure; };
+        rt::Buffer::SetStorage(this.transform, rt_memory_type::host_memory, this.transform_range.size) ?? { case void: yield; default failure: raise $failure; };
         return;
     }
 
     fn update_transform(this, std::math::mat4& matrix) -> void | example_failure {
         mut u08* storage = rt::Buffer::Map(this.transform, this.transform_range) ?? (mut u08*);
         if (storage == nullptr) { return example_error("Buffer mapping returned no storage"); }
-        std::bytes::copy(storage, &matrix.columns[0].x, this.transform_range.size);
+        mut rtsl::uniform_types::mvp* uniform = (mut rtsl::uniform_types::mvp*)storage;
+        std::bytes::copy(uniform, &matrix.columns[0].x, #sizeof(rtsl::uniform_types::mvp));
         rt::Buffer::Unmap(this.transform) ?? void;
         return;
     }

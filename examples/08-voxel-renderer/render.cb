@@ -26,23 +26,23 @@ export class voxel_scene {
 
     delete fn voxel_scene(voxel_scene& other);
     delete fn voxel_scene(voxel_scene$ other);
-    fn voxel_scene() {}
 
-    fn initialize(mut this, mut GLFWwindow* window, u08* shader, usize shader_size,
-        voxel_vertex* terrain_mesh, usize terrain_count, voxel_vertex* water_mesh, usize water_count) -> void | example_failure {
-        this.swapchain = std::unique<rt::swapchain>::make() ?? std::unique<rt::swapchain>;
+    fn voxel_scene(mut GLFWwindow* window, u08* shader, usize shader_size,
+        voxel_vertex* terrain_mesh, usize terrain_count, voxel_vertex* water_mesh, usize water_count) ! example_failure
+        : this.terrain = voxel_draw(shader, shader_size, terrain_mesh, terrain_count, false),
+          this.water = voxel_draw(shader, shader_size, water_mesh, water_count, true) {
+        this.swapchain = std::unique<rt::swapchain>::make() ?? { case std::unique<rt::swapchain> value: yield $value; default failure: raise $failure; };
         i32 initial_width = 0;
         i32 initial_height = 0;
         glfwGetFramebufferSize(window, &initial_width, &initial_height);
-        rt::SwapchainBindGLFW(this.swapchain, window) ?? void;
+        rt::SwapchainBindGLFW(this.swapchain, window) ?? { case void: yield; default failure: raise $failure; };
         if (initial_width > 0 && initial_height > 0) {
             this.width = (u32)initial_width;
             this.height = (u32)initial_height;
         }
-        @this.terrain.initialize(shader, shader_size, terrain_mesh, terrain_count, false) ?? void;
-        @this.water.initialize(shader, shader_size, water_mesh, water_count, true) ?? void;
-        this.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? std::unique<rt::queue>;
-        this.commands = std::unique<rt::command_buffer>::make() ?? std::unique<rt::command_buffer>;
+
+        this.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? { case std::unique<rt::queue> value: yield $value; default failure: raise $failure; };
+        this.commands = std::unique<rt::command_buffer>::make() ?? { case std::unique<rt::command_buffer> value: yield $value; default failure: raise $failure; };
         return;
     }
 
