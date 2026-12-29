@@ -16,10 +16,12 @@ export namespace rt {
                 case void: yield;
                 default failure: return $failure;
             };
+            if (result == nullptr) { return rt::initialization_failed(); }
             return result;
         }
 
         export fn Destroy(rt::framebuffer framebuffer) -> void | rt::failure {
+            if (framebuffer == nullptr) { return; }
             detail::begin_operation() ?? {
                 case void: yield;
                 default failure: return $failure;

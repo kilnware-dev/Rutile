@@ -1,19 +1,11 @@
-include <std>;
-include <rutile>;
-include "camera.cb";
-include "draw.cb";
-include "shared/camera.cb";
-include "shared/shader.cb";
-include "cube.rtsl";
-include "check_result.cb";
-include "graphics.cb";
-include "image.cb";
-
 import <std::math>;
 import <std::numbers>;
 import <std::string_view>;
 import <std::vector>;
 import <rutile>;
+import <std::memory>;
+import <std::string>;
+import <clib>;
 import "camera.cb";
 import "draw.cb";
 import "shared/camera.cb";
@@ -41,22 +33,17 @@ fn software_sample(u08* color, f32* depth, usize x, usize y, i32 r, i32 g, i32 b
 
 fn record_software_cube(surface_fixture& surface, cube_draw& mesh, std::math::mat4 matrix) ! test_failure {
     surface.begin(0.035, 0.045, 0.075);
-    rt::CommandBuffer::UseProgram(surface.commands, mesh.program);
-    expect_rt("Bind software cube program");
-    rt::CommandBuffer::SetUniformData(surface.commands, mesh.scene_binding,
-        (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4) - #sizeof(f32));
-    expect(rt::Error() == rt_error::improper_usage, "Undersized uniform was accepted");
-    rt::CommandBuffer::SetUniformData(surface.commands, mesh.scene_binding,
-        (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4));
-    expect_rt("Set scene uniform");
+    rt::CommandBuffer::UseProgram(surface.commands.get(), mesh.program.get()) ?? { case void: yield; default failure: report_test_failure("Bind software cube program", failure); raise test_failure(); };
+    rt::CommandBuffer::SetUniformData(surface.commands.get(), mesh.scene_binding,
+        (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4) - #sizeof(f32)) ?? { case rt::improper_usage: yield; default: clib::puts("Undersized uniform was accepted"); raise test_failure(); };
+    rt::CommandBuffer::SetUniformData(surface.commands.get(), mesh.scene_binding,
+        (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4)) ?? { case void: yield; default failure: report_test_failure("Set scene uniform", failure); raise test_failure(); };
     // Command recording must own the copied uniform, not the caller's storage.
     for (usize index = 0; index < 16; ++index) {
         set_matrix_lane(@matrix, index / 4, index % 4, 0.0);
     }
-    rt::CommandBuffer::SetVertexBuffer(surface.commands, mesh.vertex_binding, mesh.vertices, mesh.range);
-    expect_rt("Bind software cube vertices");
-    rt::CommandBuffer::Draw(surface.commands, 36, 0);
-    expect_rt("Record cube draw");
+    rt::CommandBuffer::SetVertexBuffer(surface.commands.get(), mesh.vertex_binding, mesh.vertices.get(), mesh.range) ?? { case void: yield; default failure: report_test_failure("Bind software cube vertices", failure); raise test_failure(); };
+    rt::CommandBuffer::Draw(surface.commands.get(), 36, 0) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise test_failure(); };
     surface.end_recording();
 }
 
@@ -64,11 +51,8 @@ fn check_software_cube_frames() ! test_failure {
     cube_draw mesh;
     surface_fixture surface;
     @surface.initialize(software_width, software_height, true);
-    expect(@mesh.initialize(&bytes[0], shader_byte_count(bytes)), "Initialize software cube");
-    rt::Texture::Destroy(surface.depth);
-    expect(rt::Error() == rt_error::improper_usage, "Destroyed depth with a live view");
-    rt::TextureView::Destroy(surface.depth_view);
-    expect(rt::Error() == rt_error::improper_usage, "Destroyed depth view with a live attachment");
+    @mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? { case void: yield; default failure: report_test_failure("Initialize software cube", failure); raise test_failure(); };
+    @surface.depth.reset() ?? { case void: yield; default failure: report_test_failure("Retire depth texture while its view remains live", failure); raise test_failure(); };
 
     std::vector<u08> rgba;
     std::vector<f32> depths;
@@ -84,8 +68,7 @@ fn check_software_cube_frames() ! test_failure {
         }
         std::math::mat4 scene = scene_matrix(camera, 1.0, time);
         record_software_cube(surface, mesh, scene);
-        rt::Framebuffer::SetDepthView(surface.framebuffer, nullptr);
-        expect(rt::Error() == rt_error::improper_usage, "Detached a recorded framebuffer attachment");
+        rt::Framebuffer::SetDepthView(surface.framebuffer.get(), nullptr) ?? { case rt::improper_usage: yield; default: clib::puts("Detached a recorded framebuffer attachment"); raise test_failure(); };
 
         surface.submit();
         surface.read_color(@rgba.data(), rgba.size());
@@ -104,7 +87,7 @@ fn check_software_cube_frames() ! test_failure {
                 "Rotated cube color and depth");
         }
     }
-    save_rgb_image(std::string_view(".build/software_cube_draw.ppm"), rgba.data(), software_width, software_height);
+    save_rgb_image(".build/software_cube_draw.ppm", rgba.data(), software_width, software_height);
 }
 
 #["test"]
@@ -120,14 +103,13 @@ fn check_clipped_software_cube() ! test_failure {
     cube_draw mesh;
     surface_fixture surface;
     @surface.initialize(software_width, software_height, true);
-    expect(@mesh.initialize(&bytes[0], shader_byte_count(bytes)), "Initialize clipped software cube");
+    @mesh.initialize(&bytes[0], shader_byte_count(bytes)) ?? { case void: yield; default failure: report_test_failure("Initialize clipped software cube", failure); raise test_failure(); };
 
     example_camera camera = initial_camera();
     std::math::mat4 outside = scene_matrix(camera, 1.0, 0.0);
     outside.columns[0].x = 100.0;
     record_software_cube(surface, mesh, outside);
-    expect(rt::Queue::Submit(surface.queue, surface.commands) == (rt::timepoint)0 &&
-        rt::Error() == rt_error::feature_not_supported, "Clipping is not supported by this software slice");
+    rt::Queue::Submit(surface.queue.get(), surface.commands.get()) ?? { case rt::feature_not_supported: yield; default: clib::puts("Clipping is not supported by this software slice"); raise test_failure(); };
 
     std::vector<u08> rgba;
     std::vector<f32> depths;

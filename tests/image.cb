@@ -1,6 +1,3 @@
-include <std>;
-include "check_result.cb";
-
 import <std::bytes>;
 import <std::bitfield>;
 import <std::error>;

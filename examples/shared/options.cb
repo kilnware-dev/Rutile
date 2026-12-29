@@ -1,5 +1,3 @@
-include <std>;
-
 import <std::limits>;
 import <std::io>;
 import <std::string_view>;
@@ -16,7 +14,7 @@ export class example_options {
     std::string_view shader_path;
 
     fn example_options(std::string_view shader_default)
-        : this.backend = std::string_view("rt_vulkan"), this.shader_path = shader_default {}
+        : this.backend = "rt_vulkan", this.shader_path = shader_default {}
 }
 
 fn parse_frame_count(std::string_view text, mut usize& count) -> bool {

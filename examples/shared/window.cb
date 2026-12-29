@@ -1,12 +1,6 @@
-include <clib>;
-include <std>;
-include <rutile>;
-include <rutile_ext_swapchain>;
-include <rutile_ext_glfw>;
-include "backend.cb";
-
 import <clib>;
 import <std::string>;
+import <std::error>;
 import <std::string_view>;
 import <rutile>;
 import <rutile_ext_swapchain>;
@@ -29,66 +23,45 @@ export class presentation_window {
 
     fn presentation_window() {}
 
-    fn initialize(mut this, std::string_view backend, i32 width, i32 height, std::string_view title) -> bool {
+    fn initialize(mut this, std::string_view backend, i32 width, i32 height, std::string_view title) -> void | example_failure {
         // The native interfaces below require zero-terminated strings. Own
         // only those boundary copies; callers may pass arbitrary counted views.
         std::string backend_name;
-        @backend_name.append(backend.data(), backend.size()) ?? {
-            case void: yield;
-            default:
-                clib::puts("Could not allocate backend name");
-                return false;
-        };
+        @backend_name.append(backend.data(), backend.size()) ?? void;
         std::string window_title;
-        @window_title.append(title.data(), title.size()) ?? {
-            case void: yield;
-            default:
-                clib::puts("Could not allocate window title");
-                return false;
-        };
+        @window_title.append(title.data(), title.size()) ?? void;
         if (glfwInit() == 0) {
-            clib::puts("Failed to initialize GLFW");
-            return false;
+            return example_error("Failed to initialize GLFW");
         }
         this.glfw_initialized = true;
 
-        if (rt::LoadDevelopment(backend_name.data()) != rt_error::success) {
-            clib::puts("Failed to load backend:");
-            clib::puts(backend_name.data());
-            return false;
-        }
+        rt::LoadDevelopment(backend_name.data()) ?? void;
         this.backend_loaded = true;
 
         char*[1] features;
         features[0] = "RT_FEATURE_PRESENTATION";
-        rt::Init(&features[0], 1);
-        if (!render_ok()) {
-            return false;
-        }
+        rt::Init(&features[0], 1) ?? void;
         this.backend_initialized = true;
-        if (!rt::rtLoad_EXT_SWAPCHAIN() || !rt::rtLoad_EXT_GLFW() || !rtInit_EXT_GLFW(&getGlfwProc)) {
-            clib::puts("Presentation extension unavailable");
-            return false;
-        }
+        rt::rtLoad_EXT_SWAPCHAIN() ?? void;
+        rt::rtLoad_EXT_GLFW() ?? void;
+        rt::Init_EXT_GLFW(&getGlfwProc) ?? void;
 
         glfwWindowHint(glfw_client_api, glfw_no_api);
         this.window = glfwCreateWindow(width, height, window_title.data(), nullptr, nullptr);
         if (this.window == nullptr) {
-            clib::puts("Failed to create window");
-            return false;
+            return example_error("Failed to create window");
         }
-        return true;
+        return;
     }
 
-    fn finish(mut this) -> bool {
+    fn finish(mut this) -> void | example_failure {
         if (this.backend_initialized) {
-            rt::Exit();
-            if (!render_ok()) { return false; }
+            rt::Exit() ?? void;
             this.backend_initialized = false;
         }
         if (this.backend_loaded) {
             rt::rtUnload_EXT_GLFW();
-            discard rt::rtUnload_EXT_SWAPCHAIN();
+            rt::rtUnload_EXT_SWAPCHAIN() ?? void;
             rt::Unload();
             this.backend_loaded = false;
         }
@@ -100,10 +73,13 @@ export class presentation_window {
             glfwTerminate();
             this.glfw_initialized = false;
         }
-        return true;
+        return;
     }
 
     fn ~presentation_window() {
-        discard @this.finish();
+        @this.finish() ?? {
+            case void: yield;
+            default failure: report_failure(failure); yield;
+        };
     }
 }

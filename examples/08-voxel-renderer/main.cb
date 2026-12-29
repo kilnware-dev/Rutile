@@ -5,22 +5,28 @@ include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 include "shared/camera.cb";
 include "camera.cb";
+include "terrain.cb";
 include "world.cb";
 include "render.cb";
 include "draw.cb";
 include "voxel.rtsl";
 include "shared/shader.cb";
-meta if (concept { typename std::build::Tests; }) {
-    include "checks.cb";
-    include "pixel_checks.cb";
-}
-
 include "shared/backend.cb";
 include "shared/options.cb";
 include "shared/window.cb";
 
+meta if (concept { typename std::build::Tests; }) {
+    include "check_result.cb";
+    include "graphics.cb";
+    include "image.cb";
+    include "checks.cb";
+    include "pixel_checks.cb";
+}
+
 import <std::math>;
 import <clib>;
+import <std::memory>;
+import <std::error>;
 import <std::chrono>;
 import <std::limits>;
 import <std::string_view>;
@@ -57,22 +63,17 @@ fn key(mut GLFWwindow* window, i32 code) -> f32 {
     return 0.0;
 }
 
-
-
-fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
+fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> void | example_failure {
     std::vector<voxel_vertex> terrain_mesh = build_world_mesh() ?? {
         default failure:
-            clib::puts("Could not allocate terrain mesh");
-            return 1;
+            return example_error("Could not allocate terrain mesh");
     };
     std::vector<voxel_vertex> water_mesh = build_water_mesh() ?? {
         default failure:
-            clib::puts("Could not allocate water mesh");
-            return 1;
+            return example_error("Could not allocate water mesh");
     };
     voxel_scene scene;
-    bool initialized = @scene.initialize(window, &bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), water_mesh.data(), water_mesh.size());
-    if (!initialized) { return 1; }
+    @scene.initialize(window, &bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), water_mesh.data(), water_mesh.size()) ?? void;
     discard $terrain_mesh;
     discard $water_mesh;
 
@@ -97,7 +98,7 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
         std::timepoint now = std::monotonic_now();
         i128 elapsed_ns = now.nanoseconds() - start.nanoseconds();
         i128 delta_ns = now.nanoseconds() - previous.nanoseconds();
-        if (elapsed_ns < 0 || elapsed_ns > (i128)i64::max || delta_ns < 0 || delta_ns > (i128)i64::max) { return 1; }
+        if (elapsed_ns < 0 || elapsed_ns > (i128)i64::max || delta_ns < 0 || delta_ns > (i128)i64::max) { return example_error("Elapsed time out of range"); }
         f32 elapsed = (f32)(i64)elapsed_ns / 1000000000.0;
         f32 delta = (f32)(i64)delta_ns / 1000000000.0;
         previous = now;
@@ -121,28 +122,27 @@ fn render_voxel(mut GLFWwindow* window, usize frame_limit) -> i32 {
         i32 height = 0;
         glfwGetFramebufferSize(window, &width, &height);
         if (width <= 0 || height <= 0) { continue; }
-        if (!@scene.resize((u32)width, (u32)height)) { return 1; }
+        @scene.resize((u32)width, (u32)height) ?? void;
         rt_swapchain_acquire_result image;
         rt_extent_3d extent;
-        if (!@scene.acquire(@image, @extent)) { return 1; }
+        @scene.acquire(@image, @extent) ?? void;
         if (image.framebuffer == nullptr) { continue; }
         std::math::mat4 terrain_matrix = voxel_scene_matrix(camera, (f32)extent.width / (f32)extent.height);
         std::math::mat4 water_matrix = water_scene_matrix(terrain_matrix, elapsed);
-        if (!@scene.render(image, extent, terrain_matrix, water_matrix)) { return 1; }
+        @scene.render(image, extent, terrain_matrix, water_matrix) ?? void;
         ++rendered_frames;
     }
     if (frame_limit != 0 && rendered_frames != frame_limit) {
-        clib::puts("Window closed before all requested frames were presented");
-        return 1;
+        return example_error("Window closed before all requested frames were presented");
     }
-    return 0;
+    return;
 }
 
 fn main(i32 argc, char** argv) -> i32 {
-    example_options options(std::string_view(""));
+    example_options options("");
     example_parse_result parsed = parse_example_options(argc, argv, @options);
     if (parsed != example_parse_result::success) {
-        print_example_help(std::string_view("08_voxel_renderer"), false);
+        print_example_help("08_voxel_renderer", false);
         if (parsed == example_parse_result::help) {
             return 0;
         }
@@ -150,12 +150,17 @@ fn main(i32 argc, char** argv) -> i32 {
     }
 
     presentation_window app;
-    if (!@app.initialize(options.backend, 1280, 720, std::string_view("Rutile 08 Voxel Renderer"))) {
-        return 1;
-    }
-    i32 status = render_voxel(app.window, options.frame_limit);
-    if (!@app.finish()) {
-        return 1;
-    }
-    return status;
+    @app.initialize(options.backend, 1280, 720, "Rutile 08 Voxel Renderer") ?? {
+        case void: yield;
+        default failure: report_failure(failure); return 1;
+    };
+    render_voxel(app.window, options.frame_limit) ?? {
+        case void: yield;
+        default failure: report_failure(failure); return 1;
+    };
+    @app.finish() ?? {
+        case void: yield;
+        default failure: report_failure(failure); return 1;
+    };
+    return 0;
 }

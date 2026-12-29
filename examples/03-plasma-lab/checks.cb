@@ -1,11 +1,7 @@
-include <clib>;
-include <std>;
-include "pixels.cb";
 import <std::vector>;
 import <std::error>;
 import "pixels.cb";
 
-include "check_result.cb";
 import "check_result.cb";
 
 fn near(u08 sample, i32 expected) -> bool {

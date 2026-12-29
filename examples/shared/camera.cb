@@ -1,5 +1,3 @@
-include <std>;
-
 import <std::math>;
 
 // The platform C runtime supplies the scalar math functions until the

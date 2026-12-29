@@ -1,13 +1,21 @@
-include <clib>;
-include <rutile>;
-
 import <clib>;
+import <std::error>;
+import <std::string>;
 import <rutile>;
 
-export fn render_ok() -> bool {
-    if (rt::Error() == rt_error::success) {
-        return true;
-    }
-    clib::puts(rt::ErrorMessage());
-    return false;
+export class example_error {
+    char* message;
+    fn example_error(char* message) : this.message = message {}
 }
+
+export using example_failure = rt::failure | example_error | std::allocation_failure | std::overflow;
+
+export template<typename failure_t>
+fn report_failure(failure_t& failure) {
+    if (failure.message.empty()) { clib::puts("Rutile operation failed"); }
+    else { clib::puts(failure.message.data()); }
+}
+
+export fn report_failure(example_error& failure) { clib::puts(failure.message); }
+export fn report_failure(std::allocation_failure& failure) { clib::puts("Host allocation failed"); }
+export fn report_failure(std::overflow& failure) { clib::puts("Resource size overflow"); }

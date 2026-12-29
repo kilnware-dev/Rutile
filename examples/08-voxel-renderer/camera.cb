@@ -1,6 +1,3 @@
-include <std>;
-include "shared/camera.cb";
-
 import <std::math>;
 import "shared/camera.cb";
 

@@ -16,10 +16,12 @@ export namespace rt {
                 case void: yield;
                 default failure: return $failure;
             };
+            if (result == nullptr) { return rt::initialization_failed(); }
             return result;
         }
 
         export fn Destroy(rt::texture_view texture_view) -> void | rt::failure {
+            if (texture_view == nullptr) { return; }
             detail::begin_operation() ?? {
                 case void: yield;
                 default failure: return $failure;

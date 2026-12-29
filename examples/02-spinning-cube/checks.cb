@@ -1,16 +1,9 @@
-include <std>;
-include <clib>;
-include "shared/camera.cb";
-include "camera.cb";
-include "mesh.cb";
-include "cube.rtsl";
 import <std::math>;
 import "shared/camera.cb";
 import "camera.cb";
 import "mesh.cb";
 import "cube.rtsl";
 
-include "check_result.cb";
 import "check_result.cb";
 
 fn near(f32 a, f32 b) -> bool {

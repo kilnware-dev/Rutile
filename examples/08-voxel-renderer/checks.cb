@@ -1,16 +1,9 @@
-include <std>;
-include "shared/camera.cb";
-include "camera.cb";
-include <std>;
-include "world.cb";
-include "voxel.rtsl";
 import "world.cb";
 import "shared/camera.cb";
 import "camera.cb";
 import <std::math>;
 import "voxel.rtsl";
 import <std::vector>;
-include "check_result.cb";
 import "check_result.cb";
 
 fn mesh_digest(voxel_vertex* vertices, usize count) -> u64 {

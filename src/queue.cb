@@ -16,10 +16,12 @@ export namespace rt {
                 case void: yield;
                 default failure: return $failure;
             };
+            if (result == nullptr) { return rt::initialization_failed(); }
             return result;
         }
 
         export fn Destroy(rt::queue queue) -> void | rt::failure {
+            if (queue == nullptr) { return; }
             detail::begin_operation() ?? {
                 case void: yield;
                 default failure: return $failure;

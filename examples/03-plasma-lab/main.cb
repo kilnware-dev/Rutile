@@ -4,15 +4,18 @@ include <rutile>;
 include <rutile_ext_swapchain>;
 include <rutile_ext_glfw>;
 include "pixels.cb";
-meta if (concept { typename std::build::Tests; }) {
-    include "checks.cb";
-}
-
 include "shared/backend.cb";
 include "shared/options.cb";
 include "shared/window.cb";
 
+meta if (concept { typename std::build::Tests; }) {
+    include "check_result.cb";
+    include "checks.cb";
+}
+
 import <clib>;
+import <std::memory>;
+import <std::error>;
 import <std::fs>;
 import <std::chrono>;
 import <std::limits>;
@@ -21,7 +24,6 @@ import <std::string_view>;
 import <std::io>;
 import <std::vector>;
 import <std::bytes>;
-import <std::error>;
 import <rutile>;
 import <rutile_ext_swapchain>;
 import <rutile_ext_glfw>;
@@ -48,36 +50,26 @@ fn load_shader(std::string_view path, mut std::vector<std::byte>& bytes) -> bool
 }
 
 class plasma_resources {
-    rt::swapchain swapchain;
-    rt::program program;
-    rt::buffer vertices;
-    rt::texture texture;
-    rt::texture_view view;
-    rt::sampler sampler;
-    rt::queue queue;
-    rt::command_buffer commands;
+    std::unique<rt::swapchain> swapchain;
+    std::unique<rt::program> program;
+    std::unique<rt::buffer> vertices;
+    std::unique<rt::texture> texture;
+    std::unique<rt::texture_view> view;
+    std::unique<rt::sampler> sampler;
+    std::unique<rt::queue> queue;
+    std::unique<rt::command_buffer> commands;
 
     delete fn plasma_resources(plasma_resources& other);
     delete fn plasma_resources(plasma_resources$ other);
 
     fn plasma_resources() {}
 
-    fn ~plasma_resources() {
-        if (this.commands != nullptr) { rt::CommandBuffer::Destroy(this.commands); }
-        if (this.queue != nullptr) { rt::Queue::Destroy(this.queue); }
-        if (this.program != nullptr) { rt::Program::Destroy(this.program); }
-        if (this.sampler != nullptr) { rt::Sampler::Destroy(this.sampler); }
-        if (this.view != nullptr) { rt::TextureView::Destroy(this.view); }
-        if (this.texture != nullptr) { rt::Texture::Destroy(this.texture); }
-        if (this.vertices != nullptr) { rt::Buffer::Destroy(this.vertices); }
-        if (this.swapchain != nullptr) { rt::Swapchain::Destroy(this.swapchain); }
-    }
 }
 
 meta const i32 glfw_mouse_button_left = 0;
 meta const i32 glfw_press = 1;
 
-fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize frame_limit) -> i32 {
+fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize frame_limit) -> void | example_failure {
     f32[24] vertex_data = {
         -1.0,-1.0, 0.0,1.0,
          1.0,-1.0, 1.0,1.0,
@@ -106,7 +98,7 @@ fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize f
     std::vector<u08> pixels;
     @pixels.resize(plasma_bytes) ?? {
         case void: yield;
-        default: return 1;
+        default: return example_error("Render operation failed");
     };
     rt_extent_3d texture_extent;
     texture_extent.width = plasma_width;
@@ -123,62 +115,36 @@ fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize f
     view_range.layer_count = 1;
 
     plasma_resources resources;
-    resources.swapchain = rt::Swapchain::Create();
-    if (!render_ok() || resources.swapchain == nullptr) { return 1; }
-    rtSwapchainBindGLFW(resources.swapchain, window);
-    if (!render_ok()) { return 1; }
+    resources.swapchain = std::unique<rt::swapchain>::make() ?? std::unique<rt::swapchain>;
+    rt::SwapchainBindGLFW(resources.swapchain.get(), window) ?? void;
 
-    resources.program = rt::Program::Create();
-    if (!render_ok() || resources.program == nullptr) { return 1; }
-    rt::Program::SetSource(resources.program, "main", (u08*)shader.data(), shader.size());
-    if (!render_ok()) { return 1; }
-    rt::Program::SetLayout(resources.program, &layout);
-    if (!render_ok()) { return 1; }
-    rt::Program::SetRasterState(resources.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid);
-    if (!render_ok()) { return 1; }
-    rt::Program::Finalize(resources.program);
-    if (!render_ok()) { return 1; }
-    rt::location vertex_binding = rt::Program::InputLocation(resources.program, &attributes[0], 2);
-    if (!render_ok() || vertex_binding == nullptr) { return 1; }
-    rt::location plasma_binding = rt::Program::UniformLocation(resources.program, "plasma");
-    if (!render_ok() || plasma_binding == nullptr) { return 1; }
+    resources.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
+    rt::Program::SetSource(resources.program.get(), "main", (u08*)shader.data(), shader.size()) ?? void;
+    rt::Program::SetLayout(resources.program.get(), &layout) ?? void;
+    rt::Program::SetRasterState(resources.program.get(), rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
+    rt::Program::Finalize(resources.program.get()) ?? void;
+    rt::location vertex_binding = rt::Program::InputLocation(resources.program.get(), &attributes[0], 2) ?? rt::location;
+    if (vertex_binding == nullptr) { return example_error("Missing render resource"); }
+    rt::location plasma_binding = rt::Program::UniformLocation(resources.program.get(), "plasma") ?? rt::location;
+    if (plasma_binding == nullptr) { return example_error("Missing render resource"); }
 
-    resources.vertices = rt::Buffer::Create();
-    if (!render_ok() || resources.vertices == nullptr) { return 1; }
-    rt::Buffer::SetStorage(resources.vertices, rt_memory_type::host_memory, range.size);
-    if (!render_ok()) { return 1; }
-    mut u08* mapped = rt::Buffer::Map(resources.vertices, range);
-    if (mapped == nullptr) {
-        discard render_ok();
-        return 1;
-    }
-    if (!render_ok()) {
-        rt::Buffer::Unmap(resources.vertices);
-        return 1;
-    }
+    resources.vertices = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
+    rt::Buffer::SetStorage(resources.vertices.get(), rt_memory_type::host_memory, range.size) ?? void;
+    mut u08* mapped = rt::Buffer::Map(resources.vertices.get(), range) ?? (mut u08*);
+    if (mapped == nullptr) { return example_error("Buffer mapping returned no storage"); }
     std::bytes::copy(mapped, &vertex_data[0], range.size);
-    rt::Buffer::Unmap(resources.vertices);
-    if (!render_ok()) { return 1; }
+    rt::Buffer::Unmap(resources.vertices.get()) ?? void;
 
-    resources.texture = rt::Texture::Create();
-    if (!render_ok() || resources.texture == nullptr) { return 1; }
-    rt::Texture::SetStorage(resources.texture, rt_texture_type::texture_2d, rt_format::rgba8_unorm, texture_extent, 1);
-    if (!render_ok()) { return 1; }
-    resources.view = rt::TextureView::Create();
-    if (!render_ok() || resources.view == nullptr) { return 1; }
-    rt::TextureView::SetTexture(resources.view, resources.texture, view_range);
-    if (!render_ok()) { return 1; }
-    resources.sampler = rt::Sampler::Create();
-    if (!render_ok() || resources.sampler == nullptr) { return 1; }
-    rt::Sampler::SetFilter(resources.sampler, rt_filter::linear, rt_filter::linear, rt_mip_filter::none);
-    if (!render_ok()) { return 1; }
-    rt::Sampler::SetAddress(resources.sampler, rt_address_mode::clamp, rt_address_mode::clamp, rt_address_mode::clamp);
-    if (!render_ok()) { return 1; }
+    resources.texture = std::unique<rt::texture>::make() ?? std::unique<rt::texture>;
+    rt::Texture::SetStorage(resources.texture.get(), rt_texture_type::texture_2d, rt_format::rgba8_unorm, texture_extent, 1) ?? void;
+    resources.view = std::unique<rt::texture_view>::make() ?? std::unique<rt::texture_view>;
+    rt::TextureView::SetTexture(resources.view.get(), resources.texture.get(), view_range) ?? void;
+    resources.sampler = std::unique<rt::sampler>::make() ?? std::unique<rt::sampler>;
+    rt::Sampler::SetFilter(resources.sampler.get(), rt_filter::linear, rt_filter::linear, rt_mip_filter::none) ?? void;
+    rt::Sampler::SetAddress(resources.sampler.get(), rt_address_mode::clamp, rt_address_mode::clamp, rt_address_mode::clamp) ?? void;
 
-    resources.queue = rt::Queue::Create(rt_queue_capability::graphics);
-    if (!render_ok() || resources.queue == nullptr) { return 1; }
-    resources.commands = rt::CommandBuffer::Create();
-    if (!render_ok() || resources.commands == nullptr) { return 1; }
+    resources.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? std::unique<rt::queue>;
+    resources.commands = std::unique<rt::command_buffer>::make() ?? std::unique<rt::command_buffer>;
 
     rt_access texture_previous;
     texture_previous.stage = rt_stage_flag::stage_none;
@@ -201,15 +167,14 @@ fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize f
         glfwGetFramebufferSize(window, &width, &height);
         if (width <= 0 || height <= 0) { continue; }
         if (width != last_width || height != last_height) {
-            rt::Swapchain::Resize(resources.swapchain, (u32)width, (u32)height);
-            if (!render_ok()) { return 1; }
+            rt::Swapchain::Resize(resources.swapchain.get(), (u32)width, (u32)height) ?? void;
             last_width = width;
             last_height = height;
         }
 
         std::timepoint now = std::monotonic_now();
         i128 elapsed_ns = now.nanoseconds() - start.nanoseconds();
-        if (elapsed_ns < 0 || elapsed_ns > (i128)i64::max) { return 1; }
+        if (elapsed_ns < 0 || elapsed_ns > (i128)i64::max) { return example_error("Elapsed time out of range"); }
         f32 elapsed = (f32)(i64)elapsed_ns / 1000000000.0;
         f32 mouse_x = 0.5;
         f32 mouse_y = 0.5;
@@ -230,77 +195,54 @@ fn render_plasma(mut GLFWwindow* window, std::vector<std::byte>& shader, usize f
             elapsed = (f32)rendered_frames / 60.0;
         }
 
-        rt_swapchain_acquire_result image = rt::Swapchain::Acquire(resources.swapchain);
-        if (!render_ok()) { return 1; }
+        rt_swapchain_acquire_result image = rt::Swapchain::Acquire(resources.swapchain.get()) ?? rt_swapchain_acquire_result;
         if (image.framebuffer == nullptr) {
             last_width = 0;
             last_height = 0;
             continue;
         }
-        rt::texture_view color_view = rt::Framebuffer::ColorView(image.framebuffer, nullptr);
-        if (!render_ok() || color_view == nullptr) { return 1; }
-        rt_extent_3d extent = rt::TextureView::Extent(color_view);
-        if (!render_ok() || extent.width == 0 || extent.height == 0) { return 1; }
-        rt::Queue::Wait(resources.queue, image.timepoint);
-        if (!render_ok()) { return 1; }
+        rt::texture_view color_view = rt::Framebuffer::ColorView(image.framebuffer, nullptr) ?? rt::texture_view;
+        if (color_view == nullptr) { return example_error("Missing render resource"); }
+        rt_extent_3d extent = rt::TextureView::Extent(color_view) ?? rt_extent_3d;
+        if (extent.width == 0 || extent.height == 0) { return example_error("Invalid render extent"); }
+        rt::Queue::Wait(resources.queue.get(), image.timepoint) ?? void;
         update_plasma(@pixels.data(), elapsed, mouse_x, mouse_y, mouse_down);
 
-        rt::CommandBuffer::Begin(resources.commands, rt_command_buffer_mode::command_buffer_primary);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::TextureBarrier(resources.commands, resources.texture, texture_range, texture_previous, transfer_write);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::TextureData(resources.commands, resources.texture, texture_range, pixels.data());
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::TextureBarrier(resources.commands, resources.texture, texture_range, transfer_write, fragment_read);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::BeginRendering(resources.commands, image.framebuffer);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::ClearColor(resources.commands, nullptr, 0.0, 0.0, 0.0, 1.0);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::Clear(resources.commands, rt_clear_flag::color);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::SetViewport(resources.commands, 0, 0, extent.width, extent.height, 0.0, 1.0);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::SetScissor(resources.commands, 0, 0, extent.width, extent.height);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::UseProgram(resources.commands, resources.program);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::BindTexture(resources.commands, plasma_binding, resources.view);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::BindSampler(resources.commands, plasma_binding, resources.sampler);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::SetVertexBuffer(resources.commands, vertex_binding, resources.vertices, range);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::Draw(resources.commands, 6, 0);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::EndRendering(resources.commands);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::End(resources.commands);
-        if (!render_ok()) { return 1; }
+        rt::CommandBuffer::Begin(resources.commands.get(), rt_command_buffer_mode::command_buffer_primary) ?? void;
+        rt::CommandBuffer::TextureBarrier(resources.commands.get(), resources.texture.get(), texture_range, texture_previous, transfer_write) ?? void;
+        rt::CommandBuffer::TextureData(resources.commands.get(), resources.texture.get(), texture_range, pixels.data()) ?? void;
+        rt::CommandBuffer::TextureBarrier(resources.commands.get(), resources.texture.get(), texture_range, transfer_write, fragment_read) ?? void;
+        rt::CommandBuffer::BeginRendering(resources.commands.get(), image.framebuffer) ?? void;
+        rt::CommandBuffer::ClearColor(resources.commands.get(), nullptr, 0.0, 0.0, 0.0, 1.0) ?? void;
+        rt::CommandBuffer::Clear(resources.commands.get(), rt_clear_flag::color) ?? void;
+        rt::CommandBuffer::SetViewport(resources.commands.get(), 0, 0, extent.width, extent.height, 0.0, 1.0) ?? void;
+        rt::CommandBuffer::SetScissor(resources.commands.get(), 0, 0, extent.width, extent.height) ?? void;
+        rt::CommandBuffer::UseProgram(resources.commands.get(), resources.program.get()) ?? void;
+        rt::CommandBuffer::BindTexture(resources.commands.get(), plasma_binding, resources.view.get()) ?? void;
+        rt::CommandBuffer::BindSampler(resources.commands.get(), plasma_binding, resources.sampler.get()) ?? void;
+        rt::CommandBuffer::SetVertexBuffer(resources.commands.get(), vertex_binding, resources.vertices.get(), range) ?? void;
+        rt::CommandBuffer::Draw(resources.commands.get(), 6, 0) ?? void;
+        rt::CommandBuffer::EndRendering(resources.commands.get()) ?? void;
+        rt::CommandBuffer::End(resources.commands.get()) ?? void;
 
-        rt_timepoint rendered = rt::Queue::Submit(resources.queue, resources.commands);
-        if (!render_ok()) { return 1; }
-        rt::Queue::Wait(resources.queue, rendered);
-        if (!render_ok()) { return 1; }
-        rt::CommandBuffer::Reset(resources.commands);
-        if (!render_ok()) { return 1; }
-        rt::Swapchain::Present(resources.swapchain, rendered);
-        if (!render_ok()) { return 1; }
+        rt_timepoint rendered = rt::Queue::Submit(resources.queue.get(), resources.commands.get()) ?? rt::timepoint;
+        rt::Queue::Wait(resources.queue.get(), rendered) ?? void;
+        rt::CommandBuffer::Reset(resources.commands.get()) ?? void;
+        rt::Swapchain::Present(resources.swapchain.get(), rendered) ?? void;
         texture_previous = fragment_read;
         ++rendered_frames;
     }
     if (frame_limit != 0 && rendered_frames != frame_limit) {
-        clib::puts("Window closed before all requested frames were presented");
-        return 1;
+        return example_error("Window closed before all requested frames were presented");
     }
-    return 0;
+    return;
 }
 
 fn main(i32 argc, char** argv) -> i32 {
-    example_options options(std::string_view("examples/03-plasma-lab/plasma.rtslp"));
+    example_options options("examples/03-plasma-lab/plasma.rtslp");
     example_parse_result parsed = parse_example_options(argc, argv, @options);
     if (parsed != example_parse_result::success) {
-        print_example_help(std::string_view("03_plasma_lab"), true);
+        print_example_help("03_plasma_lab", true);
         if (parsed == example_parse_result::help) {
             return 0;
         }
@@ -320,12 +262,17 @@ fn main(i32 argc, char** argv) -> i32 {
     }
 
     presentation_window app;
-    if (!@app.initialize(options.backend, 1280, 720, std::string_view("Rutile 03 Plasma Lab"))) {
-        return 1;
-    }
-    i32 status = render_plasma(app.window, shader, options.frame_limit);
-    if (!@app.finish()) {
-        return 1;
-    }
-    return status;
+    @app.initialize(options.backend, 1280, 720, "Rutile 03 Plasma Lab") ?? {
+        case void: yield;
+        default failure: report_failure(failure); return 1;
+    };
+    render_plasma(app.window, shader, options.frame_limit) ?? {
+        case void: yield;
+        default failure: report_failure(failure); return 1;
+    };
+    @app.finish() ?? {
+        case void: yield;
+        default failure: report_failure(failure); return 1;
+    };
+    return 0;
 }

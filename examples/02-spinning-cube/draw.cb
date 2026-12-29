@@ -1,14 +1,7 @@
-include <clib>;
-include <std>;
-include <rutile>;
-include "mesh.cb";
-include "cube.rtsl";
-include "shared/camera.cb";
-
-include "shared/backend.cb";
-
 import <std::math>;
 import <clib>;
+import <std::memory>;
+import <std::error>;
 import <std::bytes>;
 import <std::numbers>;
 import <std::vector>;
@@ -19,8 +12,8 @@ import "shared/camera.cb";
 import "shared/backend.cb";
 
 export class cube_draw {
-    rt::program program;
-    rt::buffer vertices;
+    std::unique<rt::program> program;
+    std::unique<rt::buffer> vertices;
     rt::location vertex_binding;
     rt::location scene_binding;
     rt_buffer_range range;
@@ -29,25 +22,20 @@ export class cube_draw {
     delete fn cube_draw(cube_draw$ other);
     fn cube_draw() {}
 
-    fn ~cube_draw() {
-        if (this.program != nullptr) { rt::Program::Destroy(this.program); }
-        if (this.vertices != nullptr) { rt::Buffer::Destroy(this.vertices); }
-    }
-
-    fn initialize(mut this, u08* shader, usize shader_size) -> bool {
+    fn initialize(mut this, u08* shader, usize shader_size) -> void | example_failure {
         Point[36] vertex_data;
         fill_cube(&vertex_data[0]);
-        __rtsl_layout_Point shader_layout = Point::__rtsl_layout();
-        rt_vertex_attribute[Point::__rtsl_attribute_count] attributes;
-        if (shader_layout.count != Point::__rtsl_attribute_count) { return false; }
+        rtsl::layout<Point> shader_layout = Point::layout();
+        rt_vertex_attribute[Point::attribute_count] attributes;
+        if (shader_layout.count != Point::attribute_count) { return example_error("Invalid shader layout"); }
         for (usize index = 0; index < shader_layout.count; ++index) {
-            if (!rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
+            attributes[index] = rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
                     shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
-                    shader_layout.attributes[index].location_span, __rtsl_scalar_f32, @attributes[index])) { return false; }
+                    shader_layout.attributes[index].location_span, rtsl::scalar_f32) ?? rt_vertex_attribute;
         }
         rt_vertex_input input;
         input.attributes = &attributes[0];
-        input.attribute_count = Point::__rtsl_attribute_count;
+        input.attribute_count = Point::attribute_count;
         input.stride = shader_layout.stride;
         input.rate = rt_vertex_rate::vertex;
         rt_vertex_layout layout;
@@ -56,50 +44,31 @@ export class cube_draw {
         this.range.offset = 0;
         this.range.size = #sizeof(Point[36]);
 
-        this.program = rt::Program::Create();
-        if (!render_ok() || this.program == nullptr) { return false; }
-        rt::Program::SetSource(this.program, "main", shader, shader_size);
-        if (!render_ok()) { return false; }
-        rt::Program::SetLayout(this.program, &layout);
-        if (!render_ok()) { return false; }
-        rt::Program::SetRasterState(this.program, rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid);
-        if (!render_ok()) { return false; }
-        rt::Program::Finalize(this.program);
-        if (!render_ok()) { return false; }
-        this.vertex_binding = rt::Program::InputLocation(this.program, &attributes[0], Point::__rtsl_attribute_count);
-        if (!render_ok() || this.vertex_binding == nullptr) { return false; }
-        this.scene_binding = rt::Program::UniformLocation(this.program, "scene");
-        if (!render_ok() || this.scene_binding == nullptr) { return false; }
+        this.program = std::unique<rt::program>::make() ?? std::unique<rt::program>;
+        rt::Program::SetSource(this.program.get(), "main", shader, shader_size) ?? void;
+        rt::Program::SetLayout(this.program.get(), &layout) ?? void;
+        rt::Program::SetRasterState(this.program.get(), rt_cull_mode::none, rt_front_face::ccw, rt_fill_mode::solid) ?? void;
+        rt::Program::Finalize(this.program.get()) ?? void;
+        this.vertex_binding = rt::Program::InputLocation(this.program.get(), &attributes[0], Point::attribute_count) ?? rt::location;
+        if (this.vertex_binding == nullptr) { return example_error("Missing render resource"); }
+        this.scene_binding = rt::Program::UniformLocation(this.program.get(), "scene") ?? rt::location;
+        if (this.scene_binding == nullptr) { return example_error("Missing render resource"); }
 
-        this.vertices = rt::Buffer::Create();
-        if (!render_ok() || this.vertices == nullptr) { return false; }
-        rt::Buffer::SetStorage(this.vertices, rt_memory_type::host_memory, this.range.size);
-        if (!render_ok()) { return false; }
-        mut u08* mapped = rt::Buffer::Map(this.vertices, this.range);
-        if (mapped == nullptr) {
-            discard render_ok();
-            return false;
-        }
-        if (!render_ok()) {
-            rt::Buffer::Unmap(this.vertices);
-            return false;
-        }
+        this.vertices = std::unique<rt::buffer>::make() ?? std::unique<rt::buffer>;
+        rt::Buffer::SetStorage(this.vertices.get(), rt_memory_type::host_memory, this.range.size) ?? void;
+        mut u08* mapped = rt::Buffer::Map(this.vertices.get(), this.range) ?? (mut u08*);
+        if (mapped == nullptr) { return example_error("Buffer mapping returned no storage"); }
         std::bytes::copy(mapped, &vertex_data[0], this.range.size);
-        rt::Buffer::Unmap(this.vertices);
-        if (!render_ok()) { return false; }
+        rt::Buffer::Unmap(this.vertices.get()) ?? void;
 
-        return true;
+        return;
     }
 
-    fn record(this, rt::command_buffer commands, std::math::mat4& scene) -> bool {
-        rt::CommandBuffer::UseProgram(commands, this.program);
-        if (!render_ok()) { return false; }
-        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.columns[0].x, #sizeof(std::math::mat4));
-        if (!render_ok()) { return false; }
-        rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices, this.range);
-        if (!render_ok()) { return false; }
-        rt::CommandBuffer::Draw(commands, 36, 0);
-        if (!render_ok()) { return false; }
-        return true;
+    fn record(this, rt::command_buffer commands, std::math::mat4& scene) -> void | example_failure {
+        rt::CommandBuffer::UseProgram(commands, this.program.get()) ?? void;
+        rt::CommandBuffer::SetUniformData(commands, this.scene_binding, (u08*)&scene.columns[0].x, #sizeof(std::math::mat4)) ?? void;
+        rt::CommandBuffer::SetVertexBuffer(commands, this.vertex_binding, this.vertices.get(), this.range) ?? void;
+        rt::CommandBuffer::Draw(commands, 36, 0) ?? void;
+        return;
     }
 }

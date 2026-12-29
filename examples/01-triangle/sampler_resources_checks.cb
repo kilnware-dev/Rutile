@@ -1,49 +1,36 @@
-include <std>;
-include <rutile>;
-include "graphics.cb";
-include "check_result.cb";
-
 import <std::string_view>;
 import <rutile>;
+import <std::memory>;
+import <std::string>;
+import <clib>;
 import "graphics.cb";
 import "check_result.cb";
 
 class sampler_fixture {
-    rt::sampler handle;
+    std::unique<rt::sampler> handle;
 
     fn initialize(mut this) ! test_failure {
-        this.handle = rt::Sampler::Create();
-        expect_rt("Create sampler");
-        expect(this.handle != nullptr, "Sampler handle missing");
+        this.handle = std::unique<rt::sampler>::make() ?? { case std::unique<rt::sampler> value: yield $value; default failure: report_test_failure("Create sampler", failure); raise test_failure(); };
+        expect(this.handle.get() != nullptr, "Sampler handle missing");
     }
 
-    fn ~sampler_fixture() {
-        if (this.handle != nullptr) {
-            rt::Sampler::Destroy(this.handle);
-        }
-    }
 }
 
 #["test"]
 fn sampler_configuration() -> void ! test_failure {
     backend_fixture backend;
     @backend.load("rt_vulkan");
-    expect(std::string_view(rt::GetName()).equals("rt-vulkan"), "Wrong Vulkan backend");
+    std::string_view name = rt::GetName() ?? { case char* value: yield value; default failure: report_test_failure("Query backend name", failure); raise test_failure(); };
+    expect(name.equals("rt-vulkan"), "Wrong Vulkan backend");
     @backend.initialize();
-    {
-        sampler_fixture sampler;
-        @sampler.initialize();
-        rt::Sampler::SetFilter(sampler.handle, rt_filter::linear, rt_filter::linear, rt_mip_filter::none);
-        expect_rt("Set sampler filter");
-        rt::Sampler::SetAddress(sampler.handle, rt_address_mode::clamp, rt_address_mode::clamp, rt_address_mode::clamp);
-        expect_rt("Set sampler address modes");
-        rt::Sampler::SetLod(sampler.handle, 0.0, 0.0, 0.0);
-        expect_rt("Set valid LOD interval");
-        rt::Sampler::SetAnisotropy(sampler.handle, 1.0);
-        expect_rt("Set anisotropy");
-        rt::Sampler::SetLod(sampler.handle, 1.0, 0.0, 0.0);
-        expect(rt::Error() == rt_error::improper_usage, "Reversed LOD interval was accepted");
-    }
+    sampler_fixture sampler;
+    @sampler.initialize();
+    rt::Sampler::SetFilter(sampler.handle.get(), rt_filter::linear, rt_filter::linear, rt_mip_filter::none) ?? { case void: yield; default failure: report_test_failure("Set sampler filter", failure); raise test_failure(); };
+    rt::Sampler::SetAddress(sampler.handle.get(), rt_address_mode::clamp, rt_address_mode::clamp, rt_address_mode::clamp) ?? { case void: yield; default failure: report_test_failure("Set sampler address modes", failure); raise test_failure(); };
+    rt::Sampler::SetLod(sampler.handle.get(), 0.0, 0.0, 0.0) ?? { case void: yield; default failure: report_test_failure("Set valid LOD interval", failure); raise test_failure(); };
+    rt::Sampler::SetAnisotropy(sampler.handle.get(), 1.0) ?? { case void: yield; default failure: report_test_failure("Set anisotropy", failure); raise test_failure(); };
+    rt::Sampler::SetLod(sampler.handle.get(), 1.0, 0.0, 0.0) ?? { case rt::improper_usage: yield; default: clib::puts("Reversed LOD interval was accepted"); raise test_failure(); };
+    discard $sampler;
     @backend.finish();
 }
 
@@ -52,11 +39,9 @@ fn sampler_keeps_device_alive() -> void ! test_failure {
     backend_fixture backend;
     @backend.load("rt_vulkan");
     @backend.initialize();
-    {
-        sampler_fixture sampler;
-        @sampler.initialize();
-        rt::Exit();
-        expect(rt::Error() == rt_error::improper_usage, "Device exited while sampler was live");
-    }
+    sampler_fixture sampler;
+    @sampler.initialize();
+    rt::Exit() ?? { case rt::improper_usage: yield; default: clib::puts("Device exited while sampler was live"); raise test_failure(); };
+    discard $sampler;
     @backend.finish();
 }

@@ -1,11 +1,3 @@
-include <clib>;
-include <std>;
-include <rutile>;
-include "world.cb";
-include "draw.cb";
-include "shared/camera.cb";
-include "camera.cb";
-
 import <std::math>;
 import <clib>;
 import <std::bitfield>;
@@ -16,21 +8,18 @@ import <std::numbers>;
 import <std::string_view>;
 import <std::vector>;
 import <rutile>;
+import <std::memory>;
+import <std::string>;
 import "world.cb";
 import "draw.cb";
 import "shared/camera.cb";
 import "camera.cb";
 
-include "check_result.cb";
-include "graphics.cb";
-include "voxel.rtsl";
-include "shared/shader.cb";
 import "check_result.cb";
 import "graphics.cb";
 import "voxel.rtsl";
 import "shared/shader.cb";
 
-include "image.cb";
 import "image.cb";
 
 meta const usize width = 320;
@@ -114,15 +103,16 @@ fn capture_voxel_scene() -> void ! test_failure {
     voxel_draw water;
     surface_fixture surface;
     @surface.initialize(width, height, true);
-    expect(@terrain.initialize(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false), "Initialize terrain draw");
-    expect(@water.initialize(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true), "Initialize water draw");
+    @terrain.initialize(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false) ?? { case void: yield; default failure: report_test_failure("Initialize terrain draw", failure); raise test_failure(); };
+    @water.initialize(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true) ?? { case void: yield; default failure: report_test_failure("Initialize water draw", failure); raise test_failure(); };
     discard $terrain_mesh;
     discard $water_mesh;
 
     example_camera camera = initial_voxel_camera();
     std::math::mat4 matrix = voxel_scene_matrix(camera, (f32)width / (f32)height);
     std::math::mat4 water_matrix = water_scene_matrix(matrix, 0.0);
-    expect(terrain.update_transform(matrix) && water.update_transform(water_matrix), "Upload voxel transform");
+    terrain.update_transform(matrix) ?? { case void: yield; default failure: report_test_failure("Upload voxel transform", failure); raise test_failure(); };
+    water.update_transform(water_matrix) ?? { case void: yield; default failure: report_test_failure("Upload voxel transform", failure); raise test_failure(); };
 
     std::vector<u08> ground_pixels;
     std::vector<u08> water_pixels;
@@ -132,18 +122,19 @@ fn capture_voxel_scene() -> void ! test_failure {
     @combined.resize(byte_count) ?? { case void: yield; default: raise test_failure(); };
 
     surface.begin(0.54, 0.72, 0.94);
-    expect(terrain.record(surface.commands), "Record terrain-only draw");
+    terrain.record(surface.commands.get()) ?? { case void: yield; default failure: report_test_failure("Record terrain-only draw", failure); raise test_failure(); };
     surface.read_pixels(@ground_pixels.data(), byte_count);
 
     surface.begin(0.54, 0.72, 0.94);
-    expect(water.record(surface.commands), "Record water-only draw");
+    water.record(surface.commands.get()) ?? { case void: yield; default failure: report_test_failure("Record water-only draw", failure); raise test_failure(); };
     surface.read_pixels(@water_pixels.data(), byte_count);
 
     surface.begin(0.54, 0.72, 0.94);
-    expect(terrain.record(surface.commands) && water.record(surface.commands), "Record combined draw");
+    terrain.record(surface.commands.get()) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise test_failure(); };
+    water.record(surface.commands.get()) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise test_failure(); };
     surface.read_pixels(@combined.data(), byte_count);
 
-    save_rgb_image(std::string_view(".build/voxel_pixels.ppm"), combined.data(), width, height);
+    save_rgb_image(".build/voxel_pixels.ppm", combined.data(), width, height);
     expect(verify(ground_pixels.data(), water_pixels.data(), combined.data()),
         "Voxel coverage, depth occlusion or straight alpha compositing");
 }
@@ -152,7 +143,8 @@ fn capture_voxel_scene() -> void ! test_failure {
 fn terrain_and_water_depth_compositing() -> void ! test_failure {
     backend_fixture backend;
     @backend.load("rt_vulkan");
-    expect(std::string_view(rt::GetName()).equals("rt-vulkan"), "Wrong Vulkan backend");
+    std::string_view name = rt::GetName() ?? { case char* value: yield value; default failure: report_test_failure("Query backend name", failure); raise test_failure(); };
+    expect(name.equals("rt-vulkan"), "Wrong Vulkan backend");
     @backend.initialize();
     capture_voxel_scene();
     @backend.finish();

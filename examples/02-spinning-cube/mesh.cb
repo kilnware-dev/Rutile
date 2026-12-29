@@ -1,4 +1,3 @@
-include "cube.rtsl";
 import "cube.rtsl";
 
 // Each face keeps its own normal and color so the six sides remain distinct.
