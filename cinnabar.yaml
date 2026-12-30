@@ -40,8 +40,6 @@ profiles:
 providers:
   - type: directory
     path: ../RTSL/libs
-  - type: directory
-    path: ../libs
 
 interface-generators:
   .rtsl: rtslc
