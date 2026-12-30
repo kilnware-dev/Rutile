@@ -1,4 +1,7 @@
-# Native Windows typed-check migration gate
+# Historical native Windows typed-check migration gate
+
+This record documents an older compiler and test API. Use the current
+[check instructions](README.md) for running tests today.
 
 The migration in `d8cb1c4050b4e7c0abe8e3396c843988d4ae98bf` changes all 39 attributed
 bool wrappers to explicit `void ! rutile_check::test_failure`. Reversing the

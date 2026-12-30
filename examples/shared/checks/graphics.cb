@@ -3,6 +3,7 @@ import <std::memory>;
 import <std::string>;
 import <clib>;
 import <std::string_view>;
+import <test>;
 import "check_result.cb";
 import "shared/backend.cb";
 
@@ -21,11 +22,11 @@ export class backend_suite {
     delete fn backend_suite(backend_suite& other);
     delete fn backend_suite(backend_suite$ other);
 
-    fn backend_suite(char* library) ! test_failure {
+    fn backend_suite(char* library) ! assert_failure {
         expect(!rt::Loaded(), "A previous suite leaked its backend");
         rt::LoadDevelopment(library) ?? {
             case void: yield;
-            default failure: report_test_failure("Could not load requested backend", failure); raise test_failure();
+            default failure: report_test_failure("Could not load requested backend", failure); raise assert_failure();
         };
         this.loaded = true;
         rt::Init(nullptr, 0) ?? {
@@ -34,38 +35,34 @@ export class backend_suite {
                 report_test_failure("Initialize backend without presentation", failure);
                 rt::Unload();
                 this.loaded = false;
-                raise test_failure();
+                raise assert_failure();
         };
         this.initialized = true;
     }
 
-    fn finish(mut this) ! test_failure {
+    fn ~backend_suite() {
+        // A failed teardown cannot leave a valid environment for the next
+        // harness. Destructors cannot raise; report and fail the process
+        // rather than unload a backend with live resources or report success.
         if (this.initialized) {
-            this.initialized = false;
             rt::Exit() ?? {
                 case void: yield;
-                default failure: report_test_failure("Exit backend with no live resources", failure); raise test_failure();
+                default failure: {
+                    report_test_failure("Exit backend with no live resources", failure);
+                    clib::abort();
+                    yield;
+                }
             };
         }
         if (this.loaded) {
             rt::Unload();
-            this.loaded = false;
+            if (rt::Loaded() || rt::GetProcAddress("rtInit") != nullptr) {
+                clib::puts("Unloaded backend retained a function");
+                clib::abort();
+            }
         }
     }
 
-    fn ~backend_suite() {
-        // If a case raises, its resource scopes unwind before the backend.
-        // Do not retry an explicit failed exit.
-        if (this.initialized) {
-            rt::Exit() ?? {
-                case void: yield;
-                default failure: report_test_failure("Exit failed during cleanup", failure); yield;
-            };
-        }
-        if (this.loaded) {
-            rt::Unload();
-        }
-    }
 }
 
 // A reusable offscreen target uses the public Rutile ABI, exactly as the
@@ -83,72 +80,72 @@ export class surface_fixture {
     delete fn surface_fixture(surface_fixture& other);
     delete fn surface_fixture(surface_fixture$ other);
 
-    fn surface_fixture(usize width, usize height, bool with_depth) ! test_failure {
+    fn surface_fixture(usize width, usize height, bool with_depth) ! assert_failure {
         this.extent.width = width;
         this.extent.height = height;
         this.extent.depth = 1;
 
-        this.color = std::unique<rt::texture>::make() ?? { case std::unique<rt::texture> value: yield $value; default failure: report_test_failure("Create color texture", failure); raise test_failure(); };
+        this.color = std::unique<rt::texture>::make() ?? { case std::unique<rt::texture> value: yield $value; default failure: report_test_failure("Create color texture", failure); raise assert_failure(); };
         expect(this.color.get() != nullptr, "Missing color texture");
-        rt::Texture::SetStorage(this.color, rt_texture_type::texture_2d, rt_format::rgba8_unorm, this.extent, 1) ?? { case void: yield; default failure: report_test_failure("Allocate color texture", failure); raise test_failure(); };
-        this.color_view = std::unique<rt::texture_view>::make() ?? { case std::unique<rt::texture_view> value: yield $value; default failure: report_test_failure("Create color view", failure); raise test_failure(); };
+        rt::Texture::SetStorage(this.color, rt_texture_type::texture_2d, rt_format::rgba8_unorm, this.extent, 1) ?? { case void: yield; default failure: report_test_failure("Allocate color texture", failure); raise assert_failure(); };
+        this.color_view = std::unique<rt::texture_view>::make() ?? { case std::unique<rt::texture_view> value: yield $value; default failure: report_test_failure("Create color view", failure); raise assert_failure(); };
         expect(this.color_view.get() != nullptr, "Missing color view");
         rt_texture_subresource_range range;
         range.aspects = rt_texture_aspect_flag::texture_aspect_color;
         range.mip_count = 1;
         range.layer_count = 1;
-        rt::TextureView::SetTexture(this.color_view, this.color, range) ?? { case void: yield; default failure: report_test_failure("Bind color texture", failure); raise test_failure(); };
+        rt::TextureView::SetTexture(this.color_view, this.color, range) ?? { case void: yield; default failure: report_test_failure("Bind color texture", failure); raise assert_failure(); };
 
-        this.framebuffer = std::unique<rt::framebuffer>::make() ?? { case std::unique<rt::framebuffer> value: yield $value; default failure: report_test_failure("Create framebuffer", failure); raise test_failure(); };
+        this.framebuffer = std::unique<rt::framebuffer>::make() ?? { case std::unique<rt::framebuffer> value: yield $value; default failure: report_test_failure("Create framebuffer", failure); raise assert_failure(); };
         expect(this.framebuffer.get() != nullptr, "Missing framebuffer");
-        rt::Framebuffer::SetColorView(this.framebuffer, this.color_view, std::view<rt::location>()) ?? { case void: yield; default failure: report_test_failure("Attach color view", failure); raise test_failure(); };
+        rt::Framebuffer::SetColorView(this.framebuffer, this.color_view, std::view<rt::location>()) ?? { case void: yield; default failure: report_test_failure("Attach color view", failure); raise assert_failure(); };
         if (with_depth) {
-            this.depth = std::unique<rt::texture>::make() ?? { case std::unique<rt::texture> value: yield $value; default failure: report_test_failure("Create depth texture", failure); raise test_failure(); };
+            this.depth = std::unique<rt::texture>::make() ?? { case std::unique<rt::texture> value: yield $value; default failure: report_test_failure("Create depth texture", failure); raise assert_failure(); };
             expect(this.depth.get() != nullptr, "Missing depth texture");
-            rt::Texture::SetStorage(this.depth, rt_texture_type::texture_2d, rt_format::d32_sfloat, this.extent, 1) ?? { case void: yield; default failure: report_test_failure("Allocate depth texture", failure); raise test_failure(); };
-            this.depth_view = std::unique<rt::texture_view>::make() ?? { case std::unique<rt::texture_view> value: yield $value; default failure: report_test_failure("Create depth view", failure); raise test_failure(); };
+            rt::Texture::SetStorage(this.depth, rt_texture_type::texture_2d, rt_format::d32_sfloat, this.extent, 1) ?? { case void: yield; default failure: report_test_failure("Allocate depth texture", failure); raise assert_failure(); };
+            this.depth_view = std::unique<rt::texture_view>::make() ?? { case std::unique<rt::texture_view> value: yield $value; default failure: report_test_failure("Create depth view", failure); raise assert_failure(); };
             expect(this.depth_view.get() != nullptr, "Missing depth view");
             range.aspects = rt_texture_aspect_flag::texture_aspect_depth;
-            rt::TextureView::SetTexture(this.depth_view, this.depth, range) ?? { case void: yield; default failure: report_test_failure("Bind depth texture", failure); raise test_failure(); };
-            rt::Framebuffer::SetDepthView(this.framebuffer, this.depth_view) ?? { case void: yield; default failure: report_test_failure("Attach depth view", failure); raise test_failure(); };
+            rt::TextureView::SetTexture(this.depth_view, this.depth, range) ?? { case void: yield; default failure: report_test_failure("Bind depth texture", failure); raise assert_failure(); };
+            rt::Framebuffer::SetDepthView(this.framebuffer, this.depth_view) ?? { case void: yield; default failure: report_test_failure("Attach depth view", failure); raise assert_failure(); };
         }
 
-        this.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? { case std::unique<rt::queue> value: yield $value; default failure: report_test_failure("Create graphics queue", failure); raise test_failure(); };
+        this.queue = std::unique<rt::queue>::make(rt_queue_capability::graphics) ?? { case std::unique<rt::queue> value: yield $value; default failure: report_test_failure("Create graphics queue", failure); raise assert_failure(); };
         expect(this.queue.get() != nullptr, "Missing queue");
-        this.commands = std::unique<rt::command_buffer>::make() ?? { case std::unique<rt::command_buffer> value: yield $value; default failure: report_test_failure("Create command buffer", failure); raise test_failure(); };
+        this.commands = std::unique<rt::command_buffer>::make() ?? { case std::unique<rt::command_buffer> value: yield $value; default failure: report_test_failure("Create command buffer", failure); raise assert_failure(); };
         expect(this.commands.get() != nullptr, "Missing command buffer");
     }
 
-    fn begin(this, f32 red, f32 green, f32 blue) ! test_failure {
-        rt::CommandBuffer::Begin(this.commands, rt_command_buffer_mode::command_buffer_primary) ?? { case void: yield; default failure: report_test_failure("Begin command buffer", failure); raise test_failure(); };
-        rt::CommandBuffer::BeginRendering(this.commands, this.framebuffer) ?? { case void: yield; default failure: report_test_failure("Begin offscreen rendering", failure); raise test_failure(); };
-        rt::CommandBuffer::ClearColor(this.commands, std::view<rt::location>(), red, green, blue, 1.0) ?? { case void: yield; default failure: report_test_failure("Set clear color", failure); raise test_failure(); };
+    fn begin(this, f32 red, f32 green, f32 blue) ! assert_failure {
+        rt::CommandBuffer::Begin(this.commands, rt_command_buffer_mode::command_buffer_primary) ?? { case void: yield; default failure: report_test_failure("Begin command buffer", failure); raise assert_failure(); };
+        rt::CommandBuffer::BeginRendering(this.commands, this.framebuffer) ?? { case void: yield; default failure: report_test_failure("Begin offscreen rendering", failure); raise assert_failure(); };
+        rt::CommandBuffer::ClearColor(this.commands, std::view<rt::location>(), red, green, blue, 1.0) ?? { case void: yield; default failure: report_test_failure("Set clear color", failure); raise assert_failure(); };
 
         rt_clear_flag flags = rt_clear_flag::color;
         if (this.depth_view.get() != nullptr) {
-            rt::CommandBuffer::ClearDepth(this.commands, 1.0) ?? { case void: yield; default failure: report_test_failure("Set clear depth", failure); raise test_failure(); };
+            rt::CommandBuffer::ClearDepth(this.commands, 1.0) ?? { case void: yield; default failure: report_test_failure("Set clear depth", failure); raise assert_failure(); };
             flags = (rt_clear_flag)((i32)flags | (i32)rt_clear_flag::depth);
         }
-        rt::CommandBuffer::Clear(this.commands, flags) ?? { case void: yield; default failure: report_test_failure("Clear attachments", failure); raise test_failure(); };
-        rt::CommandBuffer::SetViewport(this.commands, 0, 0, this.extent.width, this.extent.height, 0.0, 1.0) ?? { case void: yield; default failure: report_test_failure("Set viewport", failure); raise test_failure(); };
-        rt::CommandBuffer::SetScissor(this.commands, 0, 0, this.extent.width, this.extent.height) ?? { case void: yield; default failure: report_test_failure("Set scissor", failure); raise test_failure(); };
+        rt::CommandBuffer::Clear(this.commands, flags) ?? { case void: yield; default failure: report_test_failure("Clear attachments", failure); raise assert_failure(); };
+        rt::CommandBuffer::SetViewport(this.commands, 0, 0, this.extent.width, this.extent.height, 0.0, 1.0) ?? { case void: yield; default failure: report_test_failure("Set viewport", failure); raise assert_failure(); };
+        rt::CommandBuffer::SetScissor(this.commands, 0, 0, this.extent.width, this.extent.height) ?? { case void: yield; default failure: report_test_failure("Set scissor", failure); raise assert_failure(); };
     }
 
-    fn end_recording(this) ! test_failure {
-        rt::CommandBuffer::EndRendering(this.commands) ?? { case void: yield; default failure: report_test_failure("End rendering", failure); raise test_failure(); };
-        rt::CommandBuffer::End(this.commands) ?? { case void: yield; default failure: report_test_failure("End command buffer", failure); raise test_failure(); };
+    fn end_recording(this) ! assert_failure {
+        rt::CommandBuffer::EndRendering(this.commands) ?? { case void: yield; default failure: report_test_failure("End rendering", failure); raise assert_failure(); };
+        rt::CommandBuffer::End(this.commands) ?? { case void: yield; default failure: report_test_failure("End command buffer", failure); raise assert_failure(); };
     }
 
-    fn submit(this) ! test_failure {
-        rt::timepoint rendered = rt::Queue::Submit(this.queue, this.commands) ?? { case rt::timepoint value: yield value; default failure: report_test_failure("Submit offscreen draw", failure); raise test_failure(); };
+    fn submit(this) ! assert_failure {
+        rt::timepoint rendered = rt::Queue::Submit(this.queue, this.commands) ?? { case rt::timepoint value: yield value; default failure: report_test_failure("Submit offscreen draw", failure); raise assert_failure(); };
         expect((u64)rendered != 0, "Invalid submission timepoint");
-        rt::Timepoint::Wait(rendered) ?? { case void: yield; default failure: report_test_failure("Wait for this submission", failure); raise test_failure(); };
-        bool completed = rt::Timepoint::Reached(rendered) ?? { case bool value: yield value; default failure: report_test_failure("Query submission completion", failure); raise test_failure(); };
+        rt::Timepoint::Wait(rendered) ?? { case void: yield; default failure: report_test_failure("Wait for this submission", failure); raise assert_failure(); };
+        bool completed = rt::Timepoint::Reached(rendered) ?? { case bool value: yield value; default failure: report_test_failure("Query submission completion", failure); raise assert_failure(); };
         expect(completed, "Submission has not completed");
-        rt::CommandBuffer::Reset(this.commands) ?? { case void: yield; default failure: report_test_failure("Reset completed command buffer", failure); raise test_failure(); };
+        rt::CommandBuffer::Reset(this.commands) ?? { case void: yield; default failure: report_test_failure("Reset completed command buffer", failure); raise assert_failure(); };
     }
 
-    fn read_color(this, mut u08* pixels, usize count) ! test_failure {
+    fn read_color(this, mut u08* pixels, usize count) ! assert_failure {
         expect(count == this.extent.width * this.extent.height * 4, "Incorrect RGBA readback size");
         rt_texture_range range;
         range.aspects = rt_texture_aspect_flag::texture_aspect_color;
@@ -158,10 +155,10 @@ export class surface_fixture {
         for (usize index = 0; index < count; ++index) {
             pixels[index] = 0xcd;
         }
-        rt::TextureView::Read(this.color_view, range, pixels, count) ?? { case void: yield; default failure: report_test_failure("Read color pixels", failure); raise test_failure(); };
+        rt::TextureView::Read(this.color_view, range, pixels, count) ?? { case void: yield; default failure: report_test_failure("Read color pixels", failure); raise assert_failure(); };
     }
 
-    fn read_depth(this, mut f32* pixels, usize count) ! test_failure {
+    fn read_depth(this, mut f32* pixels, usize count) ! assert_failure {
         expect(this.depth_view.get() != nullptr, "Offscreen target has no depth attachment");
         expect(count == this.extent.width * this.extent.height, "Incorrect depth readback size");
         rt_texture_range range;
@@ -169,10 +166,10 @@ export class surface_fixture {
         range.mip_count = 1;
         range.layer_count = 1;
         range.extent = this.extent;
-        rt::TextureView::Read(this.depth_view, range, (mut u08*)pixels, count * #sizeof(f32)) ?? { case void: yield; default failure: report_test_failure("Read depth pixels", failure); raise test_failure(); };
+        rt::TextureView::Read(this.depth_view, range, (mut u08*)pixels, count * #sizeof(f32)) ?? { case void: yield; default failure: report_test_failure("Read depth pixels", failure); raise assert_failure(); };
     }
 
-    fn read_pixels(this, mut u08* pixels, usize count) ! test_failure {
+    fn read_pixels(this, mut u08* pixels, usize count) ! assert_failure {
         this.end_recording();
         this.submit();
         this.read_color(pixels, count);

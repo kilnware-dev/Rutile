@@ -2,6 +2,7 @@ import <rutile>;
 import <rutile_internal>;
 import "binding.cb";
 import "slots.cb";
+import <test>;
 import "check_result.cb";
 import "backend_fixture.cb";
 
@@ -11,10 +12,10 @@ fn swapchain_clear() -> bool {
 }
 
 #["test"]
-fn check_swapchain_extension() -> void ! test_failure {
+fn check_swapchain_extension() -> void ! assert_failure {
     rt::rtLoad_EXT_SWAPCHAIN() ?? {
         case rt::no_backend: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     fixture_backend backend;
     @backend.load(&rt::headless_test_backend);
@@ -22,7 +23,7 @@ fn check_swapchain_extension() -> void ! test_failure {
         "Headless fixture exposes a swapchain");
     rt::rtLoad_EXT_SWAPCHAIN() ?? {
         case rt::extension_not_present: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(swapchain_clear(), "Absent extension left published functions");
     @backend.finish();
@@ -32,7 +33,7 @@ fn check_swapchain_extension() -> void ! test_failure {
         rt::GetProcAddress("rtSwapchainPresent") == nullptr, "Fixture is not a partial swapchain");
     rt::rtLoad_EXT_SWAPCHAIN() ?? {
         case rt::extension_not_present: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(swapchain_clear(), "Partial extension published functions");
     u64 version = rt::Version();

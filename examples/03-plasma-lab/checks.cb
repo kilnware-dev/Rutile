@@ -2,6 +2,7 @@ import <std::vector>;
 import <std::error>;
 import "pixels.cb";
 
+import <test>;
 import "check_result.cb";
 
 fn near(u08 sample, i32 expected) -> bool {
@@ -17,10 +18,10 @@ fn color_matches(u08* pixels, usize x, usize y, i32 r, i32 g, i32 b) -> bool {
 class plasma_fixture {
     std::vector<u08> storage;
 
-    fn plasma_fixture() ! test_failure {
+    fn plasma_fixture() ! assert_failure {
         @this.storage.resize(plasma_bytes + 2) ?? {
             case void: yield;
-            default: raise test_failure();
+            default: raise assert_failure();
         };
         @this.storage.data()[0] = 17;
         @this.storage.data()[plasma_bytes + 1] = 23;
@@ -30,14 +31,14 @@ class plasma_fixture {
         return @this.storage.data() + 1;
     }
 
-    fn verify_guards(this) ! test_failure {
+    fn verify_guards(this) ! assert_failure {
         expect(this.storage.data()[0] == 17 && this.storage.data()[plasma_bytes + 1] == 23,
             "Plasma generation wrote beyond the pixel buffer");
     }
 }
 
 #["test"]
-fn plasma_initial_colors() -> void ! test_failure {
+fn plasma_initial_colors() -> void ! assert_failure {
     expect(plasma_bytes == plasma_width * plasma_height * 4, "RGBA texture size must match its dimensions");
     plasma_fixture fixture;
     mut u08* pixels = @fixture.pixels();
@@ -51,7 +52,7 @@ fn plasma_initial_colors() -> void ! test_failure {
 }
 
 #["test"]
-fn plasma_opaque_pixels() -> void ! test_failure {
+fn plasma_opaque_pixels() -> void ! assert_failure {
     plasma_fixture fixture;
     mut u08* pixels = @fixture.pixels();
     update_plasma(pixels, 0.0, 0.5, 0.5, false);
@@ -62,7 +63,7 @@ fn plasma_opaque_pixels() -> void ! test_failure {
 }
 
 #["test"]
-fn plasma_mouse_influence() -> void ! test_failure {
+fn plasma_mouse_influence() -> void ! assert_failure {
     plasma_fixture fixture;
     mut u08* pixels = @fixture.pixels();
     update_plasma(pixels, 0.0, 0.5, 0.5, true);
@@ -72,7 +73,7 @@ fn plasma_mouse_influence() -> void ! test_failure {
 }
 
 #["test"]
-fn plasma_animation() -> void ! test_failure {
+fn plasma_animation() -> void ! assert_failure {
     plasma_fixture fixture;
     mut u08* pixels = @fixture.pixels();
     update_plasma(pixels, 1.25, 0.25, 0.75, false);

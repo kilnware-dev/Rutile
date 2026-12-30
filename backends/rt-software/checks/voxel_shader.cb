@@ -9,6 +9,7 @@ import "interpreter/invocation.cb";
 
 import "shaders/voxel.cb";
 
+import <test>;
 import "check_result.cb";
 
 namespace voxel_shader_checks {
@@ -115,6 +116,6 @@ namespace voxel_shader_checks {
 }
 
 #["test"]
-fn check_voxel_shader() -> void ! test_failure {
+fn check_voxel_shader() -> void ! assert_failure {
     check_status(voxel_shader_checks::exercise(), 0);
 }

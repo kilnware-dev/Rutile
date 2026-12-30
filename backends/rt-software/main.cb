@@ -1,6 +1,7 @@
 include "backend.cb";
 
 meta if (concept { typename std::build::Tests; }) {
+    include <test>;
     include "check_result.cb";
     include "checks/artifact.cb";
     include "shaders/cube.cb";

@@ -11,6 +11,7 @@ import "draw.cb";
 import "shared/camera.cb";
 import "shared/shader.cb";
 import "cube.rtsl";
+import <test>;
 import "check_result.cb";
 import "graphics.cb";
 import "image.cb";
@@ -31,30 +32,30 @@ fn software_sample(u08* color, f32* depth, usize x, usize y, i32 r, i32 g, i32 b
         depth[index] >= expected_depth - 0.00002 && depth[index] <= expected_depth + 0.00002;
 }
 
-fn record_software_cube(surface_fixture& surface, cube_draw& mesh, std::math::mat4 matrix) ! test_failure {
+fn record_software_cube(surface_fixture& surface, cube_draw& mesh, std::math::mat4 matrix) ! assert_failure {
     surface.begin(0.035, 0.045, 0.075);
-    rt::CommandBuffer::UseProgram(surface.commands, mesh.program) ?? { case void: yield; default failure: report_test_failure("Bind software cube program", failure); raise test_failure(); };
+    rt::CommandBuffer::UseProgram(surface.commands, mesh.program) ?? { case void: yield; default failure: report_test_failure("Bind software cube program", failure); raise assert_failure(); };
     rt::CommandBuffer::SetUniformData(surface.commands, mesh.scene_binding,
-        (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4) - #sizeof(f32)) ?? { case rt::improper_usage: yield; default: clib::puts("Undersized uniform was accepted"); raise test_failure(); };
+        (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4) - #sizeof(f32)) ?? { case rt::improper_usage: yield; default: clib::puts("Undersized uniform was accepted"); raise assert_failure(); };
     rt::CommandBuffer::SetUniformData(surface.commands, mesh.scene_binding,
-        (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4)) ?? { case void: yield; default failure: report_test_failure("Set scene uniform", failure); raise test_failure(); };
+        (u08*)&matrix.columns[0].x, #sizeof(std::math::mat4)) ?? { case void: yield; default failure: report_test_failure("Set scene uniform", failure); raise assert_failure(); };
     // Command recording must own the copied uniform, not the caller's storage.
     for (usize index = 0; index < 16; ++index) {
         set_matrix_lane(@matrix, index / 4, index % 4, 0.0);
     }
-    rt::CommandBuffer::SetVertexBuffer(surface.commands, mesh.vertex_binding, mesh.vertices, mesh.range) ?? { case void: yield; default failure: report_test_failure("Bind software cube vertices", failure); raise test_failure(); };
-    rt::CommandBuffer::Draw(surface.commands, 36, 0) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise test_failure(); };
+    rt::CommandBuffer::SetVertexBuffer(surface.commands, mesh.vertex_binding, mesh.vertices, mesh.range) ?? { case void: yield; default failure: report_test_failure("Bind software cube vertices", failure); raise assert_failure(); };
+    rt::CommandBuffer::Draw(surface.commands, 36, 0) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise assert_failure(); };
     surface.end_recording();
 }
 
-fn check_software_cube_frames() ! test_failure {
-    surface_fixture surface(software_width, software_height, true) ?? { default: raise test_failure(); };
-    cube_draw mesh(&bytes[0], shader_byte_count(bytes)) ?? { default failure: report_test_failure("Initialize software cube", failure); raise test_failure(); };
+fn check_software_cube_frames() ! assert_failure {
+    surface_fixture surface(software_width, software_height, true) ?? { default: raise assert_failure(); };
+    cube_draw mesh(&bytes[0], shader_byte_count(bytes)) ?? { default failure: report_test_failure("Initialize software cube", failure); raise assert_failure(); };
 
     std::vector<u08> rgba;
     std::vector<f32> depths;
-    @rgba.resize(software_pixels * 4) ?? { case void: yield; default: raise test_failure(); };
-    @depths.resize(software_pixels) ?? { case void: yield; default: raise test_failure(); };
+    @rgba.resize(software_pixels * 4) ?? { case void: yield; default: raise assert_failure(); };
+    @depths.resize(software_pixels) ?? { case void: yield; default: raise assert_failure(); };
     example_camera camera = initial_camera();
 
     // Independent analytical intersections against the original cube faces.
@@ -65,7 +66,7 @@ fn check_software_cube_frames() ! test_failure {
         }
         std::math::mat4 scene = scene_matrix(camera, 1.0, time);
         record_software_cube(surface, mesh, scene);
-        rt::Framebuffer::SetDepthView(surface.framebuffer, std::view<rt::texture_view>()) ?? { case rt::improper_usage: yield; default: clib::puts("Detached a recorded framebuffer attachment"); raise test_failure(); };
+        rt::Framebuffer::SetDepthView(surface.framebuffer, std::view<rt::texture_view>()) ?? { case rt::improper_usage: yield; default: clib::puts("Detached a recorded framebuffer attachment"); raise assert_failure(); };
 
         surface.submit();
         surface.read_color(@rgba.data(), rgba.size());
@@ -92,15 +93,15 @@ fn check_software_cube_frames() ! test_failure {
     record_software_cube(surface, mesh, final_scene);
     rt::timepoint finished = rt::Queue::Submit(surface.queue, surface.commands) ?? {
         case rt::timepoint value: yield value;
-        default failure: report_test_failure("Submit final cube frame", failure); raise test_failure();
+        default failure: report_test_failure("Submit final cube frame", failure); raise assert_failure();
     };
     @surface.depth.reset() ?? {
         case void: yield;
-        default failure: report_test_failure("Release depth texture owner", failure); raise test_failure();
+        default failure: report_test_failure("Release depth texture owner", failure); raise assert_failure();
     };
     rt::Timepoint::Wait(finished) ?? {
         case void: yield;
-        default failure: report_test_failure("Wait for accepted submission after owner destruction", failure); raise test_failure();
+        default failure: report_test_failure("Wait for accepted submission after owner destruction", failure); raise assert_failure();
     };
     surface.read_color(@rgba.data(), rgba.size());
     usize center = (64 * software_width + 64) * 4;
@@ -109,49 +110,49 @@ fn check_software_cube_frames() ! test_failure {
         "Previously submitted draw did not complete after texture owner destruction");
     rt::CommandBuffer::Reset(surface.commands) ?? {
         case void: yield;
-        default failure: report_test_failure("Reset accepted submission", failure); raise test_failure();
+        default failure: report_test_failure("Reset accepted submission", failure); raise assert_failure();
     };
     rt::TextureView::Extent(surface.depth_view) ?? {
         case rt::improper_usage: yield;
-        default: clib::puts("Destroyed texture left its view usable"); raise test_failure();
+        default: clib::puts("Destroyed texture left its view usable"); raise assert_failure();
     };
     rt::CommandBuffer::Begin(surface.commands, rt_command_buffer_mode::command_buffer_primary) ?? {
         case void: yield;
-        default failure: report_test_failure("Begin new command recording", failure); raise test_failure();
+        default failure: report_test_failure("Begin new command recording", failure); raise assert_failure();
     };
     rt::CommandBuffer::BeginRendering(surface.commands, surface.framebuffer) ?? {
         case rt::improper_usage: yield;
-        default: clib::puts("Framebuffer accepted new rendering with an invalid depth view"); raise test_failure();
+        default: clib::puts("Framebuffer accepted new rendering with an invalid depth view"); raise assert_failure();
     };
     rt::CommandBuffer::End(surface.commands) ?? {
         case void: yield;
-        default failure: report_test_failure("End rejected rendering recording", failure); raise test_failure();
+        default failure: report_test_failure("End rejected rendering recording", failure); raise assert_failure();
     };
     rt::CommandBuffer::Reset(surface.commands) ?? {
         case void: yield;
-        default failure: report_test_failure("Reset rejected rendering recording", failure); raise test_failure();
+        default failure: report_test_failure("Reset rejected rendering recording", failure); raise assert_failure();
     };
     @surface.depth_view.reset() ?? {
         case void: yield;
-        default failure: report_test_failure("Destroy invalid surviving depth view", failure); raise test_failure();
+        default failure: report_test_failure("Destroy invalid surviving depth view", failure); raise assert_failure();
     };
 
 }
 
-fn check_clipped_software_cube() ! test_failure {
-    surface_fixture surface(software_width, software_height, true) ?? { default: raise test_failure(); };
-    cube_draw mesh(&bytes[0], shader_byte_count(bytes)) ?? { default failure: report_test_failure("Initialize clipped software cube", failure); raise test_failure(); };
+fn check_clipped_software_cube() ! assert_failure {
+    surface_fixture surface(software_width, software_height, true) ?? { default: raise assert_failure(); };
+    cube_draw mesh(&bytes[0], shader_byte_count(bytes)) ?? { default failure: report_test_failure("Initialize clipped software cube", failure); raise assert_failure(); };
 
     example_camera camera = initial_camera();
     std::math::mat4 outside = scene_matrix(camera, 1.0, 0.0);
     outside.columns[0].x = 100.0;
     record_software_cube(surface, mesh, outside);
-    rt::Queue::Submit(surface.queue, surface.commands) ?? { case rt::feature_not_supported: yield; default: clib::puts("Clipping is not supported by this software slice"); raise test_failure(); };
+    rt::Queue::Submit(surface.queue, surface.commands) ?? { case rt::feature_not_supported: yield; default: clib::puts("Clipping is not supported by this software slice"); raise assert_failure(); };
 
     std::vector<u08> rgba;
     std::vector<f32> depths;
-    @rgba.resize(software_pixels * 4) ?? { case void: yield; default: raise test_failure(); };
-    @depths.resize(software_pixels) ?? { case void: yield; default: raise test_failure(); };
+    @rgba.resize(software_pixels * 4) ?? { case void: yield; default: raise assert_failure(); };
+    @depths.resize(software_pixels) ?? { case void: yield; default: raise assert_failure(); };
     surface.read_color(@rgba.data(), rgba.size());
     surface.read_depth(@depths.data(), depths.size());
     for (usize index = 0; index < depths.size(); ++index) {
@@ -161,11 +162,23 @@ fn check_clipped_software_cube() ! test_failure {
     }
 }
 
-#["test"]
-fn software_cube_rendering_and_clipping() -> void ! test_failure {
-    backend_suite backend("rt_software") ?? { default: raise test_failure(); };
-    expect(rt::GetName() == "rt-software", "Wrong software backend");
-    check_software_cube_frames();
-    check_clipped_software_cube();
-    @backend.finish();
+#[ "test": "Software cube" ]
+class cube_software_harness {
+    backend_suite backend;
+
+    fn cube_software_harness() ! assert_failure : this.backend = backend_suite("rt_software") {
+        expect(rt::GetName() == "rt-software", "Wrong rt-software backend");
+    }
+
+    fn ~cube_software_harness() {}
+
+    #[ "test": "rendering and retirement" ]
+    fn rendering(this) ! assert_failure {
+        check_software_cube_frames();
+    }
+
+    #[ "test": "clipping" ]
+    fn clipping(this) ! assert_failure {
+        check_clipped_software_cube();
+    }
 }

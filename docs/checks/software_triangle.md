@@ -1,6 +1,6 @@
 # Private triangle reference
 
-Run `check rt_software` in the Crucible shell with the debug profile. Its shader fixtures are linked directly from
+Run `test rt_software` in the Crucible shell with the debug profile. Its shader fixtures are linked directly from
 source during the build. The embedded checks execute the real linked
 vertex and fragment instructions and use the private rasterizer to interpolate
 vertex colors. `.build/software_reference.ppm` retains the ASCII PPM reference.

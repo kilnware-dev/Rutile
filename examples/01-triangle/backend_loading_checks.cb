@@ -1,11 +1,12 @@
 import <rutile>;
+import <test>;
 import "check_result.cb";
 
-export fn verify_loaded_backend_symbols() ! test_failure {
+export fn verify_loaded_backend_symbols() ! assert_failure {
     expect(rt::Loaded() && rt::GetProcAddress("rtInit") != nullptr, "Missing required symbol");
     expect(rt::GetProcAddress("not_a_rutile_function") == nullptr, "Unknown symbol resolved");
 }
 
-export fn verify_unloaded_backend_symbols() ! test_failure {
+export fn verify_unloaded_backend_symbols() ! assert_failure {
     expect(!rt::Loaded() && rt::GetProcAddress("rtInit") == nullptr, "Unloaded backend retained a function");
 }

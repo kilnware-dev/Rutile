@@ -2,21 +2,22 @@ import <rutile>;
 import <rutile_internal>;
 import <rutile_ext_swapchain>;
 import "binding.cb";
+import <test>;
 import "check_result.cb";
 import "backend_fixture.cb";
 
 #["test"]
-fn check_desktop_extension() -> void ! test_failure {
+fn check_desktop_extension() -> void ! assert_failure {
     rt::rtLoad_EXT_DESKTOP() ?? {
         case rt::no_backend: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(rtSwapchainBindDesktop == nullptr, "Desktop loaded without a backend");
     fixture_backend backend;
     @backend.load(&rt::headless_test_backend);
     rt::rtLoad_EXT_DESKTOP() ?? {
         case rt::extension_not_present: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(rtSwapchainBindDesktop == nullptr, "Headless backend provides desktop binding");
     @backend.finish();
@@ -24,7 +25,7 @@ fn check_desktop_extension() -> void ! test_failure {
     @backend.load(&rt::presentation_test_backend);
     rt::rtLoad_EXT_DESKTOP() ?? {
         case rt::extension_not_present: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load swapchain");
     expect(rt::rtLoad_EXT_DESKTOP() ?? { case void: yield true; default: yield false; }, "Load desktop extension");
@@ -32,7 +33,7 @@ fn check_desktop_extension() -> void ! test_failure {
     expect(rtSwapchainBindDesktop != nullptr, "Desktop binding not published");
     rt::rtUnload_EXT_SWAPCHAIN() ?? {
         case rt::improper_usage: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     rt::rtUnload_EXT_DESKTOP();
     rt::rtUnload_EXT_DESKTOP();

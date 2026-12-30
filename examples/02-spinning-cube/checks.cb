@@ -4,6 +4,7 @@ import "camera.cb";
 import "mesh.cb";
 import "cube.rtsl";
 
+import <test>;
 import "check_result.cb";
 
 fn near(f32 a, f32 b) -> bool {
@@ -11,7 +12,7 @@ fn near(f32 a, f32 b) -> bool {
 }
 
 #["test"]
-fn cube_projection_depth() -> void ! test_failure {
+fn cube_projection_depth() -> void ! assert_failure {
     expect(#sizeof(std::math::mat4) == 64, "Matrix uniform must have sixteen f32 lanes");
     std::math::mat4 projection = perspective_matrix(16.0 / 9.0, 1.73205080757, 0.1, 100.0);
     f32 near_depth = (projection.columns[2].z * -0.1 + projection.columns[3].z) / 0.1;
@@ -20,7 +21,7 @@ fn cube_projection_depth() -> void ! test_failure {
 }
 
 #["test"]
-fn cube_rotation_and_camera() -> void ! test_failure {
+fn cube_rotation_and_camera() -> void ! assert_failure {
     example_camera camera = initial_camera();
     std::math::mat4 initial = scene_matrix(camera, 16.0 / 9.0, 0.0);
     // At time zero, the origin is in the image center, four units from
@@ -40,7 +41,7 @@ fn cube_rotation_and_camera() -> void ! test_failure {
 }
 
 #["test"]
-fn cube_mesh_faces() -> void ! test_failure {
+fn cube_mesh_faces() -> void ! assert_failure {
     Point[36] vertices;
     fill_cube(&vertices[0]);
     for (usize face = 0; face < 6; ++face) {

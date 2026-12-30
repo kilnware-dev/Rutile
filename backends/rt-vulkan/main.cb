@@ -23,6 +23,7 @@ include "transpiler/main.cb";
 include "vk/vulkan.cb";
 
 meta if (concept { typename std::build::Tests; }) {
+    include <test>;
     include "check_result.cb";
     include "shared/shader.cb";
     include "shaders/cube.cb";

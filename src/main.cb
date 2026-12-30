@@ -23,6 +23,7 @@ meta if (concept { typename std::build::Tests; }) {
     include "api/swapchain.cb";
     include "api/glfw.cb";
     include "detail/test_backend.cb";
+    include <test>;
     include "check_result.cb";
     include "checks/backend_loading.cb";
 }

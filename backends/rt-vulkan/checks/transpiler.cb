@@ -12,6 +12,7 @@ import "shaders/cube.cb";
 import "shaders/selection.cb";
 import "shaders/multi.cb";
 import "shaders/voxel_operations.cb";
+import <test>;
 import "check_result.cb";
 
 namespace transpiler_checks {
@@ -108,7 +109,7 @@ namespace transpiler_checks {
 }
 
 #["test"]
-fn check_transpiler_cube() -> void ! test_failure {
+fn check_transpiler_cube() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(cube_shader_fixture(),
@@ -117,7 +118,7 @@ fn check_transpiler_cube() -> void ! test_failure {
 }
 
 #["test"]
-fn check_transpiler_selection() -> void ! test_failure {
+fn check_transpiler_selection() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(selection_shader_fixture(),
@@ -126,7 +127,7 @@ fn check_transpiler_selection() -> void ! test_failure {
 }
 
 #["test"]
-fn check_transpiler_backward() -> void ! test_failure {
+fn check_transpiler_backward() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(selection_shader_fixture(),
@@ -135,7 +136,7 @@ fn check_transpiler_backward() -> void ! test_failure {
 }
 
 #["test"]
-fn check_transpiler_merge_value() -> void ! test_failure {
+fn check_transpiler_merge_value() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(selection_shader_fixture(),
@@ -144,7 +145,7 @@ fn check_transpiler_merge_value() -> void ! test_failure {
 }
 
 #["test"]
-fn check_transpiler_multi_terrain() -> void ! test_failure {
+fn check_transpiler_multi_terrain() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(multi_shader_fixture(),
@@ -153,7 +154,7 @@ fn check_transpiler_multi_terrain() -> void ! test_failure {
 }
 
 #["test"]
-fn check_transpiler_multi_water() -> void ! test_failure {
+fn check_transpiler_multi_water() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(multi_shader_fixture(),
@@ -162,7 +163,7 @@ fn check_transpiler_multi_water() -> void ! test_failure {
 }
 
 #["test"]
-fn check_transpiler_multi_missing() -> void ! test_failure {
+fn check_transpiler_multi_missing() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(multi_shader_fixture(),
@@ -171,7 +172,7 @@ fn check_transpiler_multi_missing() -> void ! test_failure {
 }
 
 #["test"]
-fn check_transpiler_voxel_terrain() -> void ! test_failure {
+fn check_transpiler_voxel_terrain() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(voxel_operations_shader_fixture(),
@@ -180,7 +181,7 @@ fn check_transpiler_voxel_terrain() -> void ! test_failure {
 }
 
 #["test"]
-fn check_transpiler_voxel_water() -> void ! test_failure {
+fn check_transpiler_voxel_water() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     check_status(transpiler_checks::exercise(voxel_operations_shader_fixture(),

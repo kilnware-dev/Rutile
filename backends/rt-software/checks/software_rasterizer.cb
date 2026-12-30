@@ -4,6 +4,7 @@ import "interpreter/reader.cb";
 import "interpreter/module.cb";
 import "interpreter/raster.cb";
 
+import <test>;
 import "check_result.cb";
 import "shaders/fragment.cb";
 
@@ -94,6 +95,6 @@ namespace software_rasterizer_checks {
 }
 
 #["test"]
-fn check_software_rasterizer() -> void ! test_failure {
+fn check_software_rasterizer() -> void ! assert_failure {
     check_status(software_rasterizer_checks::exercise(), 0);
 }

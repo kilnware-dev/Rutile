@@ -1,21 +1,33 @@
 # Rutile checks
 
 The production shared libraries and existing examples contain ordinary
-`#["test"] fn() -> void ! test_failure` tests. The debug profile includes them
+`#["test"] fn() ! assert_failure` tests using `include <test>` and
+`import <test>`. The debug profile includes them
 by default; release excludes them, and `release-tests` opts in at O2. Tests never
 change the normal executable entry point. Run these commands in the Crucible
 shell from the project root with the current `rtslc` configured:
 
 ```text
-check rutile
-check rutile_ext_swapchain
-check rt_vulkan
-check rt_software
-check 01_triangle
-check 02_spinning_cube
-check plasma_lab
-check 08_voxel_renderer
+test rutile
+test rutile_ext_swapchain
+test rutile_ext_glfw
+test rutile_ext_desktop
+test rt_vulkan
+test rt_software
+test 01_triangle
+test 02_spinning_cube
+test plasma_lab
+test 08_voxel_renderer
 ```
+
+`check <target>` only validates source. `test <target>` builds the selected
+target when needed and runs its native tests; no per-test executable is
+created.
+
+Example integration harnesses load and initialize their backend once, run
+serial leaves against a const `this` reference, and unload during teardown.
+Each leaf owns its drawing resources; the nested Vulkan sampler harness takes a
+const reference to its enclosing triangle harness.
 
 Shared test source lives with the code it exercises: `src/checks`,
 `backends/rt-*/checks`, and `examples/shared/checks`. The active backend and

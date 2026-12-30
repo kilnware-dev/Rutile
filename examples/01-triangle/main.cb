@@ -10,6 +10,7 @@ include "shared/options.cb";
 include "shared/window.cb";
 
 meta if (concept { typename std::build::Tests; }) {
+    include <test>;
     include "check_result.cb";
     include "graphics.cb";
     include "pixel_checks.cb";

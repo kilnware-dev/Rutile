@@ -16,6 +16,7 @@ import "program.cb";
 import "artifact.cb";
 import "shaders/triangle.cb";
 
+import <test>;
 import "check_result.cb";
 
 namespace software_draw_checks {
@@ -199,6 +200,6 @@ namespace software_draw_checks {
 }
 
 #["test"]
-fn check_software_draw() -> void ! test_failure {
+fn check_software_draw() -> void ! assert_failure {
     check_status(software_draw_checks::exercise(), 0);
 }

@@ -2,6 +2,7 @@ import <rutile>;
 import <rutile_internal>;
 import <rutile_ext_swapchain>;
 import "glfw.cb";
+import <test>;
 import "check_result.cb";
 import "backend_fixture.cb";
 
@@ -10,16 +11,16 @@ fn glfw_clear() -> bool {
 }
 
 #["test"]
-fn check_glfw_extension() -> void ! test_failure {
+fn check_glfw_extension() -> void ! assert_failure {
     rt::rtLoad_EXT_GLFW() ?? {
         case rt::no_backend: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     fixture_backend backend;
     @backend.load(&rt::headless_test_backend);
     rt::rtLoad_EXT_GLFW() ?? {
         case rt::extension_not_present: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(glfw_clear(), "Unavailable GLFW extension left published functions");
     @backend.finish();
@@ -27,7 +28,7 @@ fn check_glfw_extension() -> void ! test_failure {
     @backend.load(&rt::presentation_test_backend);
     rt::rtLoad_EXT_GLFW() ?? {
         case rt::extension_not_present: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(glfw_clear(), "GLFW loaded before swapchain");
     expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load swapchain");
@@ -37,7 +38,7 @@ fn check_glfw_extension() -> void ! test_failure {
     expect(!glfw_clear(), "GLFW failed to publish functions");
     rt::rtUnload_EXT_SWAPCHAIN() ?? {
         case rt::improper_usage: yield;
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(rtSwapchainCreate != nullptr, "Swapchain unloaded while GLFW uses it");
     rt::rtUnload_EXT_GLFW();

@@ -6,6 +6,7 @@ import "interpreter/reader.cb";
 import "interpreter/module.cb";
 import "interpreter/invocation.cb";
 
+import <test>;
 import "check_result.cb";
 import "shaders/fragment.cb";
 import "shaders/helpers.cb";
@@ -248,6 +249,6 @@ namespace software_interpreter_checks {
 }
 
 #["test"]
-fn check_software_interpreter() -> void ! test_failure {
+fn check_software_interpreter() -> void ! assert_failure {
     check_status(software_interpreter_checks::exercise(), 0);
 }

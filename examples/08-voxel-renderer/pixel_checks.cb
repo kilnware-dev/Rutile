@@ -15,6 +15,7 @@ import "draw.cb";
 import "shared/camera.cb";
 import "camera.cb";
 
+import <test>;
 import "check_result.cb";
 import "graphics.cb";
 import "voxel.rtsl";
@@ -94,40 +95,40 @@ fn verify(u08* ground, u08* water, u08* scene) -> bool {
         green_faces > 100 && visible_water > 10 && hidden_water > 10 && blended_terrain > 10;
 }
 
-fn capture_voxel_scene() -> void ! test_failure {
-    var terrain_mesh = build_world_mesh() ?? { default: raise test_failure(); };
-    var water_mesh = build_water_mesh() ?? { default: raise test_failure(); };
+fn capture_voxel_scene() -> void ! assert_failure {
+    var terrain_mesh = build_world_mesh() ?? { default: raise assert_failure(); };
+    var water_mesh = build_water_mesh() ?? { default: raise assert_failure(); };
     expect(terrain_mesh.size() != 0 && water_mesh.size() != 0, "Missing generated voxel meshes");
-    surface_fixture surface(width, height, true) ?? { default: raise test_failure(); };
-    voxel_draw terrain(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false) ?? { default failure: report_test_failure("Initialize terrain draw", failure); raise test_failure(); };
-    voxel_draw water(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true) ?? { default failure: report_test_failure("Initialize water draw", failure); raise test_failure(); };
+    surface_fixture surface(width, height, true) ?? { default: raise assert_failure(); };
+    voxel_draw terrain(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false) ?? { default failure: report_test_failure("Initialize terrain draw", failure); raise assert_failure(); };
+    voxel_draw water(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true) ?? { default failure: report_test_failure("Initialize water draw", failure); raise assert_failure(); };
     discard $terrain_mesh;
     discard $water_mesh;
 
     example_camera camera = initial_voxel_camera();
     std::math::mat4 matrix = voxel_scene_matrix(camera, (f32)width / (f32)height);
     std::math::mat4 water_matrix = water_scene_matrix(matrix, 0.0);
-    terrain.update_transform(matrix) ?? { case void: yield; default failure: report_test_failure("Upload voxel transform", failure); raise test_failure(); };
-    water.update_transform(water_matrix) ?? { case void: yield; default failure: report_test_failure("Upload voxel transform", failure); raise test_failure(); };
+    terrain.update_transform(matrix) ?? { case void: yield; default failure: report_test_failure("Upload voxel transform", failure); raise assert_failure(); };
+    water.update_transform(water_matrix) ?? { case void: yield; default failure: report_test_failure("Upload voxel transform", failure); raise assert_failure(); };
 
     std::vector<u08> ground_pixels;
     std::vector<u08> water_pixels;
     std::vector<u08> combined;
-    @ground_pixels.resize(byte_count) ?? { case void: yield; default: raise test_failure(); };
-    @water_pixels.resize(byte_count) ?? { case void: yield; default: raise test_failure(); };
-    @combined.resize(byte_count) ?? { case void: yield; default: raise test_failure(); };
+    @ground_pixels.resize(byte_count) ?? { case void: yield; default: raise assert_failure(); };
+    @water_pixels.resize(byte_count) ?? { case void: yield; default: raise assert_failure(); };
+    @combined.resize(byte_count) ?? { case void: yield; default: raise assert_failure(); };
 
     surface.begin(0.54, 0.72, 0.94);
-    terrain.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record terrain-only draw", failure); raise test_failure(); };
+    terrain.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record terrain-only draw", failure); raise assert_failure(); };
     surface.read_pixels(@ground_pixels.data(), byte_count);
 
     surface.begin(0.54, 0.72, 0.94);
-    water.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record water-only draw", failure); raise test_failure(); };
+    water.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record water-only draw", failure); raise assert_failure(); };
     surface.read_pixels(@water_pixels.data(), byte_count);
 
     surface.begin(0.54, 0.72, 0.94);
-    terrain.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise test_failure(); };
-    water.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise test_failure(); };
+    terrain.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise assert_failure(); };
+    water.record(surface.commands) ?? { case void: yield; default failure: report_test_failure("Record combined draw", failure); raise assert_failure(); };
     surface.read_pixels(@combined.data(), byte_count);
 
     save_rgb_image(".build/voxel_pixels.ppm", combined.data(), width, height);
@@ -135,10 +136,18 @@ fn capture_voxel_scene() -> void ! test_failure {
         "Voxel coverage, depth occlusion or straight alpha compositing");
 }
 
-#["test"]
-fn terrain_and_water_depth_compositing() -> void ! test_failure {
-    backend_suite backend("rt_vulkan") ?? { default: raise test_failure(); };
-    expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
-    capture_voxel_scene();
-    @backend.finish();
+#[ "test": "Vulkan voxel" ]
+class voxel_vulkan_harness {
+    backend_suite backend;
+
+    fn voxel_vulkan_harness() ! assert_failure : this.backend = backend_suite("rt_vulkan") {
+        expect(rt::GetName() == "rt-vulkan", "Wrong rt-vulkan backend");
+    }
+
+    fn ~voxel_vulkan_harness() {}
+
+    #[ "test": "terrain and water depth compositing" ]
+    fn composition(this) ! assert_failure {
+        capture_voxel_scene();
+    }
 }

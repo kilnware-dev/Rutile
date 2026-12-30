@@ -28,6 +28,7 @@ import "resource/command_buffer/draw.cb";
 import "vk/vulkan.cb";
 
 import "shaders/cube.cb";
+import <test>;
 import "check_result.cb";
 
 namespace multidraw_checks {
@@ -385,7 +386,7 @@ namespace multidraw_checks {
 }
 
 #["test"]
-fn check_multidraw() -> void ! test_failure {
+fn check_multidraw() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
     rt_status = rt_failure_info(rt_error::success, std::string_view());

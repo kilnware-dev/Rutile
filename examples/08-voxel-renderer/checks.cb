@@ -4,6 +4,7 @@ import "camera.cb";
 import <std::math>;
 import "voxel.rtsl";
 import <std::vector>;
+import <test>;
 import "check_result.cb";
 
 fn mesh_digest(voxel_vertex* vertices, usize count) -> u64 {
@@ -34,9 +35,9 @@ fn face_constant(voxel_vertex* vertices) -> bool {
 }
 
 #["test"]
-fn world_mesh_reference() -> void ! test_failure {
+fn world_mesh_reference() -> void ! assert_failure {
     var terrain_mesh = build_world_mesh() ?? {
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(terrain_mesh.size() == 302928, "Terrain vertex count differs from the original");
     expect(#sizeof(voxel_vertex) == 14 * #sizeof(f32), "RTSL vertex layout mismatch");
@@ -48,9 +49,9 @@ fn world_mesh_reference() -> void ! test_failure {
 }
 
 #["test"]
-fn water_mesh_reference() -> void ! test_failure {
+fn water_mesh_reference() -> void ! assert_failure {
     var water_mesh = build_water_mesh() ?? {
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(water_mesh.size() == 9270, "Water vertex count differs from the original");
     voxel_vertex* vertices = water_mesh.data();
@@ -60,9 +61,9 @@ fn water_mesh_reference() -> void ! test_failure {
 }
 
 #["test"]
-fn world_faces_have_constant_attributes() -> void ! test_failure {
+fn world_faces_have_constant_attributes() -> void ! assert_failure {
     var terrain_mesh = build_world_mesh() ?? {
-        default: raise test_failure();
+        default: raise assert_failure();
     };
     expect(terrain_mesh.size() % 6 == 0, "Incomplete voxel face");
     voxel_vertex* vertices = terrain_mesh.data();
@@ -76,7 +77,7 @@ fn voxel_near(f32 a, f32 b) -> bool {
 }
 
 #["test"]
-fn voxel_camera_ground_motion() -> void ! test_failure {
+fn voxel_camera_ground_motion() -> void ! assert_failure {
     example_camera camera = initial_voxel_camera();
     move_camera(@camera, 0.0, 0.0, 1.0, 0.0, 0.0, 0.1, 8.0, 0.0024, 1.45, true);
     expect(voxel_near(camera.position.y, 13.0) && voxel_near(camera.position.z, 17.2),

@@ -1,12 +1,14 @@
 import <clib>;
+import <test>;
+import <std::source_location>;
 
-export class test_failure {}
-
-export fn expect(bool condition, char* message) ! test_failure {
+// Keep the existing backend-specific diagnostics while using the canonical
+// assertion and forwarding the actual assertion site's source location.
+export fn expect(bool condition, char* message, std::source_location location = std::source_location::current()) ! assert_failure {
     if (!condition) {
         clib::puts(message);
-        raise test_failure();
     }
+    exec assert(condition, location);
 }
 
 fn print_status(i32 value) {
@@ -26,12 +28,12 @@ fn print_status(i32 value) {
     clib::putchar(10);
 }
 
-// Older private backend fixtures still return diagnostic codes. Keep this
-// adapter at their boundary; new tests assert concrete contracts.
-export fn check_status(i32 actual, i32 expected) ! test_failure {
+// Private interpreter and mock ABI exercises return diagnostic codes. Do not
+// discard that reason when adapting them to an ordinary assertion failure.
+export fn check_status(i32 actual, i32 expected, std::source_location location = std::source_location::current()) ! assert_failure {
     if (actual != expected) {
         clib::puts("Fixture returned an unexpected assertion code:");
         print_status(actual);
-        raise test_failure();
     }
+    exec assert(actual == expected, location);
 }

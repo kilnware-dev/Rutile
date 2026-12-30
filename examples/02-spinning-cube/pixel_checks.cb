@@ -15,6 +15,7 @@ import "shared/camera.cb";
 import "camera.cb";
 import <std::bitfield>;
 
+import <test>;
 import "check_result.cb";
 import "graphics.cb";
 import "cube.rtsl";
@@ -150,11 +151,11 @@ fn verify(u08* pixels, std::math::mat4& matrix, bool rotated) -> bool {
     return count >= 2;
 }
 
-fn capture_cube(bool rotated) -> void ! test_failure {
-    surface_fixture surface(width, height, true) ?? { default: raise test_failure(); };
-    cube_draw mesh(&bytes[0], shader_byte_count(bytes)) ?? { default failure: report_test_failure("Initialize cube mesh", failure); raise test_failure(); };
+fn capture_cube(bool rotated) -> void ! assert_failure {
+    surface_fixture surface(width, height, true) ?? { default: raise assert_failure(); };
+    cube_draw mesh(&bytes[0], shader_byte_count(bytes)) ?? { default failure: report_test_failure("Initialize cube mesh", failure); raise assert_failure(); };
     std::vector<u08> pixels;
-    @pixels.resize(byte_count) ?? { case void: yield; default: raise test_failure(); };
+    @pixels.resize(byte_count) ?? { case void: yield; default: raise assert_failure(); };
 
     example_camera camera = initial_camera();
     f32 time = 0.0;
@@ -163,7 +164,7 @@ fn capture_cube(bool rotated) -> void ! test_failure {
     }
     std::math::mat4 matrix = scene_matrix(camera, (f32)width / (f32)height, time);
     surface.begin(0.035, 0.045, 0.075);
-    mesh.record(surface.commands, matrix) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise test_failure(); };
+    mesh.record(surface.commands, matrix) ?? { case void: yield; default failure: report_test_failure("Record cube draw", failure); raise assert_failure(); };
     surface.read_pixels(@pixels.data(), byte_count);
     if (rotated) {
         save_rgb_image(".build/cube_pixels.ppm", pixels.data(), width, height);
@@ -171,11 +172,23 @@ fn capture_cube(bool rotated) -> void ! test_failure {
     expect(verify(pixels.data(), matrix, rotated), "Cube coverage, depth or lighting");
 }
 
-#["test"]
-fn cube_vulkan_depth_and_lighting() -> void ! test_failure {
-    backend_suite backend("rt_vulkan") ?? { default: raise test_failure(); };
-    expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
-    capture_cube(false);
-    capture_cube(true);
-    @backend.finish();
+#[ "test": "Vulkan cube" ]
+class cube_vulkan_harness {
+    backend_suite backend;
+
+    fn cube_vulkan_harness() ! assert_failure : this.backend = backend_suite("rt_vulkan") {
+        expect(rt::GetName() == "rt-vulkan", "Wrong rt-vulkan backend");
+    }
+
+    fn ~cube_vulkan_harness() {}
+
+    #[ "test": "depth and lighting" ]
+    fn depth_and_lighting(this) ! assert_failure {
+        capture_cube(false);
+    }
+
+    #[ "test": "rotated scene" ]
+    fn rotation(this) ! assert_failure {
+        capture_cube(true);
+    }
 }

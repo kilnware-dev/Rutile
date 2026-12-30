@@ -6,6 +6,7 @@ include "binding.cb";
 
 meta if (concept { typename std::build::Tests; }) {
     include <clib>;
+    include <test>;
     include "check_result.cb";
     include "backend_fixture.cb";
     include "checks.cb";

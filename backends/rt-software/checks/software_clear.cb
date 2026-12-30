@@ -8,6 +8,7 @@ import "unsupported.cb";
 import "buffer.cb";
 import "program.cb";
 
+import <test>;
 import "check_result.cb";
 
 namespace software_clear_checks {
@@ -195,6 +196,6 @@ namespace software_clear_checks {
 }
 
 #["test"]
-fn check_software_clear() -> void ! test_failure {
+fn check_software_clear() -> void ! assert_failure {
     check_status(software_clear_checks::exercise(), 0);
 }

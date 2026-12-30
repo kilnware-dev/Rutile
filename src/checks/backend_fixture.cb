@@ -1,5 +1,6 @@
 import <rutile>;
 import <rutile_internal>;
+import <test>;
 import "check_result.cb";
 
 export class fixture_backend {
@@ -9,11 +10,11 @@ export class fixture_backend {
     delete fn fixture_backend(fixture_backend& other);
     delete fn fixture_backend(fixture_backend$ other);
 
-    fn load(mut this, rt::test_backend_resolver resolver) ! test_failure {
+    fn load(mut this, rt::test_backend_resolver resolver) ! assert_failure {
         expect(!rt::Loaded(), "Previous fixture leaked its backend");
         rt::LoadTestBackend(resolver) ?? {
             case void: yield;
-            default: raise test_failure();
+            default: raise assert_failure();
         };
         this.active = true;
     }
