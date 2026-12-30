@@ -98,7 +98,7 @@ fn verify(u08* ground, u08* water, u08* scene) -> bool {
 fn capture_voxel_scene() -> void ! assert_failure {
     var terrain_mesh = build_world_mesh() ?? { default: raise assert_failure(); };
     var water_mesh = build_water_mesh() ?? { default: raise assert_failure(); };
-    expect(terrain_mesh.size() != 0 && water_mesh.size() != 0, "Missing generated voxel meshes");
+    exec assert(expect(terrain_mesh.size() != 0 && water_mesh.size() != 0, "Missing generated voxel meshes"));
     surface_fixture surface(width, height, true) ?? { default: raise assert_failure(); };
     voxel_draw terrain(&bytes[0], shader_byte_count(bytes), terrain_mesh.data(), terrain_mesh.size(), false) ?? { default failure: report_test_failure("Initialize terrain draw", failure); raise assert_failure(); };
     voxel_draw water(&bytes[0], shader_byte_count(bytes), water_mesh.data(), water_mesh.size(), true) ?? { default failure: report_test_failure("Initialize water draw", failure); raise assert_failure(); };
@@ -132,8 +132,8 @@ fn capture_voxel_scene() -> void ! assert_failure {
     surface.read_pixels(@combined.data(), byte_count);
 
     save_rgb_image(".build/voxel_pixels.ppm", combined.data(), width, height);
-    expect(verify(ground_pixels.data(), water_pixels.data(), combined.data()),
-        "Voxel coverage, depth occlusion or straight alpha compositing");
+    exec assert(expect(verify(ground_pixels.data(), water_pixels.data(), combined.data()),
+        "Voxel coverage, depth occlusion or straight alpha compositing"));
 }
 
 #[ "test": "Vulkan voxel" ]
@@ -141,7 +141,7 @@ class voxel_vulkan_harness {
     backend_suite backend;
 
     fn voxel_vulkan_harness() ! assert_failure : this.backend = backend_suite("rt_vulkan") {
-        expect(rt::GetName() == "rt-vulkan", "Wrong rt-vulkan backend");
+        exec assert(expect(rt::GetName() == "rt-vulkan", "Wrong rt-vulkan backend"));
     }
 
     fn ~voxel_vulkan_harness() {}

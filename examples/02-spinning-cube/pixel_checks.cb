@@ -169,7 +169,7 @@ fn capture_cube(bool rotated) -> void ! assert_failure {
     if (rotated) {
         save_rgb_image(".build/cube_pixels.ppm", pixels.data(), width, height);
     }
-    expect(verify(pixels.data(), matrix, rotated), "Cube coverage, depth or lighting");
+    exec assert(expect(verify(pixels.data(), matrix, rotated), "Cube coverage, depth or lighting"));
 }
 
 #[ "test": "Vulkan cube" ]
@@ -177,7 +177,7 @@ class cube_vulkan_harness {
     backend_suite backend;
 
     fn cube_vulkan_harness() ! assert_failure : this.backend = backend_suite("rt_vulkan") {
-        expect(rt::GetName() == "rt-vulkan", "Wrong rt-vulkan backend");
+        exec assert(expect(rt::GetName() == "rt-vulkan", "Wrong rt-vulkan backend"));
     }
 
     fn ~cube_vulkan_harness() {}

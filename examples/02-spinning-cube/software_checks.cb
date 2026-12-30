@@ -71,18 +71,18 @@ fn check_software_cube_frames() ! assert_failure {
         surface.submit();
         surface.read_color(@rgba.data(), rgba.size());
         surface.read_depth(@depths.data(), depths.size());
-        expect(software_sample(rgba.data(), depths.data(), 10, 10, 9, 11, 19, 1.0), "Clear color or depth");
+        exec assert(expect(software_sample(rgba.data(), depths.data(), 10, 10, 9, 11, 19, 1.0), "Clear color or depth"));
         if (frame == 0) {
-            expect(software_sample(rgba.data(), depths.data(), 64, 64, 191, 57, 46, 0.9676343) &&
+            exec assert(expect(software_sample(rgba.data(), depths.data(), 64, 64, 191, 57, 46, 0.9676343) &&
                 software_sample(rgba.data(), depths.data(), 44, 64, 191, 57, 46, 0.9676343) &&
                 software_sample(rgba.data(), depths.data(), 84, 64, 191, 57, 46, 0.9676343),
-                "Unrotated cube color and depth");
+                "Unrotated cube color and depth"));
         } else {
-            expect(software_sample(rgba.data(), depths.data(), 64, 64, 191, 57, 46, 0.96173614) &&
+            exec assert(expect(software_sample(rgba.data(), depths.data(), 64, 64, 191, 57, 46, 0.96173614) &&
                 software_sample(rgba.data(), depths.data(), 48, 48, 98, 43, 126, 0.96527093) &&
                 software_sample(rgba.data(), depths.data(), 80, 48, 185, 145, 41, 0.96588116) &&
                 software_sample(rgba.data(), depths.data(), 48, 80, 98, 43, 126, 0.96527093),
-                "Rotated cube color and depth");
+                "Rotated cube color and depth"));
         }
     }
     save_rgb_image(".build/software_cube_draw.ppm", rgba.data(), software_width, software_height);
@@ -105,9 +105,9 @@ fn check_software_cube_frames() ! assert_failure {
     };
     surface.read_color(@rgba.data(), rgba.size());
     usize center = (64 * software_width + 64) * 4;
-    expect(software_channel(rgba.data()[center], 191) && software_channel(rgba.data()[center + 1], 57) &&
+    exec assert(expect(software_channel(rgba.data()[center], 191) && software_channel(rgba.data()[center + 1], 57) &&
         software_channel(rgba.data()[center + 2], 46) && rgba.data()[center + 3] == 255,
-        "Previously submitted draw did not complete after texture owner destruction");
+        "Previously submitted draw did not complete after texture owner destruction"));
     rt::CommandBuffer::Reset(surface.commands) ?? {
         case void: yield;
         default failure: report_test_failure("Reset accepted submission", failure); raise assert_failure();
@@ -156,9 +156,9 @@ fn check_clipped_software_cube() ! assert_failure {
     surface.read_color(@rgba.data(), rgba.size());
     surface.read_depth(@depths.data(), depths.size());
     for (usize index = 0; index < depths.size(); ++index) {
-        expect(rgba.data()[index * 4] == 9 && rgba.data()[index * 4 + 1] == 11 &&
+        exec assert(expect(rgba.data()[index * 4] == 9 && rgba.data()[index * 4 + 1] == 11 &&
             rgba.data()[index * 4 + 2] == 19 && rgba.data()[index * 4 + 3] == 255 &&
-            depths.data()[index] == 1.0, "Rejected clipped draw committed partial geometry");
+            depths.data()[index] == 1.0, "Rejected clipped draw committed partial geometry"));
     }
 }
 
@@ -167,7 +167,7 @@ class cube_software_harness {
     backend_suite backend;
 
     fn cube_software_harness() ! assert_failure : this.backend = backend_suite("rt_software") {
-        expect(rt::GetName() == "rt-software", "Wrong rt-software backend");
+        exec assert(expect(rt::GetName() == "rt-software", "Wrong rt-software backend"));
     }
 
     fn ~cube_software_harness() {}

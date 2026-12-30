@@ -108,5 +108,5 @@ namespace presentation_features_checks {
 fn check_presentation_features() -> void ! assert_failure {
         rt_failure_info rt_status(rt_error::success, std::string_view());
 
-    check_status(presentation_features_checks::exercise(@rt_status), 0);
+    exec assert(check_status(presentation_features_checks::exercise(@rt_status), 0));
 }

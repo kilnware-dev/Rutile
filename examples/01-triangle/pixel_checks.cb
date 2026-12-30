@@ -25,7 +25,7 @@ class triangle_draw_fixture {
 
 fn upload_triangle(std::view<rt::buffer> buffer, rt_buffer_range& range, Point* data) ! assert_failure {
     mut u08* mapped = rt::Buffer::Map(buffer, range) ?? { case mut u08* value: yield value; default failure: report_test_failure("Map vertices", failure); raise assert_failure(); };
-    expect(mapped != nullptr, "Vertex map missing");
+    exec assert(expect(mapped != nullptr, "Vertex map missing"));
     std::bytes::copy(mapped, data, range.size);
     rt::Buffer::Unmap(buffer) ?? { case void: yield; default failure: report_test_failure("Unmap vertices", failure); raise assert_failure(); };
 }
@@ -134,7 +134,7 @@ fn exercise_triangle(triangle_pixel_case scenario) -> void ! assert_failure {
     second_vertices[2].color[2] = 0.0;
     rtsl::layout<Point> shader_layout = Point::layout();
     rt_vertex_attribute[Point::attribute_count] attributes;
-    expect(shader_layout.count == Point::attribute_count, "Shader layout attribute count");
+    exec assert(expect(shader_layout.count == Point::attribute_count, "Shader layout attribute count"));
     for (usize index = 0; index < shader_layout.count; ++index) {
         attributes[index] = rt_vertex_attribute_from_shader(shader_layout.attributes[index].name, shader_layout.attributes[index].offset,
                 shader_layout.attributes[index].components, shader_layout.attributes[index].scalar_kind,
@@ -155,28 +155,28 @@ fn exercise_triangle(triangle_pixel_case scenario) -> void ! assert_failure {
     triangle_draw_fixture res;
     surface_fixture surface(width, height, false) ?? { default: raise assert_failure(); };
     res.program = std::unique<rt::program>::make() ?? { case std::unique<rt::program> value: yield $value; default failure: report_test_failure("create program", failure); raise assert_failure(); };
-    expect(!(res.program.get() == nullptr), "create program");
+    exec assert(expect(!(res.program.get() == nullptr), "create program"));
     rt::Program::SetSource(res.program, "main", &bytes[0], shader_byte_count(bytes)) ?? { case void: yield; default failure: report_test_failure("set linked RTSL artifact", failure); raise assert_failure(); };
     rt::Program::SetLayout(res.program, &layout) ?? { case void: yield; default failure: report_test_failure("set vertex layout", failure); raise assert_failure(); };
     rt::Program::SetRasterState(res.program, rt_cull_mode::back, rt_front_face::ccw, rt_fill_mode::solid) ?? { case void: yield; default failure: report_test_failure("set raster state", failure); raise assert_failure(); };
     rt::Program::Finalize(res.program) ?? { case void: yield; default failure: report_test_failure("finalize program", failure); raise assert_failure(); };
     std::view<rt::location> binding = rt::Program::InputLocation(res.program, &attributes[0], Point::attribute_count) ?? { case std::view<rt::location> value: yield value; default failure: report_test_failure("find vertex binding", failure); raise assert_failure(); };
-    expect(!(binding.get() == nullptr), "find vertex binding");
+    exec assert(expect(!(binding.get() == nullptr), "find vertex binding"));
     res.vertices = std::unique<rt::buffer>::make() ?? { case std::unique<rt::buffer> value: yield $value; default failure: report_test_failure("create vertex buffer", failure); raise assert_failure(); };
-    expect(!(res.vertices.get() == nullptr), "create vertex buffer");
+    exec assert(expect(!(res.vertices.get() == nullptr), "create vertex buffer"));
     rt::Buffer::SetStorage(res.vertices, rt_memory_type::host_memory, vertex_range.size) ?? { case void: yield; default failure: report_test_failure("allocate vertex buffer", failure); raise assert_failure(); };
     upload_triangle(res.vertices, vertex_range, &vertex_data[0]);
 
     u08[byte_count] pixels;
     draw_triangle(surface, res, binding, vertex_range, false, &pixels[0]);
-    expect(verify_pixels(&pixels[0], false), "Triangle interpolation, orientation, or coverage");
+    exec assert(expect(verify_pixels(&pixels[0], false), "Triangle interpolation, orientation, or coverage"));
     if (scenario == triangle_pixel_case::interpolation) {
         return;
     }
 
     upload_triangle(res.vertices, vertex_range, &second_vertices[0]);
     draw_triangle(surface, res, binding, vertex_range, true, &pixels[0]);
-    expect(verify_pixels(&pixels[0], true), "Updated vertices did not replace previous contents");
+    exec assert(expect(verify_pixels(&pixels[0], true), "Updated vertices did not replace previous contents"));
     if (scenario == triangle_pixel_case::redraw) {
         return;
     }
@@ -188,7 +188,7 @@ fn exercise_triangle(triangle_pixel_case scenario) -> void ! assert_failure {
     draw_triangle(surface, res, binding, vertex_range, true, &pixels[0]);
     for (usize y = 0; y < height; ++y) {
         for (usize x = 0; x < width; ++x) {
-            expect(rgba(&pixels[0], x, y, 0, 0, 255), "Reversed winding was not back-face culled");
+            exec assert(expect(rgba(&pixels[0], x, y, 0, 0, 255), "Reversed winding was not back-face culled"));
         }
     }
 }
@@ -199,7 +199,7 @@ class triangle_vulkan_harness {
 
     fn triangle_vulkan_harness() ! assert_failure : this.backend = backend_suite("rt_vulkan") {
         verify_loaded_backend_symbols();
-        expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend");
+        exec assert(expect(rt::GetName() == "rt-vulkan", "Wrong Vulkan backend"));
     }
 
     fn ~triangle_vulkan_harness() {}

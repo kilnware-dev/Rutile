@@ -85,5 +85,5 @@ namespace software_cube_vertex_checks {
 
 #["test"]
 fn check_software_cube_vertex() -> void ! assert_failure {
-    check_status(software_cube_vertex_checks::exercise(), 0);
+    exec assert(check_status(software_cube_vertex_checks::exercise(), 0));
 }

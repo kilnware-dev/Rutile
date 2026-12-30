@@ -96,5 +96,5 @@ namespace software_rasterizer_checks {
 
 #["test"]
 fn check_software_rasterizer() -> void ! assert_failure {
-    check_status(software_rasterizer_checks::exercise(), 0);
+    exec assert(check_status(software_rasterizer_checks::exercise(), 0));
 }

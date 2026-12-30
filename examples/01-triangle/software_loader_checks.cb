@@ -11,15 +11,15 @@ class triangle_software_harness {
     backend_suite backend;
 
     fn triangle_software_harness() ! assert_failure : this.backend = backend_suite("rt_software") {
-        expect(rt::Loaded() && rt::GetName() == "rt-software", "Wrong software backend");
+        exec assert(expect(rt::Loaded() && rt::GetName() == "rt-software", "Wrong software backend"));
     }
 
     fn ~triangle_software_harness() {}
 
     #[ "test": "capabilities" ]
     fn capabilities(this) ! assert_failure {
-        expect(rt::GetProcAddress("rtSwapchainCreate") == nullptr && rtSwapchainCreate == nullptr,
-            "Software backend exposed presentation");
+        exec assert(expect(rt::GetProcAddress("rtSwapchainCreate") == nullptr && rtSwapchainCreate == nullptr,
+            "Software backend exposed presentation"));
         rt::rtLoad_EXT_SWAPCHAIN() ?? {
             case rt::extension_not_present: yield;
             default: clib::puts("Software backend exposed presentation"); raise assert_failure();
@@ -33,8 +33,8 @@ class triangle_software_harness {
         u08[16] pixels;
         surface.read_pixels(&pixels[0], #sizeof(u08[16]));
         for (usize index = 0; index < 16; index += 4) {
-            expect(pixels[index] == 64 && pixels[index + 1] == 128 &&
-                pixels[index + 2] == 255 && pixels[index + 3] == 255, "Software color clear did not reach readback");
+            exec assert(expect(pixels[index] == 64 && pixels[index + 1] == 128 &&
+                pixels[index + 2] == 255 && pixels[index + 3] == 255, "Software color clear did not reach readback"));
         }
     }
 }

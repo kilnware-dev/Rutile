@@ -117,5 +117,5 @@ namespace voxel_shader_checks {
 
 #["test"]
 fn check_voxel_shader() -> void ! assert_failure {
-    check_status(voxel_shader_checks::exercise(), 0);
+    exec assert(check_status(voxel_shader_checks::exercise(), 0));
 }

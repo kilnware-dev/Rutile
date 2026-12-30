@@ -17,7 +17,7 @@ fn write_exact(mut ppm_file& output, std::byte* bytes, usize count) ! assert_fai
             case usize value: yield value;
             default: raise assert_failure();
         };
-        expect(written != 0, "Image write made no progress");
+        exec assert(expect(written != 0, "Image write made no progress"));
         offset += written;
     }
 }

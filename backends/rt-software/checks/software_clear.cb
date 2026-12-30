@@ -197,5 +197,5 @@ namespace software_clear_checks {
 
 #["test"]
 fn check_software_clear() -> void ! assert_failure {
-    check_status(software_clear_checks::exercise(), 0);
+    exec assert(check_status(software_clear_checks::exercise(), 0));
 }

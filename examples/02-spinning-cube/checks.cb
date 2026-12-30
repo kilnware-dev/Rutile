@@ -13,11 +13,11 @@ fn near(f32 a, f32 b) -> bool {
 
 #["test"]
 fn cube_projection_depth() -> void ! assert_failure {
-    expect(#sizeof(std::math::mat4) == 64, "Matrix uniform must have sixteen f32 lanes");
+    exec assert(expect(#sizeof(std::math::mat4) == 64, "Matrix uniform must have sixteen f32 lanes"));
     std::math::mat4 projection = perspective_matrix(16.0 / 9.0, 1.73205080757, 0.1, 100.0);
     f32 near_depth = (projection.columns[2].z * -0.1 + projection.columns[3].z) / 0.1;
     f32 far_depth = (projection.columns[2].z * -100.0 + projection.columns[3].z) / 100.0;
-    expect(near(near_depth, 0.0) && near(far_depth, 1.0), "Projection near and far depth must map to zero and one");
+    exec assert(expect(near(near_depth, 0.0) && near(far_depth, 1.0), "Projection near and far depth must map to zero and one"));
 }
 
 #["test"]
@@ -26,18 +26,18 @@ fn cube_rotation_and_camera() -> void ! assert_failure {
     std::math::mat4 initial = scene_matrix(camera, 16.0 / 9.0, 0.0);
     // At time zero, the origin is in the image center, four units from
     // the camera, with a valid positive homogeneous depth.
-    expect(near(initial.columns[3].x, 0.0) && near(initial.columns[3].y, 0.0) &&
+    exec assert(expect(near(initial.columns[3].x, 0.0) && near(initial.columns[3].y, 0.0) &&
         near(initial.columns[3].w, 4.0) && initial.columns[3].z > 0.0 &&
-        initial.columns[3].z < initial.columns[3].w, "Initial cube origin must project to the center of the image");
+        initial.columns[3].z < initial.columns[3].w, "Initial cube origin must project to the center of the image"));
     std::math::mat4 rotated = scene_matrix(camera, 16.0 / 9.0, 1.0);
-    expect(!near(initial.columns[0].x, rotated.columns[0].x) &&
-        !near(initial.columns[1].z, rotated.columns[1].z), "Rotation must alter the scene transform");
+    exec assert(expect(!near(initial.columns[0].x, rotated.columns[0].x) &&
+        !near(initial.columns[1].z, rotated.columns[1].z), "Rotation must alter the scene transform"));
     move_camera(@camera, 0.0, 0.0, 1.0, 1.0, 0.0, 0.1, 2.5, 0.0022, 1.4835298642, false);
     f32 dx = camera.position.x;
     f32 dz = camera.position.z - 4.0;
-    expect(dx > 0.0 && dz < 0.0 && near(dx * dx + dz * dz, 0.0625), "Diagonal camera movement must be normalized");
+    exec assert(expect(dx > 0.0 && dz < 0.0 && near(dx * dx + dz * dz, 0.0625), "Diagonal camera movement must be normalized"));
     move_camera(@camera, 0.0, -10000.0, 0.0, 0.0, 0.0, 0.0, 2.5, 0.0022, 1.4835298642, false);
-    expect(near(camera.pitch, 1.4835298642), "Mouse motion must clamp camera pitch");
+    exec assert(expect(near(camera.pitch, 1.4835298642), "Mouse motion must clamp camera pitch"));
 }
 
 #["test"]
@@ -49,13 +49,13 @@ fn cube_mesh_faces() -> void ! assert_failure {
         f32 nx = vertices[first].normal[0];
         f32 ny = vertices[first].normal[1];
         f32 nz = vertices[first].normal[2];
-        expect(near(nx*nx + ny*ny + nz*nz, 1.0), "Each face normal must have unit length");
+        exec assert(expect(near(nx*nx + ny*ny + nz*nz, 1.0), "Each face normal must have unit length"));
         for (usize index = 0; index < 6; ++index) {
             usize vertex = first + index;
-            expect(near(vertices[vertex].position[0]*nx + vertices[vertex].position[1]*ny + vertices[vertex].position[2]*nz, 1.0), "Every face vertex must lie on its face plane");
+            exec assert(expect(near(vertices[vertex].position[0]*nx + vertices[vertex].position[1]*ny + vertices[vertex].position[2]*nz, 1.0), "Every face vertex must lie on its face plane"));
             for (usize lane = 0; lane < 3; ++lane) {
-                expect(vertices[vertex].color[lane] == vertices[first].color[lane] &&
-                    vertices[vertex].normal[lane] == vertices[first].normal[lane], "Color and normal must be constant across a face");
+                exec assert(expect(vertices[vertex].color[lane] == vertices[first].color[lane] &&
+                    vertices[vertex].normal[lane] == vertices[first].normal[lane], "Color and normal must be constant across a face"));
             }
         }
         f32 ax = vertices[first+1].position[0] - vertices[first].position[0];
@@ -64,6 +64,6 @@ fn cube_mesh_faces() -> void ! assert_failure {
         f32 bx = vertices[first+2].position[0] - vertices[first].position[0];
         f32 by = vertices[first+2].position[1] - vertices[first].position[1];
         f32 bz = vertices[first+2].position[2] - vertices[first].position[2];
-        expect(near((ay*bz-az*by)*nx + (az*bx-ax*bz)*ny + (ax*by-ay*bx)*nz, 4.0), "Face triangle winding must agree with the outward normal");
+        exec assert(expect(near((ay*bz-az*by)*nx + (az*bx-ax*bz)*ny + (ax*by-ay*bx)*nz, 4.0), "Face triangle winding must agree with the outward normal"));
     }
 }

@@ -201,5 +201,5 @@ namespace software_draw_checks {
 
 #["test"]
 fn check_software_draw() -> void ! assert_failure {
-    check_status(software_draw_checks::exercise(), 0);
+    exec assert(check_status(software_draw_checks::exercise(), 0));
 }

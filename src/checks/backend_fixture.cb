@@ -11,7 +11,7 @@ export class fixture_backend {
     delete fn fixture_backend(fixture_backend$ other);
 
     fn load(mut this, rt::test_backend_resolver resolver) ! assert_failure {
-        expect(!rt::Loaded(), "Previous fixture leaked its backend");
+        exec assert(expect(!rt::Loaded(), "Previous fixture leaked its backend"));
         rt::LoadTestBackend(resolver) ?? {
             case void: yield;
             default: raise assert_failure();

@@ -19,32 +19,32 @@ fn check_swapchain_extension() -> void ! assert_failure {
     };
     fixture_backend backend;
     @backend.load(&rt::headless_test_backend);
-    expect(rt::Loaded() && rt::GetProcAddress("rtSwapchainCreate") == nullptr,
-        "Headless fixture exposes a swapchain");
+    exec assert(expect(rt::Loaded() && rt::GetProcAddress("rtSwapchainCreate") == nullptr,
+        "Headless fixture exposes a swapchain"));
     rt::rtLoad_EXT_SWAPCHAIN() ?? {
         case rt::extension_not_present: yield;
         default: raise assert_failure();
     };
-    expect(swapchain_clear(), "Absent extension left published functions");
+    exec assert(expect(swapchain_clear(), "Absent extension left published functions"));
     @backend.finish();
 
     @backend.load(&rt::partial_swapchain_test_backend);
-    expect(rt::GetProcAddress("rtSwapchainCreate") != nullptr &&
-        rt::GetProcAddress("rtSwapchainPresent") == nullptr, "Fixture is not a partial swapchain");
+    exec assert(expect(rt::GetProcAddress("rtSwapchainCreate") != nullptr &&
+        rt::GetProcAddress("rtSwapchainPresent") == nullptr, "Fixture is not a partial swapchain"));
     rt::rtLoad_EXT_SWAPCHAIN() ?? {
         case rt::extension_not_present: yield;
         default: raise assert_failure();
     };
-    expect(swapchain_clear(), "Partial extension published functions");
+    exec assert(expect(swapchain_clear(), "Partial extension published functions"));
     u64 version = rt::Version();
-    expect(version == rt_abi_version, "Partial optional extension invalidated the core ABI");
+    exec assert(expect(version == rt_abi_version, "Partial optional extension invalidated the core ABI"));
     @backend.finish();
 
     @backend.load(&rt::presentation_test_backend);
-    expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load complete extension");
-    expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Repeated extension load");
-    expect(!swapchain_clear(), "Complete extension did not publish functions");
-    expect(rt::rtUnload_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Unload extension");
-    expect(swapchain_clear(), "Explicit unload did not clear extension");
+    exec assert(expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load complete extension"));
+    exec assert(expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Repeated extension load"));
+    exec assert(expect(!swapchain_clear(), "Complete extension did not publish functions"));
+    exec assert(expect(rt::rtUnload_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Unload extension"));
+    exec assert(expect(swapchain_clear(), "Explicit unload did not clear extension"));
     @backend.finish();
 }

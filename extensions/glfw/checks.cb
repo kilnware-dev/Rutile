@@ -22,7 +22,7 @@ fn check_glfw_extension() -> void ! assert_failure {
         case rt::extension_not_present: yield;
         default: raise assert_failure();
     };
-    expect(glfw_clear(), "Unavailable GLFW extension left published functions");
+    exec assert(expect(glfw_clear(), "Unavailable GLFW extension left published functions"));
     @backend.finish();
 
     @backend.load(&rt::presentation_test_backend);
@@ -30,31 +30,31 @@ fn check_glfw_extension() -> void ! assert_failure {
         case rt::extension_not_present: yield;
         default: raise assert_failure();
     };
-    expect(glfw_clear(), "GLFW loaded before swapchain");
-    expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load swapchain");
-    expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Repeated swapchain load");
-    expect(rt::rtLoad_EXT_GLFW() ?? { case void: yield true; default: yield false; }, "Load GLFW");
-    expect(rt::rtLoad_EXT_GLFW() ?? { case void: yield true; default: yield false; }, "Repeated GLFW load");
-    expect(!glfw_clear(), "GLFW failed to publish functions");
+    exec assert(expect(glfw_clear(), "GLFW loaded before swapchain"));
+    exec assert(expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load swapchain"));
+    exec assert(expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Repeated swapchain load"));
+    exec assert(expect(rt::rtLoad_EXT_GLFW() ?? { case void: yield true; default: yield false; }, "Load GLFW"));
+    exec assert(expect(rt::rtLoad_EXT_GLFW() ?? { case void: yield true; default: yield false; }, "Repeated GLFW load"));
+    exec assert(expect(!glfw_clear(), "GLFW failed to publish functions"));
     rt::rtUnload_EXT_SWAPCHAIN() ?? {
         case rt::improper_usage: yield;
         default: raise assert_failure();
     };
-    expect(rtSwapchainCreate != nullptr, "Swapchain unloaded while GLFW uses it");
+    exec assert(expect(rtSwapchainCreate != nullptr, "Swapchain unloaded while GLFW uses it"));
     rt::rtUnload_EXT_GLFW();
     rt::rtUnload_EXT_GLFW();
-    expect(glfw_clear(), "GLFW unload is not idempotent");
-    expect(rt::rtUnload_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Unload swapchain after GLFW");
-    expect(rtSwapchainCreate == nullptr, "Swapchain slots retained after unload");
+    exec assert(expect(glfw_clear(), "GLFW unload is not idempotent"));
+    exec assert(expect(rt::rtUnload_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Unload swapchain after GLFW"));
+    exec assert(expect(rtSwapchainCreate == nullptr, "Swapchain slots retained after unload"));
 
-    expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Reload swapchain");
-    expect(rt::rtLoad_EXT_GLFW() ?? { case void: yield true; default: yield false; }, "Reload GLFW");
+    exec assert(expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Reload swapchain"));
+    exec assert(expect(rt::rtLoad_EXT_GLFW() ?? { case void: yield true; default: yield false; }, "Reload GLFW"));
     @backend.finish();
-    expect(!rt::Loaded() && glfw_clear() && rtSwapchainCreate == nullptr,
-        "Backend unload did not clear extensions");
+    exec assert(expect(!rt::Loaded() && glfw_clear() && rtSwapchainCreate == nullptr,
+        "Backend unload did not clear extensions"));
     @backend.load(&rt::presentation_test_backend);
-    expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load swapchain after backend reload");
-    expect(rt::rtLoad_EXT_GLFW() ?? { case void: yield true; default: yield false; }, "Load GLFW after backend reload");
+    exec assert(expect(rt::rtLoad_EXT_SWAPCHAIN() ?? { case void: yield true; default: yield false; }, "Load swapchain after backend reload"));
+    exec assert(expect(rt::rtLoad_EXT_GLFW() ?? { case void: yield true; default: yield false; }, "Load GLFW after backend reload"));
     @backend.finish();
-    expect(glfw_clear() && rtSwapchainCreate == nullptr, "Repeated backend unload retained stale slots");
+    exec assert(expect(glfw_clear() && rtSwapchainCreate == nullptr, "Repeated backend unload retained stale slots"));
 }

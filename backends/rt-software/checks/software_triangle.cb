@@ -104,10 +104,10 @@ namespace software_triangle_checks {
 
 #["test"]
 fn check_software_triangle() -> void ! assert_failure {
-    check_status(software_triangle_checks::exercise(triangle_shader_fixture(), false), 0);
+    exec assert(check_status(software_triangle_checks::exercise(triangle_shader_fixture(), false), 0));
 }
 
 #["test"]
 fn check_software_fragment_position_rejection() -> void ! assert_failure {
-    check_status(software_triangle_checks::exercise(position_read_shader_fixture(), true), 0);
+    exec assert(check_status(software_triangle_checks::exercise(position_read_shader_fixture(), true), 0));
 }
