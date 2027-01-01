@@ -73,7 +73,7 @@ export extern "C" fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_
     return rt_error::success;
 }
 
-export extern "C" fn rtBufferMap(rt_buffer buffer, rt_buffer_range range, mut u08** output, mut rt_diagnostic* diagnostic) -> rt_error {
+export extern "C" fn rtBufferMap(rt_buffer buffer, rt_buffer_range range, mut u08 mut** output, mut rt_diagnostic* diagnostic) -> rt_error {
     if (output == nullptr) { return rtsoft::fail(rt_error::improper_usage, "null output storage", "rtBufferMap", diagnostic); }
     rtsoft::ready() ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferMap", diagnostic); };
     mut rtsoft::buffer* resource = rtsoft::checked_buffer(buffer) ?? { default failure: return rtsoft::publish_failure(failure, "rtBufferMap", diagnostic); };

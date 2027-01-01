@@ -76,7 +76,7 @@ extern "C" fn fixture_rtBufferCreate(mut rt_buffer* output, mut rt_diagnostic* d
 extern "C" fn fixture_rtBufferDestroy(rt_buffer buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
 extern "C" fn fixture_rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
 extern "C" fn fixture_rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
-extern "C" fn fixture_rtBufferMap(rt_buffer buffer, rt_buffer_range range, mut u08** output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
+extern "C" fn fixture_rtBufferMap(rt_buffer buffer, rt_buffer_range range, mut u08 mut** output, mut rt_diagnostic* diagnostic) -> rt_error { *output = nullptr; return rt_error::success; }
 extern "C" fn fixture_rtBufferUnmap(rt_buffer buffer, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
 extern "C" fn fixture_rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }
 extern "C" fn fixture_rtCmdBufferCopy(rt_command_buffer command_buffer, rt_buffer src, rt_buffer_range src_range, rt_buffer dst, rt_buffer_range dst_range, mut rt_diagnostic* diagnostic) -> rt_error { return rt_error::success; }

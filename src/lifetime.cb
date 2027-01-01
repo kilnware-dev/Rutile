@@ -64,7 +64,7 @@ namespace rt {
             fn test_symbol_source(test_backend_resolver resolver) : this.lookup = resolver {}
 
             template<typename proc_t>
-            fn get_address(this, mut proc_t*& output, char* name) -> void | std::not_found | std::allocation_failure | std::overflow {
+            fn get_address(this, proc_t mut*& output, char* name) -> void | std::not_found | std::allocation_failure | std::overflow {
                 rt_proc_t address = this.lookup(name);
                 if (address == nullptr) {
                     std::string_view missing = name;
@@ -209,7 +209,7 @@ namespace rt {
     }
 
     template<typename proc_t, typename source_t>
-    fn resolve_core(source_t& library, mut proc_t*& output, char* name, bool publish) ! std::not_found | std::allocation_failure | std::overflow {
+    fn resolve_core(source_t& library, proc_t mut*& output, char* name, bool publish) ! std::not_found | std::allocation_failure | std::overflow {
         proc_t* address = nullptr;
         library.get_address(@address, name) ?? {
             case void: yield;

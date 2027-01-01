@@ -39,6 +39,8 @@ profiles:
 
 providers:
   - type: directory
+    path: ../libs
+  - type: directory
     path: ../RTSL/libs
 
 interface-generators:

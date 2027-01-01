@@ -120,7 +120,7 @@ export extern "C" dynamic fn rtBufferDestroy(rt_buffer buffer, mut rt_diagnostic
 export extern "C" dynamic fn rtBufferSetStorage(rt_buffer buffer, rt_memory_type memory_type, usize size, mut rt_diagnostic* diagnostic) -> rt_error;
 
 export extern "C" dynamic fn rtBufferRead(rt_buffer buffer, rt_buffer_range range, mut u08* data, usize data_size, mut rt_diagnostic* diagnostic) -> rt_error;
-export extern "C" dynamic fn rtBufferMap(rt_buffer buffer, rt_buffer_range range, mut u08** output, mut rt_diagnostic* diagnostic) -> rt_error;
+export extern "C" dynamic fn rtBufferMap(rt_buffer buffer, rt_buffer_range range, mut u08 mut** output, mut rt_diagnostic* diagnostic) -> rt_error;
 export extern "C" dynamic fn rtBufferUnmap(rt_buffer buffer, mut rt_diagnostic* diagnostic) -> rt_error;
 
 export extern "C" dynamic fn rtCmdBufferData(rt_command_buffer command_buffer, rt_buffer buffer, rt_buffer_range range, u08* data, mut rt_diagnostic* diagnostic) -> rt_error;
